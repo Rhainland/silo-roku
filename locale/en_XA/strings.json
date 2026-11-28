@@ -1240,8 +1240,6 @@
   "settingsManifest.playback.cellular_preferred_quality.option.480p": "«480þ~~»",
   "settingsManifest.playback.cellular_preferred_quality.option.720p": "«720þ~~»",
   "settingsManifest.playback.cellular_preferred_quality.option.auto": "«Åûţö~~»",
-  "settingsManifest.playback.connection_path.option.automatic": "«Åûţöɱåţîç~~~~»",
-  "settingsManifest.playback.connection_path.option.direct_only": "«Đîŕéçţ öñļý~~~~~»",
   "settingsManifest.playback.intro_skip_mode.option.always": "«Šķîþ åûţöɱåţîçåļļý~~~~~~~~»",
   "settingsManifest.playback.intro_skip_mode.option.ask": "«Åšķ ţö šķîþ~~~~~»",
   "settingsManifest.playback.intro_skip_mode.option.never": "«Ñéṽéŕ~~»",
