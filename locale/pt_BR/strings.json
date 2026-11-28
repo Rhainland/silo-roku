@@ -1256,6 +1256,8 @@
   "settingsManifest.playback.cellular_preferred_quality.option.480p": "480p",
   "settingsManifest.playback.cellular_preferred_quality.option.720p": "720p",
   "settingsManifest.playback.cellular_preferred_quality.option.auto": "Automático",
+  "settingsManifest.playback.connection_path.option.automatic": "Automática",
+  "settingsManifest.playback.connection_path.option.direct_only": "Somente direta",
   "settingsManifest.playback.intro_skip_mode.option.always": "Pular automaticamente",
   "settingsManifest.playback.intro_skip_mode.option.ask": "Perguntar se deve pular",
   "settingsManifest.playback.intro_skip_mode.option.never": "Nunca",

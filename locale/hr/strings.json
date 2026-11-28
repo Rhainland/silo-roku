@@ -1256,6 +1256,8 @@
   "settingsManifest.playback.cellular_preferred_quality.option.480p": "480p",
   "settingsManifest.playback.cellular_preferred_quality.option.720p": "720p",
   "settingsManifest.playback.cellular_preferred_quality.option.auto": "Automatski",
+  "settingsManifest.playback.connection_path.option.automatic": "Automatski",
+  "settingsManifest.playback.connection_path.option.direct_only": "Samo izravno",
   "settingsManifest.playback.intro_skip_mode.option.always": "Preskoči automatski",
   "settingsManifest.playback.intro_skip_mode.option.ask": "Pitaj za preskakanje",
   "settingsManifest.playback.intro_skip_mode.option.never": "Nikad",

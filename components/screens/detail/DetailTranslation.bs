@@ -200,7 +200,7 @@ function applySeasonTranslation(seasonNumber as Integer, content as Object) as B
             at = catalog.series.indexOf(episodes, card.id)
             if at >= 0 then episodes[at].setFields({ synopsis: card.synopsis, machineTranslated: card.machineTranslated, pendingLanguage: card.pendingLanguage })
         end for
-        if m.describing and m.activeIndex >= 0 and m.activeIndex < m.railItems.Count() then describeEpisode(m.railItems[m.activeIndex])
+        describeShown()
     end if
     return catalog.translation.seasonPending(fresh) = ""
 end function
@@ -264,11 +264,13 @@ sub paintTranslation()
     if m.detail = invalid then return
     status = ""
     if m.describing
-        if m.activeIndex >= 0 and m.activeIndex < m.railItems.Count()
-            card = m.railItems[m.activeIndex]
+        card = describedCard()
+        ' A later episode's tab shows a description the card's
+        ' translation state does not cover.
+        if card <> invalid and not (m.tabs.visible and m.partIndex > 0)
             busy = translating(SLOT_SEASON) and util.text(card.pendingLanguage) <> ""
             hidden = catalog.spoilers.hidesOverview(card, spoilerSettings())
-            status = catalog.translation.status(busy, card.machineTranslated, card.synopsis <> "" and not hidden)
+            status = catalog.translation.status(busy, util.isTrue(card.machineTranslated), card.synopsis <> "" and not hidden)
         end if
     else
         status = catalog.translation.status(translating(SLOT_ITEM), util.isTrue(m.detail.machineTranslated), m.detail.synopsis <> "")

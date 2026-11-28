@@ -1281,6 +1281,8 @@
   "settingsManifest.playback.cellular_preferred_quality.option.480p": "480p",
   "settingsManifest.playback.cellular_preferred_quality.option.720p": "720p",
   "settingsManifest.playback.cellular_preferred_quality.option.auto": "Автоматично",
+  "settingsManifest.playback.connection_path.option.automatic": "Автоматично",
+  "settingsManifest.playback.connection_path.option.direct_only": "Лише напряму",
   "settingsManifest.playback.intro_skip_mode.option.always": "Пропускати автоматично",
   "settingsManifest.playback.intro_skip_mode.option.ask": "Пропонувати пропуск",
   "settingsManifest.playback.intro_skip_mode.option.never": "Ніколи",
