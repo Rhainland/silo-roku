@@ -527,7 +527,7 @@ end sub
 ' M"; the synopsis "Title · overview", or the title alone while the
 ' profile hides an unwatched episode's description (catalog.spoilers).
 ' A video playing several episodes (catalog.episodeRange) reads "Season N ·
-' 2 episodes" and its combined title; when its episodes' descriptions
+' 2 episodes" and its first episode's title; when its episodes' descriptions
 ' differ, and the profile shows them, a tab per episode under the synopsis
 ' swaps in the tab's episode's title and description (m.partIndex). A
 ' folded episode opened directly (m.folded) links to its video's card.

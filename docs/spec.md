@@ -1636,12 +1636,12 @@ their existing HD/FHD assets.
   - Its card's caption reads "S01E04–E05 · Title" (`catalog.episodeRangeTag`,
     padded as `catalog.episodeTag`) over "2 episodes"
     (`detail.episodeRangeCount`) after a 20 px stack mark, then the air
-    date and runtime. The title is the combined title: the episodes' titles,
-    a shared name once for parts numbered "Name (1)", "Name, Part 2", and
-    the like, else joined with " / ". The audio guide reads the range as
-    "Season 1, Episodes 4 to 5" (`detail.episodeRangeSpoken`).
+    date and runtime. The title is the first episode's own title, as
+    stored ("Aliens of London (1)"), never a title combined from the
+    episodes'. The audio guide reads the range as "Season 1, Episodes 4 to
+    5" (`detail.episodeRangeSpoken`).
   - Described by the hero, its metadata line ends "Season 1 · 2 episodes",
-    its synopsis is "Combined title · overview" (the first episode's), and
+    its synopsis is the first episode's "Title · overview", and
     Play reads "Play S1:E4–E5" or "Resume S1:E4–E5"
     (`detail.playEpisodeRange`, `detail.resumeEpisodeRange`).
   - When its episodes' descriptions differ (trimmed) and the profile shows
@@ -2669,7 +2669,6 @@ Roku as it is, and the work package that builds the change deletes the row.
 | The series hero hides an episode's description only when both its rail row and its playback detail say it is unwatched | The rail card's watch state decides | The page reads an episode's watch detail only once focus rests on it (section 5.6); the rail card is the state on screen |
 | A multi-episode video's hero reads "S1·E4–E5 · 2 episodes" on its metadata line (`detail.episodeRangeCode`) | "Season 1 · 2 episodes" | Roku's hero names the season in words, and the catalog ships no "Episodes 4–5" wording for Roku; Play names the range |
 | A multi-episode video's episode tabs are 38 px pills (`TVHeroEpisodePartTabs`) | 36 px | Roku's nearest capsule 9-patch is 36 px (`images/firstrun/capsule_36_fill`) |
-| A multi-episode video's page is titled with the combined title, and each tab shows its episode's one-line title over its description | While tabs show, the synopsis reads the selected episode's "Title · overview", so the combined title shows on the rail card only | Roku's hero has no episode title line: an episode's title leads its synopsis, the slot the tabs fill, and a line of its own would take another of the synopsis' lines in the fixed hero |
 | An episode folded into another's video, opened directly, opens that video's card (tvOS's `selectFoldedEpisodeAnchor`) | It stays itself, with a "Part of …" link above the action row (Android TV) | The approved design for the TV apps keeps the episode the viewer asked for |
 | The Details table has no Genres row | Genres is a row (Android TV) | The metadata line shows only the first two genres |
 | A detail page visited lately paints at once from a cache of 20 pages and refreshes quietly | Every visit reads the page again, painting the card's seed meanwhile | Implementation plan section 4.8 bounds the metadata kept on 512 MB devices |

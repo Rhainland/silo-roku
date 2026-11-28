@@ -211,15 +211,15 @@ namespace catalog.cards
         runtime = runtimeText(episode.runtime, invalid, copy)
         info = join([i18n.format(copy.episodeCaption, { season: season, episode: number }), runtime])
         title = util.text(episode.title)
-        ' A video playing several episodes: "S01E04–E05 · Combined title"
-        ' over "2 episodes" and its air date and runtime (silo-server #5477).
+        ' A video playing several episodes: "S01E04–E05 · Title", the first
+        ' episode's own title, over "2 episodes" and its air date and runtime
+        ' (silo-server #5477).
         tag = episodeTag(episode.season_number, episode.episode_number, copy)
         parts = catalog.episodeRange.parts(episode)
         last = catalog.episodeRange.endOf(episode)
         rangeLabel = ""
         spokenCode = i18n.format(copy.audioEpisode, { season: season, episode: number })
         if last > 0
-            title = catalog.episodeRange.combinedTitle(episode)
             if season >= 0
                 tag = episodeRangeTag(season, number, last, copy.episodeRangeTag)
                 spokenCode = episodeRangeSpoken(season, number, last, copy.episodeRangeSpoken)

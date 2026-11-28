@@ -7,12 +7,6 @@ import "pkg:/source/util/values.bs"
 ' are not rows of their own. Pure; matches silo-server's
 ' web/src/lib/episodeRange.ts and the other clients' EpisodeRange.
 namespace catalog.episodeRange
-    ' A trailing part number: "Name (2)", "Name, Part 2", "Name: Part 2",
-    ' "Name – Part 2". The en dash is an alternative rather than a member of
-    ' the class, since Roku's regex reads a pattern byte by byte.
-    const PART_SUFFIX = "^(.*?)(?:\s*\(\d+\)|(?:[\s,:-]|–)+Part\s+\d+)\s*$"
-    const TITLE_JOIN = " / "
-
     ' The last episode number row plays (S01E02-E03 gives 3), or -1 for a
     ' single episode.
     function endOf(row as Object) as Integer
@@ -48,35 +42,6 @@ namespace catalog.episodeRange
         number = -1
         if util.isNumber(episode.episode_number) then number = Int(episode.episode_number)
         return { id: util.text(episode.content_id), number: number, title: util.text(episode.title), overview: util.text(episode.overview) }
-    end function
-
-    ' The title a multi-episode row shows: parts named "Name (1)", "Name (2)"
-    ' (or "Name, Part 1") show their shared name once; numbered parts with
-    ' other names drop their numbers and are joined with " / ", as are
-    ' parts without numbers (kept as given). Untitled parts are left out.
-    function combinedTitle(row as Object) as String
-        episodes = [row]
-        episodes.Append(spannedOf(row))
-        titles = []
-        for each episode in episodes
-            title = util.text(episode.title).Trim()
-            if title <> "" then titles.Push(title)
-        end for
-        if titles.Count() = 0 then return ""
-        if titles.Count() = 1 then return titles[0]
-        suffix = CreateObject("roRegex", PART_SUFFIX, "i")
-        bases = []
-        for each title in titles
-            match = suffix.Match(title)
-            if match.Count() < 2 then return titles.Join(TITLE_JOIN)
-            base = match[1].Trim()
-            if base = "" then return titles.Join(TITLE_JOIN)
-            bases.Push(base)
-        end for
-        for each base in bases
-            if base <> bases[0] then return bases.Join(TITLE_JOIN)
-        end for
-        return bases[0]
     end function
 
     ' Whether a multi-episode video's episodes (parts) have different

@@ -71,11 +71,11 @@ namespace tests
             m.assertEqual(state.hero.synopsis, "Episode 2 · First.")
         end sub
 
-        @it("shows the combined title and one description without tabs when the descriptions match")
+        @it("shows the first episode's title and one description without tabs when the descriptions match")
         sub _()
             probe = m.openedOn("episode:s1e2", " First. ")
             state = probe.callFunc("inspect")
-            m.assertEqual(state.hero.synopsis, "Episode 2 / Episode 3 · First.")
+            m.assertEqual(state.hero.synopsis, "Episode 2 · First.")
             m.assertFalse(state.tabs.visible)
             m.assertFalse(util.contains(probe.callFunc("zones"), "tabs"))
         end sub
@@ -89,7 +89,7 @@ namespace tests
             m.assertEqual(state.hero.synopsis, "Episode 3 · Second.")
             m.assertEqual(state.hero.metadata.tail, "Season 1 · Episode 3")
             m.assertEqual(state.activeIndex, 1, "the rail rests on the shared entry")
-            m.assertEqual(state.partOf, { visible: true, label: "2 episodes · Part of S01E02–E03 · Episode 2 / Episode 3" })
+            m.assertEqual(state.partOf, { visible: true, label: "2 episodes · Part of S01E02–E03 · Episode 2" })
             m.assertFalse(state.tabs.visible)
             probe.callFunc("pressKey", "up")
             m.assertEqual(probe.callFunc("inspect").zone, "partOf")

@@ -12,33 +12,6 @@ namespace tests
             return { content_id: id, episode_number: number, title: title, overview: overview }
         end function
 
-        @describe("the combined title (silo-server web/src/lib/episodeRange.ts)")
-
-        @it("shows a two-parter's shared name once")
-        sub _()
-            m.assertEqual(catalog.episodeRange.combinedTitle(m.row("Of Course He's Dead (1)", [m.part("b", 5, "Of Course He's Dead (2)")])), "Of Course He's Dead")
-            m.assertEqual(catalog.episodeRange.combinedTitle(m.row("The Finale, Part 1", [m.part("b", 5, "The Finale, Part 2")])), "The Finale")
-            m.assertEqual(catalog.episodeRange.combinedTitle(m.row("The Finale: part 1", [m.part("b", 5, "The Finale – Part 2")])), "The Finale", "case and an en dash")
-        end sub
-
-        @it("joins numbered parts with other names without their numbers")
-        sub _()
-            m.assertEqual(catalog.episodeRange.combinedTitle(m.row("Aliens of London (1)", [m.part("b", 5, "World War Three (2)")])), "Aliens of London / World War Three")
-        end sub
-
-        @it("joins the titles as given when one has no part number")
-        sub _()
-            m.assertEqual(catalog.episodeRange.combinedTitle(m.row("Pilot (1)", [m.part("b", 5, "Tabula Rasa")])), "Pilot (1) / Tabula Rasa")
-            m.assertEqual(catalog.episodeRange.combinedTitle(m.row("Pilot", [m.part("b", 2, "Walkabout"), m.part("c", 3, "White Rabbit")])), "Pilot / Walkabout / White Rabbit")
-        end sub
-
-        @it("leaves untitled parts out, and is the one title or empty without two")
-        sub _()
-            m.assertEqual(catalog.episodeRange.combinedTitle(m.row("Pilot", [m.part("b", 5, "")])), "Pilot")
-            m.assertEqual(catalog.episodeRange.combinedTitle(m.row(" ", [m.part("b", 5, invalid)])), "")
-            m.assertEqual(catalog.episodeRange.combinedTitle(m.row("  Pilot (1) ", [])), "Pilot (1)", "a single episode keeps its title")
-        end sub
-
         @describe("the episode tabs")
 
         @it("show only when the episodes' descriptions differ, trimmed")
