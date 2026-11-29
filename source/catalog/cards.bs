@@ -215,8 +215,12 @@ namespace catalog.cards
         ' episode's own title, over "2 episodes" and its air date and runtime
         ' (silo-server #5477).
         tag = episodeTag(episode.season_number, episode.episode_number, copy)
+        ' The range and its episodes come together: a row missing either is
+        ' shown as a single episode.
         parts = catalog.episodeRange.parts(episode)
         last = catalog.episodeRange.endOf(episode)
+        if parts.Count() = 0 then last = -1
+        if last < 0 then parts = []
         rangeLabel = ""
         spokenCode = i18n.format(copy.audioEpisode, { season: season, episode: number })
         if last > 0
@@ -224,7 +228,7 @@ namespace catalog.cards
                 tag = episodeRangeTag(season, number, last, copy.episodeRangeTag)
                 spokenCode = episodeRangeSpoken(season, number, last, copy.episodeRangeSpoken)
             end if
-            rangeLabel = i18n.pluralIn(copy, "detail.episodeRangeCount", 1 + catalog.episodeRange.spannedOf(episode).Count())
+            rangeLabel = i18n.pluralIn(copy, "detail.episodeRangeCount", parts.Count())
         end if
         still = artwork(episode.still_url, copy)
         spoilers = catalog.spoilers.episodeFlags(episode)

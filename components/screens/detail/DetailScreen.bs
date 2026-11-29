@@ -66,9 +66,11 @@ sub init()
     m.actions.observeField("activated", "onAction")
     m.actions.observeField("highlightX", "onActionPosition")
     m.tabs = m.top.findNode("tabs")
+    m.tabs.span = theme.detail.TEXT_WIDTH
     m.tabs.observeField("highlighted", "onTabHighlighted")
     m.partOf = m.top.findNode("partOf")
     m.partOf.glyph = theme.detailArt.EPISODES
+    m.partOf.span = theme.detail.TEXT_WIDTH
     m.partOf.observeField("chosen", "onPartOfChosen")
     m.hero.observeField("tabsTop", "placeHeroRows")
     m.hero.observeField("linkTop", "placeHeroRows")

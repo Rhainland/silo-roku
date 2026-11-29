@@ -26,7 +26,7 @@ namespace tests
         @it("list every episode the video plays, the row's own first")
         sub _()
             parts = catalog.episodeRange.parts(m.row("A", [m.part("episode:b", 5, "B", "Second."), { title: "no ID" }], "First."))
-            m.assertEqual(parts, [{ id: "episode:a", number: 4, title: "A", overview: "First." }, { id: "episode:b", number: 5, title: "B", overview: "Second." }])
+            m.assertEqual(parts, [{ id: "episode:a", number: 4, title: "A", overview: "First.", machineTranslated: false }, { id: "episode:b", number: 5, title: "B", overview: "Second.", machineTranslated: false }])
         end sub
 
         @describe("the range")

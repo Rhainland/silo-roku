@@ -42,6 +42,8 @@ sub initSeries()
     m.partsOf = ""
     m.tabsFor = ""
     m.folded = invalid
+    ' The folded episode and card whose link the link row holds.
+    m.linkFor = ""
 end sub
 
 sub loadSeasons()
@@ -253,9 +255,26 @@ function foldedCard(anchor as Object, id as String) as Dynamic
     part = catalog.episodeRange.foldedPart(anchor, id)
     if part = invalid then return invalid
     card = anchor.getFields()
-    card.Append({ id: id, title: part.title, synopsis: catalog.cards.synopsis(part.overview), episodeNum: part.number, episodeEnd: -1, machineTranslated: false, pendingLanguage: "", rangeLabel: "", episodeParts: { items: [] }, anchorId: anchor.id })
+    card.Append({ id: id, title: part.title, synopsis: catalog.cards.synopsis(part.overview), episodeNum: part.number, episodeEnd: -1, machineTranslated: util.isTrue(part.machineTranslated), pendingLanguage: "", rangeLabel: "", episodeParts: { items: [] }, anchorId: anchor.id })
     return card
 end function
+
+' The folded episode shown, made again from its card as that card's watch
+' state, spoiler flags, and descriptions change (a refresh, a translation).
+' A watched mark the viewer set on the folded episode here stays, since
+' it does not reach the card.
+sub refreshFolded()
+    if m.folded = invalid then return
+    anchor = foldedAnchor()
+    if anchor = invalid then return
+    card = foldedCard(anchor, m.folded.id)
+    if card = invalid then return
+    if util.isTrue(m.folded.markedHere)
+        card.played = m.folded.played
+        card.markedHere = true
+    end if
+    m.folded = card
+end sub
 
 ' The card the hero describes while it describes an episode: a folded
 ' episode opened directly, else the active one; invalid for none.
@@ -267,6 +286,7 @@ end function
 
 ' The hero describes its episode again, while it describes one.
 sub describeShown()
+    refreshFolded()
     card = describedCard()
     if m.describing and card <> invalid then describeEpisode(card)
 end sub
@@ -348,6 +368,13 @@ sub showEpisodeStatus(key as String, retry as Boolean)
     m.railItems = []
     m.window = { first: -1, last: -1 }
     m.activeIndex = -1
+    ' Without a card, the hero describes the series: no episode tabs, and
+    ' no folded episode or its link.
+    if m.folded <> invalid or m.tabs.visible
+        m.folded = invalid
+        m.describing = false
+        showSeriesText()
+    end if
     m.rail.message = i18n.text(key)
     m.rail.action = ""
     if retry then m.rail.action = i18n.text("states.retry")
@@ -582,7 +609,11 @@ sub showHeroRows(card as Dynamic, parts as Object, tabs as Boolean, link as Bool
     anchor = invalid
     if link then anchor = foldedAnchor()
     link = anchor <> invalid
-    if link
+    linkKey = ""
+    if link then linkKey = anchor.id + "|" + m.folded.id
+    if not link then m.linkFor = ""
+    if link and m.linkFor <> linkKey
+        m.linkFor = linkKey
         code = catalog.cards.episodeRangeTag(anchor.seasonNumber, anchor.episodeNum, anchor.episodeEnd, i18n.lookup(m.copy, "catalog.episodeRangeTag"))
         spokenCode = catalog.cards.episodeRangeSpoken(anchor.seasonNumber, anchor.episodeNum, anchor.episodeEnd, i18n.lookup(m.copy, "detail.episodeRangeSpoken"))
         line = i18n.lookup(m.copy, "detail.episodePartOf")
@@ -640,6 +671,9 @@ end sub
 sub onPartOfChosen()
     if m.folded = invalid then return
     index = m.activeIndex
+    ' Focus goes to the rail once, not by way of the action row as the
+    ' link goes.
+    m.zone = ZONE_EPISODES
     setActive(index, true, false)
     if m.railAttached then m.rail.callFunc("jumpTo", index, false)
     focusZone(ZONE_EPISODES)

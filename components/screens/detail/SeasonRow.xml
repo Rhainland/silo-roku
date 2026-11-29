@@ -9,16 +9,16 @@
      chosen; the screen then shows that season and sets selected. While
      loading, without labels, four placeholders hold the row. Left and Right
      move; Up and Down go to the screen. Compact, it draws tvOS's hero
-     episode tabs (TVHeroEpisodePartTabs): 38 px pills with 20 px labels,
-     padding 20, for a multi-episode video's tabs and a folded episode's
-     link to its shared entry. -->
+     episode tabs (TVHeroEpisodePartTabs) as 36 px pills (tvOS 38) with 20
+     px labels, padding 20, each no wider than span, for a multi-episode
+     video's tabs and a folded episode's link to its shared entry. -->
 <component name="SeasonRow" extends="Group">
     <interface>
+        <!-- { items: [label], speech: [text] }: the pill labels, in order,
+             and what the audio guide says for each (the label without). -->
         <field id="labels" type="assocarray" onChange="build" />
         <!-- The index of the season shown. -->
         <field id="selected" type="integer" value="-1" onChange="onSelected" />
-        <!-- { items: [label], speech: [text] }: the pill labels, in order,
-             and what the audio guide says for each (the label without). -->
         <!-- The index of the pill the viewer rested on or chose. -->
         <field id="chosen" type="integer" alwaysNotify="true" />
         <!-- The index of the highlighted pill, set as focus enters and

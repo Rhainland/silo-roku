@@ -282,7 +282,7 @@ namespace tests
             m.assertEqual(card.synopsis, "First.", "the first episode's description")
             m.assertEqual(card.episodeEnd, 5)
             m.assertEqual(card.episodeParts.items.Count(), 2)
-            m.assertEqual(card.episodeParts.items[1], { id: "episode:dw-1-5", number: 5, title: "World War Three (2)", overview: "Second." })
+            m.assertEqual(card.episodeParts.items[1], { id: "episode:dw-1-5", number: 5, title: "World War Three (2)", overview: "Second.", machineTranslated: false })
             m.assertEqual(card.audioGuideText, "Aliens of London (1), Season 1, Episodes 4 to 5, 2 episodes")
         end sub
 
@@ -290,6 +290,8 @@ namespace tests
         sub _()
             card = catalog.cards.fromEpisode({ content_id: "episode:a", season_number: 1, episode_number: 3, title: "A" }, m.copy())
             m.assertEqual([card.rangeLabel, card.episodeEnd, card.episodeParts.items.Count()], ["", -1, 0])
+            card = catalog.cards.fromEpisode({ content_id: "episode:a", season_number: 1, episode_number: 3, episode_number_end: 4, title: "A" }, m.copy())
+            m.assertEqual([card.caption, card.rangeLabel, card.episodeEnd], ["S01E03 · A", "", -1], "a range without its episodes")
         end sub
 
         @it("captions an episode without a title or date with what it has")

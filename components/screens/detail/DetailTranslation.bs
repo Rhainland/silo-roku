@@ -1,5 +1,6 @@
 import "pkg:/components/views/metadataAI.bs"
 import "pkg:/components/views/spoilers.bs"
+import "pkg:/source/catalog/episodeRange.bs"
 import "pkg:/source/catalog/translation.bs"
 import "pkg:/source/catalog/requests.bs"
 import "pkg:/source/util/values.bs"
@@ -198,7 +199,8 @@ function applySeasonTranslation(seasonNumber as Integer, content as Object) as B
         episodes = m.pages[position].getChildren(-1, 0)
         for each card in fresh
             at = catalog.series.indexOf(episodes, card.id)
-            if at >= 0 then episodes[at].setFields({ synopsis: card.synopsis, machineTranslated: card.machineTranslated, pendingLanguage: card.pendingLanguage })
+            ' episodeParts: a multi-episode video's later episodes' descriptions.
+            if at >= 0 then episodes[at].setFields({ synopsis: card.synopsis, machineTranslated: card.machineTranslated, pendingLanguage: card.pendingLanguage, episodeParts: card.episodeParts })
         end for
         describeShown()
     end if
@@ -265,12 +267,18 @@ sub paintTranslation()
     status = ""
     if m.describing
         card = describedCard()
-        ' A later episode's tab shows a description the card's
-        ' translation state does not cover.
-        if card <> invalid and not (m.tabs.visible and m.partIndex > 0)
+        if card <> invalid
             busy = translating(SLOT_SEASON) and util.text(card.pendingLanguage) <> ""
             hidden = catalog.spoilers.hidesOverview(card, spoilerSettings())
-            status = catalog.translation.status(busy, util.isTrue(card.machineTranslated), card.synopsis <> "" and not hidden)
+            machine = util.isTrue(card.machineTranslated)
+            shown = card.synopsis <> ""
+            ' A later episode's tab shows that episode's description.
+            parts = catalog.episodeRange.partsOfCard(card)
+            if m.tabs.visible and m.partIndex > 0 and m.partIndex < parts.Count()
+                machine = util.isTrue(parts[m.partIndex].machineTranslated)
+                shown = parts[m.partIndex].overview.Trim() <> ""
+            end if
+            status = catalog.translation.status(busy, machine, shown and not hidden)
         end if
     else
         status = catalog.translation.status(translating(SLOT_ITEM), util.isTrue(m.detail.machineTranslated), m.detail.synopsis <> "")

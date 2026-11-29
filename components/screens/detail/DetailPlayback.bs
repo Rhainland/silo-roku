@@ -488,7 +488,9 @@ function advanceAfterPlayback(id as String, finished as Boolean) as Boolean
     if at < 0 or at <> m.activeIndex then return false
     nextIndex = catalog.series.successor(m.railItems, at, m.seasonRollups)
     if nextIndex < 0
-        findSuccessor(id, m.railItems[at].seasonNumber)
+        ' Keyed by what Play plays now (onSuccessor): the card, when the
+        ' player chained into an episode folded into it (selectPlayed).
+        findSuccessor(m.target.contentId, m.railItems[at].seasonNumber)
         return false
     end if
     setActive(nextIndex, true, false)

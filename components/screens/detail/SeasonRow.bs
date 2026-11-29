@@ -58,6 +58,9 @@ sub build()
         selectedWidth = Int(text.boundingRect().width) + 2 * padding + indent
         text.font = m.font
         width = Int(text.boundingRect().width) + 2 * padding + indent
+        ' A compact pill longer than span ends its label in an ellipsis.
+        if m.top.compact and selectedWidth > m.top.span then selectedWidth = m.top.span
+        if m.top.compact and width > m.top.span then width = m.top.span
         said = label
         if i < speech.Count() and util.isString(speech[i]) and speech[i] <> "" then said = speech[i]
         m.items.Push({ group: group, fill: fill, glyph: glyph, text: text, label: label, speech: said, indent: indent, width: width, selectedWidth: selectedWidth, x: 0 })

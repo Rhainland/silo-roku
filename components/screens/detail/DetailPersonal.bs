@@ -145,9 +145,11 @@ function moviePlayed() as Boolean
     return util.isTrue(m.detail.played)
 end function
 
-' The active episode's card while Play plays it, else invalid.
+' The active episode's card while Play plays it, else invalid: for a
+' folded episode opened directly, that episode as its own card (showFolded).
 function activeEpisode() as Dynamic
     if m.target = invalid or not m.target.episode or m.activeIndex < 0 or m.activeIndex >= m.railItems.Count() then return invalid
+    if m.folded <> invalid and m.folded.id = m.target.contentId then return m.folded
     card = m.railItems[m.activeIndex]
     if card.id <> m.target.contentId then return invalid
     return card
@@ -211,6 +213,8 @@ sub onMorePicked(value as Integer)
         requested = not offered.episodePlayed
         before = card.played
         card.played = requested
+        ' A folded episode's mark is its own, not its card's (refreshFolded).
+        if m.folded <> invalid and card.id = m.folded.id then card.markedHere = true
         markWatched("episode", card.id, requested, positionOf(card.seasonNumber), before)
     end if
 end sub
@@ -404,6 +408,7 @@ sub revertPersonal(change as Object, value as Dynamic)
     else
         at = catalog.series.indexOf(m.railItems, change.id)
         if at >= 0 then m.railItems[at].played = value
+        if m.folded <> invalid and m.folded.id = change.id then m.folded.played = value
     end if
 end sub
 

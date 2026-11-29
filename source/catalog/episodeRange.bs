@@ -1,3 +1,4 @@
+import "pkg:/source/catalog/translation.bs"
 import "pkg:/source/util/values.bs"
 
 ' A season list row whose one video plays several consecutive episodes (a
@@ -27,7 +28,7 @@ namespace catalog.episodeRange
     end function
 
     ' Every episode row's video plays, the row's own first, as { id, number,
-    ' title, overview }; none for a single episode.
+    ' title, overview, machineTranslated }; none for a single episode.
     function parts(row as Object) as Object
         spanned = spannedOf(row)
         if spanned.Count() = 0 then return []
@@ -41,7 +42,7 @@ namespace catalog.episodeRange
     function partOf(episode as Object) as Object
         number = -1
         if util.isNumber(episode.episode_number) then number = Int(episode.episode_number)
-        return { id: util.text(episode.content_id), number: number, title: util.text(episode.title), overview: util.text(episode.overview) }
+        return { id: util.text(episode.content_id), number: number, title: util.text(episode.title), overview: util.text(episode.overview), machineTranslated: catalog.translation.overviewTranslated(episode.machine_translated_fields) }
     end function
 
     ' Whether a multi-episode video's episodes (parts) have different
