@@ -213,8 +213,6 @@ sub onMorePicked(value as Integer)
         requested = not offered.episodePlayed
         before = card.played
         card.played = requested
-        ' A folded episode's mark is its own, not its card's (refreshFolded).
-        if m.folded <> invalid and card.id = m.folded.id then card.markedHere = true
         markWatched("episode", card.id, requested, positionOf(card.seasonNumber), before)
     end if
 end sub

@@ -272,12 +272,18 @@ sub paintTranslation()
             hidden = catalog.spoilers.hidesOverview(card, spoilerSettings())
             machine = util.isTrue(card.machineTranslated)
             shown = card.synopsis <> ""
-            ' A later episode's tab shows that episode's description.
+            ' A multi-episode video's later episode, on its tab or opened
+            ' directly, shows that episode's description.
+            later = m.folded <> invalid and card.id = m.folded.id
             parts = catalog.episodeRange.partsOfCard(card)
             if m.tabs.visible and m.partIndex > 0 and m.partIndex < parts.Count()
+                later = true
                 machine = util.isTrue(parts[m.partIndex].machineTranslated)
                 shown = parts[m.partIndex].overview.Trim() <> ""
             end if
+            ' The season's run follows its first episode: a later one
+            ' already in AI text keeps saying so.
+            if later and machine then busy = false
             status = catalog.translation.status(busy, machine, shown and not hidden)
         end if
     else

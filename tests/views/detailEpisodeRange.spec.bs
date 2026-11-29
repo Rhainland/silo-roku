@@ -117,8 +117,11 @@ namespace tests
             probe.findNode("picker").picked = catalog.more.EPISODE_WATCHED
             writes = probe.callFunc("personalWrites")
             m.assertEqual([writes[0].request.method, writes[0].request.path], ["POST", "/api/v2/watched/episode:s1e3"])
-            ' The season read after the write leaves the shared entry unwatched.
+            m.assertTrue(util.contains(m.moreTitles(probe), "Mark Episode Unwatched"), "while the mark is out")
+            ' The season read after the write leaves the shared entry
+            ' unwatched; the episode's own watch state says it is watched.
             probe.callFunc("landPersonal", 0, m.ok())
+            m.answer(probe, m.sentIndex(probe, "watch", "/api/v2/watch/episode:s1e3"), m.watched("episode:s1e3", 0, true))
             m.answer(probe, m.sentIndex(probe, "refresh", m.episodesPath(1)), m.foldedSeason("Second."))
             m.assertTrue(util.contains(m.moreTitles(probe), "Mark Episode Unwatched"))
         end sub

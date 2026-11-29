@@ -63,7 +63,7 @@ sub build()
         if m.top.compact and width > m.top.span then width = m.top.span
         said = label
         if i < speech.Count() and util.isString(speech[i]) and speech[i] <> "" then said = speech[i]
-        m.items.Push({ group: group, fill: fill, glyph: glyph, text: text, label: label, speech: said, indent: indent, width: width, selectedWidth: selectedWidth, x: 0 })
+        m.items.Push({ group: group, fill: fill, glyph: glyph, text: text, label: label, speech: said, padding: padding, indent: indent, width: width, selectedWidth: selectedWidth, x: 0 })
     end for
     m.at = m.top.selected
     if m.at < 0 or m.at >= m.items.Count() then m.at = 0
@@ -109,8 +109,10 @@ sub restyle()
         item.x = x
         item.group.translation = [x, 0]
         item.fill.width = width
-        item.text.translation = [item.indent, 0]
-        item.text.width = width - item.indent
+        ' Within the padding and after the glyph, so a label cut short by
+        ' span ends in an ellipsis inside the pill.
+        item.text.translation = [item.padding + item.indent, 0]
+        item.text.width = width - 2 * item.padding - item.indent
         if focused and i = m.at
             item.fill.blendColor = theme.color.PILL_FOCUS
             item.fill.opacity = 1

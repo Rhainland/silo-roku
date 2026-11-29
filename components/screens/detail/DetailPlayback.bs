@@ -139,6 +139,8 @@ sub onWatch(entry as Object, result as Object)
     kept = currentSelection() <> invalid
     m.watch = result.body
     keepPendingWatched(m.watch)
+    ' A folded episode's watched flag follows its own watch state.
+    if m.folded <> invalid and m.folded.id = entry.id then describeShown()
     m.target.resumeSeconds = m.watch.resumeSeconds
     selection = m.watch.selection
     if selection <> invalid

@@ -255,23 +255,26 @@ function foldedCard(anchor as Object, id as String) as Dynamic
     part = catalog.episodeRange.foldedPart(anchor, id)
     if part = invalid then return invalid
     card = anchor.getFields()
-    card.Append({ id: id, title: part.title, synopsis: catalog.cards.synopsis(part.overview), episodeNum: part.number, episodeEnd: -1, machineTranslated: util.isTrue(part.machineTranslated), pendingLanguage: "", rangeLabel: "", episodeParts: { items: [] }, anchorId: anchor.id })
+    card.Append({ id: id, title: part.title, synopsis: catalog.cards.synopsis(part.overview), episodeNum: part.number, episodeEnd: -1, machineTranslated: util.isTrue(part.machineTranslated), rangeLabel: "", episodeParts: { items: [] }, anchorId: anchor.id })
     return card
 end function
 
-' The folded episode shown, made again from its card as that card's watch
-' state, spoiler flags, and descriptions change (a refresh, a translation).
-' A watched mark the viewer set on the folded episode here stays, since
-' it does not reach the card.
+' The folded episode shown, made again from its card as that card's
+' progress, spoiler flags, and descriptions change (a refresh, a
+' translation). Its watched flag is its own: what the page shows while a
+' mark for it is out (episodeHeldBack), else its watch state once read,
+' else its card's.
 sub refreshFolded()
     if m.folded = invalid then return
     anchor = foldedAnchor()
     if anchor = invalid then return
     card = foldedCard(anchor, m.folded.id)
     if card = invalid then return
-    if util.isTrue(m.folded.markedHere)
+    watch = currentWatch()
+    if episodeHeldBack(card.id, positionOf(card.seasonNumber))
         card.played = m.folded.played
-        card.markedHere = true
+    else if watch <> invalid and watch.id = card.id
+        card.played = util.isTrue(watch.played)
     end if
     m.folded = card
 end sub
