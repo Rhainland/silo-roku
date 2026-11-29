@@ -418,6 +418,7 @@ sub showMore(item as Object)
     showPills([], "")
     m.caption.text = ""
     if m.detail <> invalid then m.detail.visible = false
+    if m.rangeMark <> invalid then m.rangeMark.visible = false
     size = theme.browse.EXPLORE_GLYPH
     inset = theme.browse.EXPLORE_INSET
     top = Int((m.cardSize[1] - size - theme.browse.EXPLORE_GAP - theme.browse.CAPTION_LINE) / 2)
