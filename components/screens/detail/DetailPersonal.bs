@@ -420,6 +420,7 @@ end sub
 sub afterWatched(change as Object, marked as Boolean)
     if m.detail = invalid then return
     if m.series
+        if marked then foldedMarked(change)
         if change.what = "item"
             if m.detail.id <> change.id then return
             for i = 0 to m.seasonRollups.Count() - 1

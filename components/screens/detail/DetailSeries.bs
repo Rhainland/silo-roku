@@ -261,22 +261,36 @@ end function
 
 ' The folded episode shown, made again from its card as that card's
 ' progress, spoiler flags, and descriptions change (a refresh, a
-' translation). Its watched flag is its own: what the page shows while a
-' mark for it is out (episodeHeldBack), else its watch state once read,
-' else its card's.
+' translation). Its watched flag is its own: its watch state once read,
+' unless a mark for it is out (episodeHeldBack); else what the page
+' showed, which a mark the server applied changes (foldedMarked).
 sub refreshFolded()
     if m.folded = invalid then return
     anchor = foldedAnchor()
     if anchor = invalid then return
     card = foldedCard(anchor, m.folded.id)
     if card = invalid then return
+    card.played = m.folded.played
+    held = episodeHeldBack(card.id, positionOf(card.seasonNumber))
     watch = currentWatch()
-    if episodeHeldBack(card.id, positionOf(card.seasonNumber))
-        card.played = m.folded.played
-    else if watch <> invalid and watch.id = card.id
-        card.played = util.isTrue(watch.played)
-    end if
+    if not held and watch <> invalid and watch.id = card.id then card.played = util.isTrue(watch.played)
     m.folded = card
+end sub
+
+' The server applied a watched change (afterWatched): when it covers the
+' folded episode, as its own mark, its season's, or the series', the
+' folded episode and its watch state as read show it, so a read answering
+' before the episode's watch state is read again keeps it. A season's
+' rollup put back after a refused write says nothing of one episode.
+sub foldedMarked(change as Object)
+    if m.folded = invalid or not util.isBoolean(change.value) then return
+    covers = change.what = "item" and m.detail <> invalid and change.id = m.detail.id
+    if change.what = "episode" then covers = change.id = m.folded.id
+    if change.what = "season" then covers = change.season = positionOf(m.folded.seasonNumber)
+    if not covers then return
+    m.folded.played = change.value
+    watch = currentWatch()
+    if watch <> invalid and watch.id = m.folded.id then watch.played = m.folded.played
 end sub
 
 ' The card the hero describes while it describes an episode: a folded

@@ -126,6 +126,34 @@ namespace tests
             m.assertTrue(util.contains(m.moreTitles(probe), "Mark Episode Unwatched"))
         end sub
 
+        @it("keeps a folded episode's landed mark when its season's read answers before its own watch read, which fails")
+        sub _()
+            probe = m.openedOn("episode:s1e3", "Second.")
+            m.answer(probe, m.sentIndex(probe, "watch", "/api/v2/watch/episode:s1e3"), m.watched("episode:s1e3", 0, false))
+            m.assertTrue(util.contains(m.moreTitles(probe), "Mark Episode Watched"))
+            probe.findNode("picker").picked = catalog.more.EPISODE_WATCHED
+            probe.callFunc("landPersonal", 0, m.ok())
+            m.answer(probe, m.sentIndex(probe, "refresh", m.episodesPath(1)), m.foldedSeason("Second."))
+            m.assertTrue(util.contains(m.moreTitles(probe), "Mark Episode Unwatched"), "after the season's read")
+            m.failed(probe, m.sentIndex(probe, "watch", "/api/v2/watch/episode:s1e3"), 500)
+            m.assertTrue(util.contains(m.moreTitles(probe), "Mark Episode Unwatched"), "after the failed watch read")
+        end sub
+
+        @it("shows a folded episode watched once a mark of its season lands, before its own watch read answers")
+        sub _()
+            probe = m.openedOn("episode:s1e3", "Second.")
+            m.answer(probe, m.sentIndex(probe, "watch", "/api/v2/watch/episode:s1e3"), m.watched("episode:s1e3", 0, false))
+            m.assertTrue(util.contains(m.moreTitles(probe), "Mark Season Watched"))
+            probe.findNode("picker").picked = catalog.more.SEASON_WATCHED
+            probe.callFunc("landPersonal", 0, m.ok())
+            season = m.foldedSeason("Second.")
+            for each item in season.items
+                item.user_data = { played: true }
+            end for
+            m.answer(probe, m.sentIndex(probe, "refresh", m.episodesPath(1)), season)
+            m.assertTrue(util.contains(m.moreTitles(probe), "Mark Episode Unwatched"))
+        end sub
+
         @it("moves on from a folded episode opened directly once its video is finished, as from the shared entry")
         sub _()
             probe = m.openedOn("episode:s1e3", "Second.")
