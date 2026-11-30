@@ -110,9 +110,11 @@ sub restyle()
         item.group.translation = [x, 0]
         item.fill.width = width
         ' Within the padding and after the glyph, so a label cut short by
-        ' span ends in an ellipsis inside the pill.
-        item.text.translation = [item.padding + item.indent, 0]
-        item.text.width = width - 2 * item.padding - item.indent
+        ' span ends in an ellipsis inside the pill, with 1 px spare each
+        ' side, as the badges keep, since the width measured above drops
+        ' a fraction and a label a fraction too wide ellipsizes.
+        item.text.translation = [item.padding + item.indent - 1, 0]
+        item.text.width = width - 2 * item.padding - item.indent + 2
         if focused and i = m.at
             item.fill.blendColor = theme.color.PILL_FOCUS
             item.fill.opacity = 1
