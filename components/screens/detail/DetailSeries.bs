@@ -277,17 +277,24 @@ sub refreshFolded()
     m.folded = card
 end sub
 
-' The server applied a watched change (afterWatched): when it covers the
-' folded episode, as its own mark, its season's, or the series', the
-' folded episode and its watch state as read show it, so a read answering
-' before the episode's watch state is read again keeps it. A season's
-' rollup put back after a refused write says nothing of one episode.
+' The server applied a watched change, this page's (afterWatched) or
+' another's (otherChange): when it covers the folded episode, as its own
+' mark, its season's, or the series', the folded episode and its watch
+' state as read show it, so a read answering before the episode's watch
+' state is read again keeps it. A mark of the episode itself still out
+' decides what shows. A season's rollup put back after a refused write
+' says nothing of one episode.
 sub foldedMarked(change as Object)
     if m.folded = invalid or not util.isBoolean(change.value) then return
     covers = change.what = "item" and m.detail <> invalid and change.id = m.detail.id
     if change.what = "episode" then covers = change.id = m.folded.id
-    if change.what = "season" then covers = change.season = positionOf(m.folded.seasonNumber)
+    if change.what = "season"
+        ' By id: another page's season positions are its own.
+        position = positionOf(m.folded.seasonNumber)
+        covers = position >= 0 and m.seasonNodes[position].id = change.id
+    end if
     if not covers then return
+    if change.what <> "episode" and heldBack("watched", "episode", m.folded.id) then return
     m.folded.played = change.value
     watch = currentWatch()
     if watch <> invalid and watch.id = m.folded.id then watch.played = m.folded.played

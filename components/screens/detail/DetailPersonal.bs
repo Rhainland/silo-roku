@@ -368,6 +368,7 @@ sub otherChange(change as Object)
     m.marks = m.marks + 1
     held = heldElsewhere(change)
     if not m.series and change.what = "item" and not held then m.detail.played = change.value
+    if m.series and not held then foldedMarked(change)
     afterWatched({ kind: "watched", what: "item", id: m.detail.id, value: change.value }, false)
 end sub
 
