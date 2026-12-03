@@ -102,6 +102,10 @@ namespace playback.options
     ' Subtitle codecs Roku can only show burned in (no bitmap capability is
     ' claimed, spec section 9.7).
     const BITMAP_CODECS = "|pgs|pgssub|hdmv_pgs_subtitle|dvd_subtitle|dvdsub|vobsub|dvb_subtitle|dvbsub|xsub|"
+    ' The codecs silo-server shows as text (isTextSubtitleV3): a start names
+    ' only these for Auto, since any other codec, teletext included, the
+    ' server can only burn in or refuse (startSubtitle).
+    const TEXT_CODECS = "|srt|subrip|vtt|webvtt|ass|ssa|mov_text|tx3g|eia_608|eia608|cea_608|cea608|"
 
     ' Search Subtitles… on the Subtitles tab (playback.subtitleSearch): its
     ' row kind, and the outcome that opens the search.
@@ -964,11 +968,11 @@ namespace playback.options
     ' subtitlePrefs for afterStart. A picked audio track wins; otherwise the
     ' worker names the version's effective track, else chooses it with
     ' initialAudio, where the probe's codecs are known. A picked subtitle,
-    ' or Off, wins too. An Auto subtitle, like a
-    ' start without picks, names none, and the preferences choose among the
-    ' first plan's inventory for the audio that plan plays, as Android TV's
-    ' player does, because the watch projection has no combined subtitle
-    ' ordinal and only the plan says which audio the worker chose.
+    ' or Off, wins too. An Auto subtitle, like a start without picks, leaves
+    ' subtitleIndex at -1 here so the worker can resolve non-burn-in text
+    ' tracks up front against the expected audio (startSubtitle), while
+    ' afterStart still reconciles the first plan's inventory against the audio
+    ' that plan actually plays.
     function initialTracks(detail as Dynamic, prefs as Dynamic, picks as Dynamic) as Object
         if not util.isObject(prefs) then prefs = {}
         out = { audioIndex: -1, subtitleIndex: -1, subtitleRule: RULE_AUTO, subtitlePrefs: subtitlePreferences(detail, prefs) }
@@ -1004,6 +1008,72 @@ namespace playback.options
             out.showForced = prefs.showForcedSubtitles
         end if
         return out
+    end function
+
+    ' The watch projection's subtitle_tracks in the server's combined order
+    ' (external tracks first, then embedded), in the shape autoSubtitle reads.
+    ' combined_index is the ordinal POST /api/v2/playback/start accepts.
+    function versionSubtitleEntries(version as Dynamic) as Object
+        out = []
+        if not util.isObject(version) then return out
+        for each track in playback.tracks.subtitleTracks(version.subtitle_tracks)
+            label = track.title
+            if label = "" then label = track.embeddedTitle
+            source = "embedded"
+            if track.external then source = "external"
+            out.Push({
+                combined_index: track.index,
+                language: track.language,
+                codec: track.codec,
+                forced: track.forced,
+                hearing_impaired: track.hearingImpaired,
+                label: label,
+                source: source,
+                unplayable: track.unplayable
+            })
+        end for
+        return out
+    end function
+
+    ' The audio ordinal a start is expected to play: chosenIndex when the
+    ' start names one, else the version's effective track (or default, else
+    ' first), refined by startAudio for this device's codecs; -1 without audio.
+    function expectedAudioIndex(audioTracks as Dynamic, effectiveAudioIndex as Dynamic, chosenIndex as Integer, device as Dynamic) as Integer
+        if not playback.values.isArray(audioTracks) or audioTracks.Count() = 0 then return -1
+        count = audioTracks.Count()
+        if chosenIndex >= 0 and chosenIndex < count then return chosenIndex
+        preferred = -1
+        if util.isNumber(effectiveAudioIndex) and effectiveAudioIndex >= 0 and effectiveAudioIndex < count
+            preferred = Int(effectiveAudioIndex)
+        else
+            for i = 0 to count - 1
+                if util.isObject(audioTracks[i]) and util.isTrue(audioTracks[i].default)
+                    preferred = i
+                    exit for
+                end if
+            end for
+            if preferred < 0 then preferred = 0
+        end if
+        return startAudio(audioTracks, preferred, device)
+    end function
+
+    ' The combined subtitle ordinal Auto asks for on POST /api/v2/playback/start,
+    ' or -1 to omit it and leave the decision to afterStart. Only a text track
+    ' (TEXT_CODECS): anything else the server burns in, which the first plan
+    ' sets aside while captions are Off (burnWanted), or refuses. Never an
+    ' ordinal the server already refused for this file this session.
+    function startSubtitle(autoSpec as Dynamic, audioTracks as Dynamic, audioIndex as Integer) as Integer
+        if not util.isObject(autoSpec) or not playback.values.isArray(autoSpec.entries) or not util.isObject(autoSpec.prefs) then return -1
+        audioLang = ""
+        if playback.values.isArray(audioTracks) and audioIndex >= 0 and audioIndex < audioTracks.Count() and util.isObject(audioTracks[audioIndex])
+            audioLang = util.text(audioTracks[audioIndex].language)
+        end if
+        found = autoSubtitle(autoSpec.entries, autoSpec.prefs, audioLang)
+        if found = invalid or not util.isNumber(found.combined_index) or burnOnly(found) then return -1
+        if Instr(1, TEXT_CODECS, "|" + LCase(util.text(found.codec).Trim()) + "|") = 0 then return -1
+        ordinal = Int(found.combined_index)
+        if playback.values.isArray(autoSpec.refused) and util.contains(autoSpec.refused, ordinal) then return -1
+        return ordinal
     end function
 
     ' The audio a start that names none plays, as silo-server resolves it
