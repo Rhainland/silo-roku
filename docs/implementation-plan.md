@@ -972,11 +972,11 @@ only from Settings or the prompt after a crash.
 | `brighterscript-formatter` | 1.8.4 | Format check |
 | `rooibos-roku` | 5.17.0 | Unit tests |
 | `brs-node`, `brs-scenegraph` | 2.6.1, 0.6.1, Node 22 | Headless runner (not release evidence) |
-| `sca-cmd` | 15.0.3, sha256-pinned | Static Analysis |
+| `sca-cmd` | 16.1.0, sha256-pinned, Java 25 | Static Analysis |
 | `roku-test-automation` | 2.2.x | On-device journeys from Milestone 2 |
 | Roku Resource Monitor, Perfetto, port 8080/ECP queries | — | Memory, texture, rendezvous, frame-rate, latency |
 
-**Per-PR CI** (GitHub Actions, Ubuntu, Node 22, Java 21): `npm ci`; `bsc` with
+**Per-PR CI** (GitHub Actions, Ubuntu, Node 22, Java 25): `npm ci`; `bsc` with
 bslint; `bsfmt --check`; the production zip and the 3.5 MB budget;
 `scripts/sca.sh` on `out/staging`, failing on errors and on any
 `monitoring`-category warning; `scripts/test-headless.sh`, which fails unless
@@ -991,8 +991,8 @@ number.
 **`sca-cmd` supply:** the pinned zip comes from a mirror the maintainers choose
 before M0-3 merges (it is Apache-2.0), cached in CI. On a cache miss with a changed
 upstream hash the job fails with a "bump the pin" instruction; it never falls back
-to the live tool silently. A weekly job runs the live `sca-cmd` and flags a hash
-change.
+to the live tool silently. A weekly job downloads the live `sca-cmd` and flags a
+hash change; it does not run the tool.
 
 **Headless limits:** under brs-node async `roUrlTransfer` is synchronous, memory
 events and `roRenderThreadQueue` are absent or unverified, and `@SGNode` suites can
