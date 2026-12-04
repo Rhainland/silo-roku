@@ -80,6 +80,19 @@ namespace tests
             m.assertFalse(util.contains(probe.callFunc("zones"), "tabs"))
         end sub
 
+        @it("offers a folded episode only its shared entry's files in the library the page was opened in (silo-roku#118)")
+        sub _()
+            probe = m.opened({ itemId: "series:show", episodeId: "episode:s1e3", seasonNumber: 1, libraryId: "7" })
+            m.assertTrue(m.throughSeasons(probe, [1], 1))
+            season = m.foldedSeason("Second.")
+            season.items[1].files = [{ file_id: "21" }, { file_id: "22" }]
+            m.answer(probe, 2, season)
+            m.assertEqual(probe.callFunc("inspect").target.contentId, "episode:s1e3")
+            at = m.sentIndex(probe, "watch", "/api/v2/watch/episode:s1e3")
+            m.assertTrue(at >= 0)
+            m.assertEqual(probe.callFunc("sent")[at].request.map.fileIds, ["21", "22"])
+        end sub
+
         @it("keeps a folded episode opened directly, with a focusable link to its shared entry")
         sub _()
             probe = m.openedOn("episode:s1e3", "Second.")
