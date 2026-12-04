@@ -294,6 +294,13 @@ namespace tests
             m.assertEqual([card.caption, card.rangeLabel, card.episodeEnd], ["S01E03 · A", "", -1], "a range without its episodes")
         end sub
 
+        @it("keeps an episode's file IDs, which narrow its page's Version menu to the page's library (silo-roku#118)")
+        sub _()
+            card = catalog.cards.fromEpisode({ content_id: "episode:a", files: [{ file_id: 7 }, { file_id: "8" }, {}] }, m.copy())
+            m.assertEqual(card.fileIds, ["7", "8"])
+            m.assertEqual(catalog.cards.fromEpisode({ content_id: "episode:a" }, m.copy()).fileIds, [])
+        end sub
+
         @it("captions an episode without a title or date with what it has")
         sub _()
             card = catalog.cards.fromEpisode({ content_id: "episode:a", season_number: 0, episode_number: 3, air_date: "soon" }, m.copy())
