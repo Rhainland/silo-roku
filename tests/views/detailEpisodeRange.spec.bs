@@ -80,6 +80,21 @@ namespace tests
             m.assertFalse(util.contains(probe.callFunc("zones"), "tabs"))
         end sub
 
+        @it("rests on the shared entry when the series' Up Next is an episode folded into it")
+        sub _()
+            probe = m.opened({ itemId: "series:show", seasonNumber: 1 })
+            series = m.series()
+            series.play_content_id = "episode:s1e3"
+            m.answer(probe, 0, series)
+            m.answer(probe, 1, m.seasons([1]))
+            season = m.foldedSeason("Second.")
+            ' E2 watched and E3 marked unwatched on its own page: Up Next is E3.
+            season.items[0].user_data = { played: true, position_seconds: 0, duration_seconds: 3000 }
+            season.items[1].user_data = { played: true, position_seconds: 0, duration_seconds: 3000 }
+            m.answer(probe, 2, season)
+            m.assertEqual(probe.callFunc("inspect").activeIndex, 1, "the row that plays E3, not E4")
+        end sub
+
         @it("offers a folded episode only its shared entry's files in the library the page was opened in (silo-roku#118)")
         sub _()
             probe = m.opened({ itemId: "series:show", episodeId: "episode:s1e3", seasonNumber: 1, libraryId: "7" })
