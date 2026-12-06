@@ -49,6 +49,10 @@ KILL_AFTER = 10
 # a shard's specs create, so the specs that build players and detail pages
 # are spread out; the longest shards come first.
 SHARDS = [
+    # The grid pagination specs take most of tests/catalog/'s wall time and
+    # pushed the combined catalog shard past the 300 s CI timeout once the
+    # episode-range specs joined it.
+    ("catalog-grid", ["catalog/grid.spec.bs"]),
     ("catalog", ["catalog", "views/detailPersonalBack.spec.bs", "views/detailExtras.spec.bs", "views/detailBoxSet.spec.bs"]),
     ("playback", ["playback"]),
     ("player-captions", ["player/captions.spec.bs"]),
