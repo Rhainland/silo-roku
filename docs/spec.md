@@ -3444,6 +3444,20 @@ the rules in `source/tv/live.bs`.
   heartbeat carries `stall_count` and `stalled_ms` since the session began, with
   the stall going on and without any shorter than 0.25 s. An older server would
   refuse the whole heartbeat, so it gets neither.
+- **HEVC.** Where the TV capability says `live_hevc`, a start asks for the
+  channel's own HEVC: a Roku whose decoder probe proves both Main and Main 10
+  sends `video_codecs: ["hevc"]`, the smaller of the two proven sizes, HDR10 and
+  HLG where the output is known to show them (never Dolby Vision, which can play
+  green over HLS), and the viewer's `playback.max_bitrate_kbps`.
+  `LiveHevcTask` probes for each start. A start waits at most 2 s for the probe
+  and the limit, then takes H.264. A start sent again is the very same.
+  - A Video error before the session's first picture starts the channel again as
+    H.264, naming the old session, and HEVC is left out until the viewer picks
+    the channel again. A session that has shown a picture keeps its form.
+  - A refused start is handled as any other. While a channel's HEVC rests, the
+    server gives H.264 on the same start.
+  - Not proven yet: that Roku plays a live HEVC playlist in fMP4 with its sound
+    in a playlist of its own. This needs a check on real devices.
 - **Final answers** are not tried again: a stream limit, a stream the server
   cannot play, a repeating clip, an administrator's stop, a replaced session,
   a change of access, sign-in or profile, and any end this version does not

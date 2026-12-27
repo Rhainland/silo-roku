@@ -191,7 +191,7 @@ end function
 ' ms pass for the live player, and its Timers fire.
 function probePass(ms as Integer) as Object
     s = m.stream
-    for each at in ["due", "beatAt", "loadedAt", "darkAt", "openedAt", "hideAt", "ownUntil", "stalledAt"]
+    for each at in ["due", "beatAt", "loadedAt", "darkAt", "openedAt", "hideAt", "ownUntil", "stalledAt", "askedAt"]
         if s[at] <> invalid then s[at] = s[at] - ms
     end for
     if s.held <> invalid then s.held.beatAt = s.held.beatAt - ms
@@ -313,4 +313,28 @@ end function
 
 function probePreview(_args = invalid as Dynamic) as Object
     return m.preview.model
+end function
+
+' ---- HEVC
+
+' A Task's fields without the Task, which brs-node does not run.
+function newHevcProbe() as Object
+    node = CreateObject("roSGNode", "Node")
+    node.addFields({ ladders: {}, control: "" })
+    node.addField("result", "assocarray", true)
+    return node
+end function
+
+' The probe that is out answers with limits. False when none is.
+function probeHevc(limits as Object) as Boolean
+    if m.hevcProbe = invalid then return false
+    m.hevcProbe.result = { limits: limits, ladders: {} }
+    return true
+end function
+
+' The next start has only now begun to wait, however slowly the spec runs.
+function probeJustAsked(_args = invalid as Dynamic) as Boolean
+    if m.stream.askedAt = invalid then return false
+    m.stream.askedAt = tv.time.wallMs()
+    return true
 end function

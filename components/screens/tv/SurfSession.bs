@@ -10,7 +10,8 @@ import "pkg:/source/tv/player.bs"
 ' server's docs/tv-api.md, "Live channels"): it starts a channel, keeps it
 ' alive, and brings it back after trouble. source/tv/live.bs has the rules:
 ' what an answer means, how long to wait, and when to stop trying.
-' SurfKeys.bs has the remote; Surf.bs the preview and the channel list.
+' SurfKeys.bs has the remote; Surf.bs the preview and the channel list;
+' SurfHevc.bs what a start says of HEVC.
 '
 ' m.stream is the player while it is open:
 '   channel      the channel chosen, with its session's id ("" for none)
@@ -102,7 +103,8 @@ sub surfStart(channel as Object)
         m.liveVideo.observeField("state", "onLiveState")
         m.hud = m.surfLayer.createChild("TvStreamHud")
         ' From a scheduled channel the button that was pressed there stays.
-        m.stream = { selected: tv.player.stepButton(channel.step), held: invalid, played: false, docked: false, changed: false, starts: {}, ownUntil: 0#, captionsRaised: false }
+        m.stream = { selected: tv.player.stepButton(channel.step), held: invalid, played: false, docked: false, changed: false, starts: {}, ownUntil: 0#, captionsRaised: false, gone: "" }
+        m.liveBitrate = invalid
         tuneStream(channel)
         m.liveTimer.control = "start"
         platform.subscribe(m.top.owner + ":live", [platform.topic.NETWORK], "onLivePlatform")
@@ -124,12 +126,15 @@ sub tuneStream(channel as Object)
     ' An attempt stands until its answer: out, or lost on the way.
     if util.isObject(m.stream.attempt) then ownChange(LET_GO_MS)
     ownChange(OVERTAKE_MS)
+    releaseGone(m.stream)
     lastChannelShown("")
     m.stream.Append({
         channel: channel,
         generation: CreateObject("roDeviceInfo").GetRandomUUID(),
         id: "",
         attempt: invalid,
+        form: { hevc: false, pictured: false, leftOut: false },
+        askedAt: invalid,
         openedAt: invalid,
         due: 0#,
         beatAt: 0#,
@@ -192,12 +197,13 @@ function changeStream(channel as Object) as String
     held = s.held
     resume = ""
     stalls = invalid
+    form = invalid
     unwanted = ""
     back = false
     if s.channel.id <> channel.id
         if s.home and not s.failed
             endStall()
-            held = { id: s.id, channel: s.channel, beatAt: s.beatAt, stalls: s.stalls }
+            held = { id: s.id, channel: s.channel, beatAt: s.beatAt, stalls: s.stalls, form: s.form }
         else
             unwanted = s.id
             if unwanted <> "" then ownChange(LET_GO_MS)
@@ -205,6 +211,7 @@ function changeStream(channel as Object) as String
                 back = true
                 resume = held.id
                 stalls = held.stalls
+                form = held.form
                 held = invalid
             end if
         end if
@@ -213,6 +220,10 @@ function changeStream(channel as Object) as String
     tuneStream(channel)
     s.id = resume
     if stalls <> invalid then s.stalls = stalls
+    if form <> invalid
+        s.form = form
+        s.form.leftOut = false
+    end if
     s.home = back
     s.returning = resume <> ""
     s.held = held
@@ -249,6 +260,7 @@ sub surfStop()
     m.dockFocus.visible = false
     if s.id <> "" then stopGrant(s.id)
     if s.held <> invalid and s.held.id <> "" then stopGrant(s.held.id)
+    releaseGone(s)
     m.top.getScene().callFunc("connectionMedia", false)
     m.zone = ZONE_GRID
 end sub
@@ -294,13 +306,16 @@ end function
 sub sendStart(now as Double)
     s = m.stream
     if s.attempt = invalid
-        replaced = ""
+        if not hevcKnown(now) then return
+        takes = hevcTakes()
+        s.form = { hevc: takes.Count() > 0, pictured: false, leftOut: s.form.leftOut }
+        replaced = s.gone
         if s.held <> invalid then replaced = s.held.id
         ' A lost answer is asked for again with the very same request.
-        s.attempt = { id: CreateObject("roDeviceInfo").GetRandomUUID(), replaced: replaced }
+        s.attempt = { id: CreateObject("roDeviceInfo").GetRandomUUID(), replaced: replaced, takes: takes }
     end if
     if s.openedAt = invalid then s.openedAt = now
-    liveSend(tv.live.start(s.channel.id, m.installation, m.livePlayer, s.attempt.id, s.attempt.replaced), "start")
+    liveSend(tv.live.start(s.channel.id, m.installation, m.livePlayer, s.attempt.id, s.attempt.replaced, s.attempt.takes), "start")
 end sub
 
 sub beatHeld(now as Double)
@@ -388,6 +403,7 @@ sub liveSession(body as Object, now as Double)
     s.returning = false
     s.home = true
     s.held = invalid
+    s.gone = ""
     beat = 15
     if util.isNumber(body.heartbeat_interval_seconds) and body.heartbeat_interval_seconds > 0 then beat = body.heartbeat_interval_seconds
     s.due = now + beat * 1000
@@ -554,12 +570,14 @@ sub sleepLive(reason as String)
     s = m.stream
     endStall()
     if s.id <> "" then stopGrant(s.id)
+    releaseGone(s)
     if s.attempt <> invalid then ownChange(LET_GO_MS)
     m.liveRequest = invalid
     s.Append({
         generation: CreateObject("roDeviceInfo").GetRandomUUID(),
         id: "",
         attempt: invalid,
+        askedAt: invalid,
         openedAt: invalid,
         trouble: invalid,
         final: invalid,
@@ -588,6 +606,7 @@ sub returnToHeld(why as Object, now as Double)
     s.held = invalid
     s.id = held.id
     s.stalls = held.stalls
+    s.form = held.form
     s.home = true
     s.returning = true
     s.refused = { channel: asked, until: now + REFUSED_MS }
@@ -632,6 +651,7 @@ sub liveFailed(message as Object)
     endStall()
     if s.id <> "" then stopGrant(s.id)
     if s.held <> invalid and s.held.id <> "" then stopGrant(s.held.id)
+    releaseGone(s)
     s.id = ""
     s.held = invalid
     s.attempt = invalid
@@ -670,6 +690,7 @@ sub onLiveTimer()
     if not s.playing and liveDark(now) then return
     beatHeld(now)
     if m.liveRequest <> invalid or now < s.due then return
+    if s.id = "" and s.attempt = invalid then hevcAsk(now)
     if m.installation = ""
         liveSend({ path: "/api/v2/playback/capabilities", auth: "profile", lane: "playback" }, "installation")
     else if s.id = ""
@@ -778,6 +799,7 @@ sub onLiveState()
         s.resumePaused = false
         s.seen = true
         s.shown = true
+        if s.loaded then s.form.pictured = true
         s.played = true
         s.moving = false
         s.resumed = false
@@ -803,7 +825,7 @@ sub onLiveState()
             s.tail = false
             s.show = true
             if s.loaded
-                playerFailed(now)
+                if state <> "error" or not hevcFailed() then playerFailed(now)
                 return
             end if
             m.liveVideo.control = "stop"

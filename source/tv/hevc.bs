@@ -1,0 +1,28 @@
+import "pkg:/source/playback/capabilities.bs"
+import "pkg:/source/util/values.bs"
+
+' Only LiveHevcTask imports this: the render thread needs none of the probe.
+namespace tv.hevc
+    ' What a live start says of this Roku and its screen, from a probe
+    ' (playback.probe): { max_width, max_height, dynamic_ranges }, or {} when
+    ' it does not decode both HEVC Main and Main 10. A channel can send
+    ' either, so the smaller size counts. Dolby Vision is never named: over
+    ' HLS it can play green.
+    function limits(probe as Object) as Object
+        out = {}
+        for each profile in ["main", "main 10"]
+            found = invalid
+            for each decoder in probe.video.decode
+                if decoder.codec = "hevc" and util.contains(decoder.profiles, profile) then found = decoder
+            end for
+            if found = invalid then return {}
+            if out.max_width = invalid or found.max_width < out.max_width then out.max_width = found.max_width
+            if out.max_height = invalid or found.max_height < out.max_height then out.max_height = found.max_height
+        end for
+        out.dynamic_ranges = []
+        hdr = playback.capabilities.outputHdr(probe)
+        if hdr.hdr10 then out.dynamic_ranges.Push("hdr10")
+        if hdr.hlg then out.dynamic_ranges.Push("hlg")
+        return out
+    end function
+end namespace
