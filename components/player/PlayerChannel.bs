@@ -4,6 +4,8 @@ import "pkg:/components/tv/lastChannel.bs"
 import "pkg:/source/api/session.bs"
 import "pkg:/source/calendar/page.bs"
 import "pkg:/source/platform/topics.bs"
+import "pkg:/source/playback/intent.bs"
+import "pkg:/source/playback/seek.bs"
 import "pkg:/source/playback/tracks.bs"
 import "pkg:/source/playback/values.bs"
 import "pkg:/source/tv/api.bs"
@@ -21,8 +23,10 @@ import "pkg:/source/tv/ui.bs"
 ' with its channel hooks (PlayerChannelOff.bs) replaced by these. A player
 ' whose entry has params.channel (tv.player.params) plays a TV channel: the file
 ' the server's schedule has on air, from the channel's position, as an
-' ordinary playback session started with origin "tv", client-owned
-' progress, and no alternate versions.
+' ordinary playback session started with origin "tv" and client-owned
+' progress. The version is chosen as for a title, among those that fill the
+' slot (channelIntent), and the server may play another one: the channel's
+' position follows the version that plays (channelPlanLoaded).
 '
 ' The tuner (source/tv/tuner.bs) keeps the channel tuned and says what is
 ' on air; this file starts a play for each playKey it names and never for
@@ -108,6 +112,8 @@ sub channelBegin(entry as Object)
         failures: 0,
         startFailed: "",
         failedAt: 0#,
+        ' The version picked for this play is gone from disk.
+        scheduledOnly: false,
         retryAt: invalid,
         drawer: invalid,
         guide: invalid,
@@ -280,6 +286,7 @@ end function
 ' next play; any state but on_air stops what plays.
 sub channelShown(shown as Object)
     c = m.channel
+    measured = channelLiveTune()
     c.shown = shown
     if shown.status = "tuning" then c.cardAction = "channels"
     if shown.status = "disabled"
@@ -295,12 +302,15 @@ sub channelShown(shown as Object)
     now = c.wallMs()
     if shown.status = "on_air"
         if shown.tune.span = invalid then shown.tune.span = CreateObject("roTimespan")
+        ' A newer measure of the play showing: its version plays on.
+        if shown.playKey = c.playKey and measured <> invalid then shown.tune.playing = measured.playing
         wanted = c.playKey
         if c.pending <> invalid then wanted = c.pending.playKey
         if shown.playKey <> wanted
             c.pending = { playKey: shown.playKey, tuned: shown.tune }
             c.failures = 0
             c.startFailed = ""
+            c.scheduledOnly = false
             c.retryAt = invalid
             c.bannerUntil = now + tv.player.BANNER_MS
             channelRestart()
@@ -329,13 +339,38 @@ function channelLiveTune() as Dynamic
     return c.tuned
 end function
 
-' Where a play of the tuned channel starts: the channel's position now.
-' It is measured by the tuner's latest answer for the play, the one the
-' seek limit uses, so a start never opens behind its own limit.
+' Where a play of the tuned channel starts: the channel's position now, in
+' the version the start asks for. It is measured by the tuner's latest
+' answer for the play, the one the seek limit uses, so a start never opens
+' behind its own limit. The tune itself takes the version only with its
+' plan: a start that fails leaves the place where it was.
 function channelStartAt() as Dynamic
-    tuned = channelLiveTune()
-    return tv.player.startPosition(tuned, channelNow(tuned))
+    tuned = playback.values.copy(channelLiveTune())
+    now = channelNow(tuned)
+    tv.tuner.play(tuned, m.intent.fileId, channelLength(tuned.fileId), channelLength(m.intent.fileId), now)
+    return tv.player.startPosition(tuned, now)
 end function
+
+' The length of a version the title lists, in seconds, or 0.
+function channelLength(fileId as String) as Dynamic
+    return playback.intent.lengthOf(playback.intent.listedVersion(m.watch, fileId))
+end function
+
+' A plan came in: the channel's position moves with the version it plays,
+' which can be another than the one asked for or playing before. The place
+' the plan opens at can still be past the channel: a seek that waited for it
+' was aimed at the version before, and an older server starts another version
+' without moving the position.
+sub channelPlanLoaded(plan as Object, fileId as String)
+    tuned = channelLiveTune()
+    length = channelLength(fileId)
+    if length = 0 then length = playback.values.number(playback.seek.runtime(plan, invalid), 0)
+    if not tv.tuner.play(tuned, fileId, channelLength(tuned.fileId), length, channelNow(tuned)) then return
+    position = m.state.player.position
+    if util.isNumber(m.state.seekTarget) then position = m.state.seekTarget
+    limit = channelLimit()
+    if position > limit + 1 then dispatch({ type: "seekTo", position: limit })
+end sub
 
 ' A seek target kept at or before the channel's position.
 function channelSeekLimit(position as Dynamic) as Dynamic
@@ -459,16 +494,42 @@ sub channelStartItem(itemId as String)
     m.itemId = itemId
     m.itemSeason = -1
     m.startOver = true
-    ' The tuned file, pinned: the schedule was built from its length.
-    m.wanted = nav.player.withTracks(nav.player.intent(itemId, nav.player.START_OVER), c.tuned.fileId, playback.tracks.AUTO, playback.tracks.AUTO, true)
+    ' The tuned file, which the versions are compared with (channelIntent).
+    m.wanted = nav.player.withTracks(nav.player.intent(itemId, nav.player.START_OVER), c.tuned.fileId, playback.tracks.AUTO, playback.tracks.AUTO)
     loadWatch()
 end sub
+
+' The intent for the version to ask for: what Auto or the saved quality
+' picks among those that fill the slot, or the scheduled file itself (intent)
+' once the one picked was gone.
+function channelIntent(intent as Object) as Object
+    c = m.channel
+    if c.scheduledOnly then return intent
+    version = playback.intent.channelVersion(m.watch, c.tuned.fileId, m.preferences.preferredQuality)
+    return playback.intent.fromWatch(m.watch, m.itemId, util.text(version.file_id))
+end function
 
 ' Whether the watch projection's version is the file the channel tuned.
 function channelPlaysFile(fileId as String) as Boolean
     c = m.channel
     return c <> invalid and c.tuned <> invalid and c.tuned.fileId = fileId
 end function
+
+' The session ended in an error. The server looks for another version only
+' once it has planned one, so a version that is gone from disk is a plain
+' "not found": the scheduled file may be there, and is asked for once.
+sub channelRefused(command as Object, retryable as Boolean)
+    c = m.channel
+    asked = m.state.resume
+    if command.reason = "not_found" and util.isObject(asked) and util.text(asked.intent.fileId) <> c.tuned.fileId and not c.scheduledOnly
+        log.info(CHANNEL_LOG, "the chosen version is gone; starting the scheduled file", {})
+        c.scheduledOnly = true
+        c.pending = { playKey: c.playKey, tuned: channelLiveTune() }
+        channelRestart()
+        return
+    end if
+    channelStartFailed(retryable)
+end sub
 
 ' A start failed, before the session or in it. The card says so, and the
 ' same play is tried again, or the next program awaited.
@@ -503,10 +564,15 @@ sub channelEnded(early as Boolean)
     if early then channelStartFailed(true) else channelTuner({ type: "ended", playKey: m.channel.playKey })
 end sub
 
-' Go to live: the channel's position, playing.
+' Go to live: the channel's position, playing. A version shorter than its
+' slot has nothing more to show once the channel is past it, as at its end.
 sub channelGoLive()
     limit = channelLimit()
     if limit = invalid then return
+    if m.state.plan <> invalid and util.isNumber(m.state.plan.runtime) and limit >= m.state.plan.runtime
+        channelEnded(false)
+        return
+    end if
     commitSeek(limit, true)
     if m.video.state = "paused" then togglePause()
 end sub

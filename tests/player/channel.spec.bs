@@ -38,11 +38,11 @@ namespace tests
             m.assertFalse(view.card.shown)
             m.assertTrue(view.starting)
             m.assertEqual(m.starts().Count(), 0, "nothing starts before the item is known")
-            m.playable("prog-1", "movie-7", ["9001", "4217"])
+            m.playable("prog-1", "movie-7", ["4217", "9001"])
             started = m.starts()
             m.assertEqual(started.Count(), 1)
             intent = started[0].intent
-            m.assertEqual([intent.fileId, intent.pinsVersion, intent.origin, intent.contentId], ["4217", true, "tv", ""])
+            m.assertEqual([intent.fileId, intent.pinsVersion, intent.origin, intent.contentId], ["4217", false, "tv", ""])
             ' The channel's position, not the title's saved one (3000 s).
             m.assertTrue(started[0].start_position >= 600 and started[0].start_position < 660, FormatJson(started[0].start_position))
             ' No title's session is named in the fence.
@@ -66,12 +66,13 @@ namespace tests
         @it("builds the start body the server asks of a channel's play")
         sub _()
             probe = tests.devices.probeResult()
-            body = playback.capabilities.startBody(probe, { installationId: "i", fileId: "4217", profileId: "p-1", playbackAttemptId: "a", app: { version: "0.1.0" }, pinsVersion: true, origin: "tv", startPosition: 2045.5 })
-            m.assertEqual([body.origin, body.progress_persistence, body.allow_alternate_versions, body.start_position, body.file_id], ["tv", "client", false, 2045.5, "4217"])
+            body = playback.capabilities.startBody(probe, { installationId: "i", fileId: "4217", profileId: "p-1", playbackAttemptId: "a", app: { version: "0.1.0" }, origin: "tv", startPosition: 2045.5 })
+            m.assertEqual([body.origin, body.progress_persistence, body.start_position, body.file_id], ["tv", "client", 2045.5, "4217"])
+            m.assertFalse(body.DoesExist("allow_alternate_versions"), "the server may play another version")
             ' The device's full capabilities go with it, as for a title.
             m.assertTrue(util.isObject(body.client_capabilities))
             library = playback.capabilities.startBody(probe, { installationId: "i", fileId: "4217", profileId: "p-1", playbackAttemptId: "a", app: { version: "0.1.0" } })
-            for each member in ["origin", "progress_persistence", "allow_alternate_versions"]
+            for each member in ["origin", "progress_persistence"]
                 m.assertFalse(library.DoesExist(member), member)
             end for
         end sub
@@ -136,12 +137,12 @@ namespace tests
             started = m.starts()
             m.assertEqual(started.Count(), 2)
             again = started[1]
-            m.assertEqual([again.intent.origin, again.intent.pinsVersion, again.intent.fileId, again.intent.contentId], ["tv", true, "4217", ""])
+            m.assertEqual([again.intent.origin, again.intent.pinsVersion, again.intent.fileId, again.intent.contentId], ["tv", false, "4217", ""])
             m.assertInvalid(again.fence.contentId)
             m.assertTrue(util.isNumber(again.start_position), "it names a position, as client-owned progress needs")
             ' The body ApiTask builds from that intent is a channel's.
             body = playback.capabilities.startBody(tests.devices.probeResult(), { installationId: "i", fileId: again.intent.fileId, profileId: "p-1", playbackAttemptId: "a", app: { version: "0.1.0" }, pinsVersion: again.intent.pinsVersion, origin: again.intent.origin, startPosition: again.start_position })
-            m.assertEqual([body.origin, body.progress_persistence, body.allow_alternate_versions], ["tv", "client", false])
+            m.assertEqual([body.origin, body.progress_persistence], ["tv", "client"])
             ' Nothing but the tune, the events socket's ticket, playback's
             ' own requests, and reads went out.
             for each entry in tests.scene.sent()

@@ -26,6 +26,15 @@
         <function name="probeTuner" />
         <!-- probeClamp(position): where commitSeek would send a seek. -->
         <function name="probeClamp" />
+        <!-- probeLive(): the channel's position in the version playing.
+             probePlace(): where the session is, or is going.
+             probeGoLive(): the controls' Go to live.
+             probeQuality(quality), probeSeek(position): the viewer's. -->
+        <function name="probeLive" />
+        <function name="probePlace" />
+        <function name="probeGoLive" />
+        <function name="probeQuality" />
+        <function name="probeSeek" />
         <!-- probePlaying(): the Video node shows the first frame of the
              plan the session adopted. -->
         <function name="probePlaying" />

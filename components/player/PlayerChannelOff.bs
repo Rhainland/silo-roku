@@ -21,7 +21,17 @@ function channelPlaysFile(_fileId as String) as Boolean
     return false
 end function
 
+function channelIntent(intent as Object) as Object
+    return intent
+end function
+
+sub channelPlanLoaded(_plan as Object, _fileId as String)
+end sub
+
 sub channelStartFailed(_retryable as Boolean)
+end sub
+
+sub channelRefused(_command as Object, _retryable as Boolean)
 end sub
 
 sub channelTitles()

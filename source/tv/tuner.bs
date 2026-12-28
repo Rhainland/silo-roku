@@ -66,6 +66,9 @@ import "pkg:/source/util/values.bs"
 ' slotEndAtMs, program, receivedAtMs, clockOffsetMs }:
 ' receivedAtMs is this device's clock when the answer arrived,
 ' clockOffsetMs the server's time minus it, and program tv.map.program's.
+' The player adds playing, { fileId, length, offset }, once a version plays
+' (play): offset is how much further into it the channel is than into the
+' tuned file.
 namespace tv.tuner
     ' The tune after a slot ends waits this long past the boundary, so the
     ' server's clock has crossed it too.
@@ -80,10 +83,11 @@ namespace tv.tuner
     ' Schedule events that arrive within this long are answered by one tune.
     const EVENT_SETTLE_MS = 1500
     ' A file that ends this close to the end of its slot is the ordinary
-    ' case of a slot as long as its file: the picture holds its last frame
-    ' until the next program, instead of a "nothing playing" card for a
-    ' moment.
-    const BETWEEN_GRACE_MS = 3000
+    ' case of a slot as long as its file, or of a version up to 5 seconds
+    ' shorter (playback.intent.SLOT_LENGTH_SECONDS, plus the slack): the
+    ' picture holds its last frame until the next program, instead of a
+    ' "nothing playing" card for a moment.
+    const BETWEEN_GRACE_MS = 5400
 
     function create() as Object
         return {
@@ -159,12 +163,41 @@ namespace tv.tuner
         return wake
     end function
 
-    ' Seconds into the file where the channel is at nowMs on this device's
-    ' clock: the tuned position plus the time since the answer arrived.
+    ' Seconds into the version that plays (tuned.playing, else the tuned
+    ' file) where the channel is at nowMs on this device's clock.
     function livePosition(tuned as Object, nowMs as Double) as Double
+        position = scheduledPosition(tuned, nowMs)
+        if tuned.playing <> invalid then position = position + tuned.playing.offset
+        if position < 0 then return 0#
+        return position
+    end function
+
+    ' The same in the tuned file: the tuned position plus the time since the
+    ' answer arrived.
+    function scheduledPosition(tuned as Object, nowMs as Double) as Double
         elapsed = nowMs - tuned.receivedAtMs
         if elapsed < 0 then elapsed = 0
         return tuned.startPositionSeconds + elapsed / 1000#
+    end function
+
+    ' The version fileId plays now; false when it did already. Every version
+    ' ends with the slot, as the server starts them, so one of another length
+    ' is at another position. A shorter one that is not due yet starts at
+    ' once, and stays that far ahead. scheduledLength is the tuned file's
+    ' length and length this version's, in seconds, 0 when unknown.
+    function play(tuned as Object, fileId as String, scheduledLength as Dynamic, length as Dynamic, nowMs as Double) as Boolean
+        offset = 0#
+        from = scheduledLength
+        if tuned.playing <> invalid
+            if tuned.playing.fileId = fileId then return false
+            offset = tuned.playing.offset
+            from = tuned.playing.length
+        end if
+        if from > 0 and length > 0 then offset = offset + length - from
+        earliest = -scheduledPosition(tuned, nowMs)
+        if offset < earliest then offset = earliest
+        tuned.playing = { fileId: fileId, length: length, offset: offset }
+        return true
     end function
 
     ' The program ends on this device's clock before the rollover tune.

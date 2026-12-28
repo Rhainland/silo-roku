@@ -3557,17 +3557,34 @@ entry params `{ channel: { channelId } }`). The tuner (`source/tv/tuner.bs`, the
 client's as a reducer) asks `POST /tv/channels/{id}/tune` and names a play for
 each program; the player starts each play once: the catalog item from the
 tune's `media_item_id` (from `GET /tv/programs/{id}` when the tune names
-none), its watch projection, then `POST /api/v2/playback/start` for
-the tuned file with `origin: "tv"`, `progress_persistence: "client"`,
-`allow_alternate_versions: false`, the device's full capabilities, and
-`start_position` = the tuned position plus the time since the tune's answer.
+none), its watch projection, then `POST /api/v2/playback/start` with
+`origin: "tv"`, `progress_persistence: "client"`, the device's full
+capabilities, and `start_position` = the tuned position plus the time since
+the tune's answer.
+
+- **Version.** The tune names the file the schedule was built from. Auto or
+  the saved quality picks among the versions of its edition that are within
+  5 s of its length (`playback.intent.channelVersion`), the scheduled file when
+  none fits. `allow_alternate_versions` is left out, so the server can play
+  another version when the device can't play that one. A chosen file that is
+  gone from disk (`404`) starts the scheduled file once. A Watch Party and a
+  start from a phone or another screen keep their exact file.
+- **A version of another length** ends with the slot, as the server starts it:
+  a longer one joins further in, and a shorter one that is not due yet starts at
+  once and ends early. The channel's position moves by the difference in length
+  with every version that plays, also after a replan (`tv.tuner.play`), and Go
+  to live, the seek limit, a retry and a restart follow it. Go to live in a
+  version the channel is already past waits for the next program. An older
+  server accepts these starts too but does not move the position. Roku then
+  seeks back to the channel's position when the version is shorter; a longer one
+  plays behind it by the difference.
 
 - One program follows another by one road. The slot's end and the file's end
   lead to the same tune, asked once; an answer for another channel or a play
   that is no longer wanted is dropped; the session playing is stopped, with
   its stop job, before the next start (the road Up Next's next item takes).
-  A file that ends more than 3 s before its slot shows "Nothing playing right
-  now" until the slot ends; within 3 s the picture holds. A source that stops
+  A file that ends more than 5.4 s before its slot shows "Nothing playing right
+  now" until the slot ends; within that the picture holds. A source that stops
   well short of the file's own end is no end: the program starts again at the
   channel's position, on the ladder of a failed start below. Due times are
   checked against the wall clock at least every 30 s, and a Timer that fires
@@ -3591,7 +3608,7 @@ the tuned file with `origin: "tv"`, `progress_persistence: "client"`,
   ends in `source_unavailable` with `retryable: true`: the channel is not
   left. A session the server lost (a restart, a reaped session) starts again
   from the play's own request, so with `origin: "tv"`, client-owned progress
-  and the tuned file pinned; nothing is written for the title.
+  and the version that was playing; nothing is written for the title.
 - One program follows another only once the session before has sent its
   stop. A start that got no clear answer (no response, or a `5xx`) holds up
   nothing: the next program, another channel and Back go ahead at once, and
@@ -4450,7 +4467,8 @@ Dolby Vision on AV1 (profile 10) is not claimed.
    first). A version the viewer chose also sends
    `allow_alternate_versions: false`, as tvOS's pinned version does, so a
    buffering search keeps it, and Auto omits the member, so the server's
-   fallback stays in the file's edition. The audio and subtitle chosen go as `audio_track_index` and
+   fallback stays in the file's edition. A TV channel picks its version for
+   the slot and omits the member too (section 5.12). The audio and subtitle chosen go as `audio_track_index` and
    `subtitle_track_index` (section 9.7).
 2. Start answers `201` even when the decision is terminal. The client shows
    `terminal.message`. A retryable `session_expired` mints a new attempt.

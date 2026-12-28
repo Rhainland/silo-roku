@@ -26,9 +26,20 @@ namespace tests
         end function
 
         ' ApiTask's answer to the start waiting: a playable plan for
-        ' session sessionId, an HTTP original of the file.
-        sub started(sessionId as String)
-            entry = m.waitingStarts()[0]
+        ' session sessionId, an HTTP original of the file asked for, or
+        ' of played, { fileId, seconds, start }.
+        sub started(sessionId as String, played = invalid as Dynamic)
+            m.decide(m.waitingStarts()[0], sessionId, played)
+        end sub
+
+        ' ApiTask's answer to the replan waiting: a plan for played.
+        sub replanned(sessionId as String, played as Object)
+            for each entry in tests.scene.sent()
+                if util.text(entry.request.playback) = "replan" and entry.handle.status = "" then m.decide(entry, sessionId, played)
+            end for
+        end sub
+
+        sub decide(entry as Object, sessionId as String, played as Dynamic)
             plan = {
                 plan_id: "plan:" + sessionId,
                 plan_attempt_key: "v3:" + sessionId,
@@ -39,6 +50,12 @@ namespace tests
                 subtitle: { mode: "off", inventory: [] },
                 source: { duration_seconds: 7200 }
             }
+            if played <> invalid
+                plan.effective_media_file_id = played.fileId
+                plan.source.duration_seconds = played.seconds
+                plan.timeline.source_start_seconds = played.start
+                plan.timeline.player_start_seconds = played.start
+            end if
             decision = { protocol_version: 3, outcome: "playable", session_id: sessionId, server_features: [], playback_plan: plan }
             body = { kind: "ok", status: 200, decision: decision, context: { installationId: "inst-1", features: [], multichannelAac: false, outputContextId: "out-1" } }
             tests.scene.deliver(entry.handle, { requestId: "r1", ok: true, status: 200, headers: {}, body: body, error: invalid }, "ok")

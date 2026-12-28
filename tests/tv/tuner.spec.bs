@@ -155,13 +155,14 @@ namespace tests
         sub _()
             h = m.atBoundary([m.second()])
             firstKey = m.last(h).playKey
-            m.advance(h, 59700)
+            ' A version five seconds shorter than the slot fills it too.
+            m.advance(h, 55000)
             m.send(h, { type: "ended", playKey: firstKey })
             ' No "nothing playing" card for the moment before the next program.
             m.assertEqual(m.last(h).status, "on_air")
             m.assertEqual(m.last(h).playKey, firstKey)
             m.assertEqual(h.tunes, 1)
-            m.advance(h, 5000)
+            m.advance(h, 6000)
             m.assertEqual(m.last(h).tune.fileId, "4218")
             m.assertEqual(h.tunes, 2)
             m.assertEqual(m.plays(h), 2)
@@ -543,6 +544,27 @@ namespace tests
             m.assertEqual(tv.tuner.livePosition(tuned, t0 + 12500#), 2057.5#)
             ' A clock that stepped back never moves the channel back.
             m.assertEqual(tv.tuner.livePosition(tuned, t0 - 5000#), 2045#)
+        end sub
+
+        @it("follows the version that plays, each ending with the slot, and stays ahead with one that was not due")
+        sub _()
+            t0 = tests.tvData.tuneStart()
+            tuned = tv.tuner.onAirFrom(tests.tvData.onAir("p", "4217", t0 + 2955000#), t0)
+            m.assertTrue(tv.tuner.play(tuned, "longer", 5000, 5100, t0))
+            m.assertEqual(tv.tuner.livePosition(tuned, t0), 2145#)
+            tv.tuner.play(tuned, "4217", 0, 5000, t0)
+            m.assertEqual(tv.tuner.livePosition(tuned, t0), 2045#, "also when the title no longer lists the tuned file")
+            ' 2100 s shorter, so not due for another 55 s: it starts at once.
+            tv.tuner.play(tuned, "shorter", 5000, 2900, t0)
+            m.assertEqual(tv.tuner.livePosition(tuned, t0), 0#)
+            m.assertFalse(tv.tuner.play(tuned, "shorter", 5000, 2900, t0 + 100000#), "a reload of its stream moves nothing")
+            m.assertEqual(tv.tuner.livePosition(tuned, t0 + 100000#), 100#)
+            ' The server moves the place by the difference in length, so the
+            ' channel stays ahead in the next version too.
+            tv.tuner.play(tuned, "4217", 5000, 5000, t0 + 100000#)
+            m.assertEqual(tv.tuner.livePosition(tuned, t0 + 100000#), 2200#)
+            tv.tuner.play(tuned, "unknown", 5000, 0, t0 + 100000#)
+            m.assertEqual(tv.tuner.livePosition(tuned, t0 + 100000#), 2200#, "without its length nothing is known to differ")
         end sub
 
         @it("times the slot's end by the server's clock, not this device's")
