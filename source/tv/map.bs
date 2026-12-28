@@ -1,3 +1,4 @@
+import "pkg:/source/tv/onScreenLogo.bs"
 import "pkg:/source/tv/time.bs"
 import "pkg:/source/util/values.bs"
 
@@ -13,7 +14,9 @@ import "pkg:/source/util/values.bs"
 '   tvGuide        { rows: [{ channel, cells }], start, end, serverTime,
 '                    offsets, revision, cursor, hasMore, summaries }
 '   tvOnNow        { items: [{ channel, on, next }], serverTime, offsets,
-'                    revision, position }
+'                    revision, position }, and logo
+'                    (tv.onScreenLogo.read) on a read of one channel: only the
+'                    player draws it, so no list carries it
 '
 ' offsets is the page's utc_offsets as [{ from, offset }] in seconds
 ' (tv.time.mergeOffsets). position is { offset, total }: where the page's
@@ -255,6 +258,7 @@ namespace tv.map
             revision: util.text(body.lineup_revision)
         }
         if util.isTrue(body.search_partial) then page.partial = true
+        if body.items.Count() = 1 and util.isObject(body.items[0]) then page.logo = tv.onScreenLogo.read(body.items[0].channel)
         return page
     end function
 

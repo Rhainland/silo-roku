@@ -138,6 +138,8 @@ sub channelBegin(entry as Object)
         mode: "",
         canStep: false,
         drawn: {},
+        ' Whether a picture of the program on air shows.
+        picture: false,
         owner: m.top.owner + ":channel",
         leaving: false,
         ' When the Timer was last set to fire.
@@ -163,6 +165,7 @@ sub channelBegin(entry as Object)
     walkInit("onChannelStep")
     keyRepeatInit()
     lastChannelInit()
+    channelLogoVisit()
     channelMode(playback.controls.CHANNEL_LIVE)
     platform.subscribe(m.channel.owner, [platform.topic.NETWORK], "onChannelPlatform")
     walkKnow(m.channel.channelId)
@@ -184,6 +187,7 @@ sub channelLeaving()
     if c.drawer <> invalid then c.drawer.callFunc("closeDrawer")
     tv.tuner.reduce(c.tuner, { type: "stop" }, tv.time.wallMs())
     m.channelTimer.control = "stop"
+    channelLogoRelease()
     tvSocketClose()
     platform.unsubscribe(c.owner)
 end sub
@@ -546,8 +550,7 @@ function channelKey(key as String, press as Boolean) as Boolean
     ' Nothing plays: before the first frame, after the file's end, and
     ' under a card (a start that failed keeps its session until the retry).
     idle = m.state = invalid or not m.titlePlayed or m.done or channelCardShown()
-    controls = m.controls
-    hidden = not controls.shown and not controls.options and not playback.controls.isScrubbing(controls) and controls.bufferingPill = ""
+    hidden = channelPictureClear()
     if (hidden or idle) and (key = "down" or key = "left")
         if press then channelOpenList()
         return true
@@ -681,6 +684,7 @@ sub channelTune(channel as Object)
         return
     end if
     c.channelId = channel.id
+    channelLogoVisit()
     c.station = channel
     c.arriving = true
     c.pending = invalid
@@ -909,6 +913,7 @@ sub channelChrome()
     live = channelLiveTune()
     ' A play is on air once its first frame showed, until its file ends.
     playing = onAir and m.state <> invalid and m.titlePlayed = true and not m.done and c.startFailed = ""
+    c.picture = playing
     behind = playing and tv.player.isBehind(position, live, channelNow(live))
     if behind then channelMode(playback.controls.CHANNEL_BEHIND) else channelMode(playback.controls.CHANNEL_LIVE)
     ' tv.last_channel counts from the first frame of a play on the
@@ -963,6 +968,7 @@ sub channelChrome()
         end if
     end if
     channelDraw("banner", banner)
+    channelLogoDraw()
     if onAir
         ' The station stays identifiable when the brief tuning banner ends.
         info = { channel: label, atEdge: banner.live, range: banner.time, following: banner.next }
@@ -1102,6 +1108,7 @@ sub onChannelNext(event as Object)
         return
     end if
     c.offsets = tv.time.mergeOffsets([result.body.offsets])
+    channelLogoRead(result.body.logo)
     ' A read that finds no program after this one clears what an earlier one
     ' showed.
     c.nextTitle = ""

@@ -1,0 +1,28 @@
+' Task thread only: it reads and writes files with roBitmap.
+namespace tv.whiteLogo
+    ' Draws each row's runs of equal alpha in white. AlphaEnable false writes a
+    ' colour as it is, over the clear bitmap.
+    function make(path as String, out as String) as Boolean
+        source = CreateObject("roBitmap", path)
+        if source = invalid then return false
+        width = source.GetWidth()
+        height = source.GetHeight()
+        white = CreateObject("roBitmap", { width: width, height: height, AlphaEnable: false })
+        if white = invalid then return false
+        white.Clear(0)
+        for y = 0 to height - 1
+            pixels = source.GetByteArray(0, y, width, 1)
+            start = 0
+            for x = 1 to width
+                alpha = pixels[start * 4 + 3]
+                if x = width or pixels[x * 4 + 3] <> alpha
+                    if alpha > 0 then white.DrawRect(start, y, x - start, 1, &hFFFFFF00 or alpha)
+                    start = x
+                end if
+            end for
+        end for
+        white.Finish()
+        png = white.GetPng(0, 0, width, height)
+        return png <> invalid and png.WriteFile(out)
+    end function
+end namespace

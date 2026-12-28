@@ -96,7 +96,7 @@ SETTINGS = [
     "playback.subtitle_language", "playback.subtitle_mode", "playback.show_forced_subtitles",
     "catalog.metadata_language",
     "ui.theme_music_enabled", "ui.theme_music_loop",
-    "tv.live_buffer_seconds",
+    "tv.live_buffer_seconds", "tv.on_screen_logos",
 ]
 MANIFEST = "contracts/settings/v1/manifest.json"
 MANIFEST_OUT = "settings/manifest.json"

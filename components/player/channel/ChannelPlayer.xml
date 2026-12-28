@@ -12,6 +12,7 @@
         <function name="onChannelPlatform" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/player/PlayerChannel.bs" />
+    <script type="text/brighterscript" uri="pkg:/components/player/PlayerChannelLogo.bs" />
     <script type="text/brighterscript" uri="pkg:/components/tv/tvSocket.bs" />
     <children>
         <!-- The banner and the card (ChannelOverlay), over the player's own

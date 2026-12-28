@@ -12,6 +12,8 @@ namespace tv.api
     ' watched last (settings contract, manifest revision 39).
     const TIMEZONE_KEY = "tv.timezone"
     const LAST_CHANNEL_KEY = "tv.last_channel"
+    ' Whether the player draws a channel's logo over its picture.
+    const ON_SCREEN_LOGOS_KEY = "tv.on_screen_logos"
     ' Channels per guide page. The server allows 50; 25 keeps a page's
     ' parse and its hand-over to the render thread short on a low-end Roku.
     const PAGE_LIMIT = 25
@@ -173,6 +175,20 @@ namespace tv.api
             end if
         end for
         return out
+    end function
+
+    ' On its own, so a server without the key refuses no other read.
+    function onScreenLogosRequest() as Object
+        return { path: "/api/v2/settings/values/effective", query: { keys: [ON_SCREEN_LOGOS_KEY] }, auth: "profile", lane: "prefetch" }
+    end function
+
+    ' Whether that answer turns the logos on.
+    function onScreenLogosOf(body as Dynamic) as Boolean
+        if not util.isObject(body) or type(body.items) <> "roArray" then return false
+        for each item in body.items
+            if util.isObject(item) and util.text(item.key) = ON_SCREEN_LOGOS_KEY then return util.isTrue(item.value)
+        end for
+        return false
     end function
 
     ' PUT settings/values/tv.last_channel for this device.
