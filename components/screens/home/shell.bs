@@ -84,6 +84,10 @@ sub shellInit()
     ' An open avatar menu follows the session (onShellSession).
     if not m.global.hasField("sessionRevision") then m.global.addFields({ sessionRevision: 0 })
     m.global.observeField("sessionRevision", "onShellSession")
+    ' The Live TV tab follows every answer about the profile's access,
+    ' whoever read it (AppSceneEvents.bs).
+    if not m.global.hasField("tvGate") then m.global.addFields({ tvGate: {} })
+    m.global.observeField("tvGate", "shellApplyTv")
 end sub
 
 ' The selected tab, the avatar, and the library tabs.
@@ -166,21 +170,29 @@ sub shellPersonalListsRead(result as Dynamic)
     if m.menu <> invalid and m.menuItem = mainShell.barItem.FOR_YOU then m.menu.menu = shellForYouModel()
 end sub
 
-' The capability answer adds the Live TV tab or takes it away.
 sub onShellTv(event as Object)
-    if tv.ui.remember(m.shellTvKey, api.resultOf(event.getRoSGNode())) then shellApplyTv()
+    tv.ui.remember(m.shellTvKey, api.resultOf(event.getRoSGNode()))
 end sub
 
 ' Shows or hides the Live TV tab for what is known of this profile. The
 ' Live TV page of a profile that may not use it goes back to Home, as a
-' library tab the profile no longer sees does.
+' library tab the profile no longer sees does. Focus and an open menu stay
+' where they are, unless they are on the tab that goes.
 sub shellApplyTv()
+    ' A page taken out can still hear the gate.
+    if m.top.getScene() = invalid then return
     shown = tv.ui.available(m.shellTvKey)
     tabs = m.bar.tabs
     if not util.isObject(tabs) then tabs = {}
     if util.isTrue(tabs.liveTv) <> shown
         tabs.liveTv = shown
+        if not shown and m.menuItem = mainShell.barItem.LIVE_TV and m.menu.isInFocusChain()
+            shellFocusBar(m.shellSelected)
+            shellCloseMenu(false)
+        end if
         m.bar.tabs = tabs
+        ' The other tabs moved over, and an open menu goes with its tab.
+        if m.menu <> invalid and m.menuItem <> mainShell.barItem.AVATAR then m.menu.anchor = m.bar.callFunc("itemCentre", m.menuItem)
     end if
     if m.shellSelected = mainShell.barItem.LIVE_TV and tv.ui.resolved(m.shellTvKey) and not shown then nav.switchTab(nav.route.HOME, { bar: true })
 end sub

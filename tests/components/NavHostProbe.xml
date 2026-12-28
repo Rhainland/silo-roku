@@ -22,6 +22,11 @@
         <!-- probeSession(session): a session from ApiTask, as onApiSession
              hands it to the host. -->
         <function name="probeSession" />
+        <!-- probeEventsTimer() and probeEventsFrame(frame): the events
+             connection's timer fires, and a frame of its Task
+             (AppSceneEvents.bs). -->
+        <function name="probeEventsTimer" />
+        <function name="probeEventsFrame" />
         <!-- probeCompanion(shown): pushes or pops the Companion screen, as
              AppSceneCompanion.bs does. -->
         <function name="probeCompanion" />
@@ -39,10 +44,13 @@
         <field id="exitApp" type="boolean" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/AppSceneNav.bs" />
+    <script type="text/brighterscript" uri="pkg:/components/AppSceneEvents.bs" />
     <script type="text/brighterscript" uri="pkg:/components/tests/NavHostProbe.bs" />
     <children>
         <Group id="screens" />
         <Group id="watchPartyLayer" />
         <Timer id="navExitTimer" repeat="false" />
+        <Timer id="eventsTimer" repeat="false" />
+        <Timer id="eventsPoll" repeat="true" />
     </children>
 </component>

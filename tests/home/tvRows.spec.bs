@@ -320,6 +320,23 @@ namespace tests
             m.assertEqual(list.content.getChild(list.content.getChildCount() - 1).id, "catalog-20")
         end sub
 
+        @it("keeps focus on its card when the profile gains its first shelf")
+        sub _()
+            home = m.opened()
+            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), tests.catalogData.fixture("list_home_sections_ok"))
+            tests.scene.answer(tests.scene.last("/api/v2/tv/capabilities"), { state: "available", allowed: false })
+            rows = home.findNode("rows")
+            card = rows.callFunc("focusKey")
+            m.assertNotEqual(card.item, "")
+            tv.ui.remember(tv.ui.currentKey(), { ok: true, status: 200, body: { state: "available", allowed: true, home_rows: true } })
+            tests.scene.answer(tests.scene.last(tv.api.settingsRequest().path), { items: [] })
+            tests.scene.answer(tests.scene.last("/api/v2/tv/home-rows"), { items: [{ id: "f", source: "favorites", available: true, item_limit: 8 }] })
+            m.assertEqual(rows.findNode("list").content.getChild(0).sectionType, "tvOnNow")
+            kept = rows.callFunc("focusKey")
+            m.assertNotInvalid(kept, "focus went to the new shelf")
+            m.assertEqual([kept.section, kept.item], [card.section, card.item])
+        end sub
+
         @it("does not fetch a shelf when the server omits discovery support")
         sub _()
             m.opened()

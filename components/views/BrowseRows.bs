@@ -45,6 +45,7 @@ sub init()
     m.capabilityTimer.observeField("fire", "onCapabilityTimeout")
     m.clock = CreateObject("roDateTime")
     m.tvShelves = []
+    m.tvSettled = false
     m.tvRowTimer = m.top.findNode("tvRowTimer")
     m.tvRowTimer.observeField("fire", "onTvRowTimer")
     m.tvPaused = false
@@ -831,9 +832,13 @@ end function
 ' reply reuses the catalog nodes, keeping focus if the viewer already moved.
 function setTvRows(shelves as Object) as Boolean
     if m.source.surface <> "home" then return false
+    ' Shelves that come with the page take its first focus; ones the profile
+    ' gains later leave focus on its card.
+    opening = not m.tvSettled
+    m.tvSettled = true
     profile = tv.ui.currentKey()
     if (shelves.Count() = 0 or m.tvProfile = profile) and playback.values.equal(shelves, m.tvShelves) then return false
-    first = m.tvShelves.Count() = 0 and focusGoal().row = 0 and focusGoal().item = 0
+    first = opening and focusGoal().row = 0 and focusGoal().item = 0
     m.tvShelves = shelves
     m.tvProfile = profile
     if m.content <> invalid

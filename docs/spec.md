@@ -2854,6 +2854,7 @@ Roku as it is, and the work package that builds the change deletes the row.
 | The row page keeps the pages it read when it shows again | It reads the row again after playback or a personal change | Continue Watching and Next Up move with playback, and Home and the list pages read again then too (AG-637) |
 | Search reads 60 results a page and Browse 100 | 40 each | Implementation plan section 4.8 bounds the metadata kept on 512 MB devices |
 | Home re-reads its sections when it returns and when watch state changes | Visible Home re-reads quietly on return, on wake, and after a profile event from the server. It checks every two minutes while the socket is unavailable | The events socket requires Roku OS 16. Roku OS 15 uses the same Home reads on a timer. Watch-state refreshes stop when another screen covers Home |
+| Live TV and On Now come and go within seconds of a change to the profile's channels | The same on Roku OS 16 or later, and within two minutes on Roku OS 15 | The events socket requires Roku OS 16 |
 | A failed Home shows the server's message, or "Failed to load home sections" | The message every browse page uses for a failed load, with Retry | Section 5.8; the client's copy lives in `locale/` |
 | Library pages draw skeletons while they load | A centred 128 px spinner | One `Poster` instead of a placeholder per card on 512 MB devices |
 | On a mixed library, each Recommended section shows only the tab's type | Both tabs show every item of a mixed library's sections | Not built (AG-280): the server's section reads refuse a type, so the client would filter each section and refill it page by page, as tvOS does, which `BrowseRows`' loading and dropping of rows around focus does not yet support |
@@ -3179,13 +3180,24 @@ The server supplies the channel list, artwork and schedule. A scheduled
 channel plays a library file. A live channel uses the server's HLS session.
 Both follow the server's `docs/tv-api.md` and the Apple TV guide design.
 
-**Entry.** The top bar shows a Live tab after Calendar only while
-`GET /api/v2/tv/capabilities` answers `state: available` and `allowed: true`
-for the acting profile. Every page with the bar reads it again, and what was
-read is kept per server and profile, so a profile switch shows nothing of the
-profile before. A profile that may not use TV channels sees no tab; a
-`409 capability_disabled` on any TV read hides the tab at once and returns the
-Live TV page to Home.
+**Entry.** The top bar shows a Live tab after Calendar only while `GET
+/api/v2/tv/capabilities` answers `state: available` and `allowed: true` for the
+acting profile. The client follows `allowed` and never counts channels. Every
+page with the bar reads it again, and so does the app on each change
+notification (below), whatever screen shows. What was read is kept once, per
+server and profile (`tv.ui`), for the tab, Home's On Now rows, Settings and
+deep links, and forgotten when the account changes, so a switch shows nothing
+of the profile before. A read that fails keeps the last answer. A profile that
+may not use TV channels sees no tab; a `409 capability_disabled` on any TV read
+hides the tab at once and returns the Live TV page to Home.
+
+When the tab comes or goes, focus stays on its card or tab and an open menu
+stays open, moving over with its tab. Only focus on the Live tab or in its menu
+moves, to the selected tab. The first On Now rows a profile gains on an open
+Home leave focus on its card. When a capability read says that access ended,
+the Live TV page and a scheduled channel's player close, which ends their
+sessions, and Home opens. Under another page they close when the viewer comes
+back to them.
 
 **Navigation.** Resting on Live TV for a quarter of a second shows On Now
 and Full Guide. Down enters the menu immediately. The checkmark shows the
@@ -3382,36 +3394,52 @@ details and On Now.
   `tv.time.secondsOf` floors milliseconds exactly, and a guide request's
   instants are written from Integers.
 
-**Change notifications.** The guide and the channel player listen to the
-events socket's `tv` channel (`TvEventsTask`, as Home listens to `user_state`):
-on a snapshot or `tv.guide_changed` the guide's blocks are read again, the
-lists too when the revision differs or is null; `tv.collections_changed` with
-another revision reads both; a burst is answered by one reload, 1.5 s after
-its first frame, and a guide read in flight is never cut short unless the
-lineup itself changed. The guide and player skip their first snapshot only
-when it arrives within 10 seconds of opening and matches a revision they
-already hold.
-A reconnect reads the guide and tunes the channel again, also while a program
-plays. The server's echo of the profile's own write, a
-`tv.collections_changed` within 3 s of it,
-is ignored while the new revision is unknown. Once the reload gives a
-revision, a different named revision triggers another refresh even within
-those 3 s. A `tv.guide_changed` in that time is always answered,
-since the server can fold a schedule rebuild into it with the revision the
-write's own reload already brought. In the On Now view the same frames read
-On Now again in place of the guide's blocks. On a Roku without
+**Change notifications.** While a profile is open the app keeps one connection
+to the events socket (`AppSceneEvents.bs`, `EventsTask`), for the `user_state`
+and `tv` channels. It is the only one: Home, the guide and the channel player
+hear their changes from it and open none of their own, so a Roku with little
+memory never holds two. A Watch Party's room has its own socket. The connection
+first opens five seconds after the profile does, clear of Home's first reads,
+and again after 1 s, doubling to 30 s, each time it closes. A borrowed phone
+profile has none.
+
+Every `tv` frame reads the capability again: `tv.guide_changed`,
+`tv.collections_changed`, and the snapshot after each connect, which covers
+what changed while the connection was away. Frames that arrive during that read
+ask for one more read after it. On a Roku without `roWebSocket`, or while the
+connection is down, the capability is read every two minutes instead. A server
+that refuses the `tv` channel gives Home its watch state as before, and pages
+with the bar read the capability when they open.
+
+The guide and the channel player also answer the frames: on a snapshot or
+`tv.guide_changed` the guide's blocks are read again, the lists too when the
+revision differs or is null; `tv.collections_changed` with another revision
+reads both; a burst is answered by one reload, 1.5 s after its first frame, and
+a guide read in flight is never cut short unless the lineup itself changed. A
+connection that was already up when the guide or player opened sends no
+snapshot then, since what they read is newer. They skip their first snapshot
+only when it arrives within 10 seconds of opening and matches a revision they
+already hold. A reconnect reads the guide and tunes the channel again, also
+while a program plays. The server's echo of the profile's own write, a
+`tv.collections_changed` within 3 s of it, is ignored while the new revision is
+unknown. Once the reload gives a revision, a different named revision triggers
+another refresh even within those 3 s. A `tv.guide_changed` in that time is
+always answered, since the server can fold a schedule rebuild into it with the
+revision the write's own reload already brought. In the On Now view the same
+frames read On Now again in place of the guide's blocks. On a Roku without
 `roWebSocket`, or while the socket is down, the lineup's revision is polled
 every 60 s instead while the guide or a channel is open; a schedule rebuild
-does not move the revision, so each poll also reads the guide's blocks in
-view, or On Now, again, the rows on screen staying until the new ones arrive.
-The player polls with its read of the program after this one. It tunes again when
-that brings another revision or a `404`, as for a channel taken from the profile,
-and with every poll while nothing plays. A guide page that fails keeps the
-rows the block showed and is read again on the 10 s tick. The guide keeps the
-lineup it has during a failed refresh and retries after 5, 15, 30 and then 60
-seconds. A `409 capability_disabled` on a TV read
-hides the tab and closes the channel picker. Scheduled playback stops with
-the "off" card. The guide releases any live session and returns to Home.
+does not move the revision, so each poll also reads the guide's blocks in view,
+or On Now, again, the rows on screen staying until the new ones arrive. The
+player polls with its read of the program after this one. It tunes again when
+that brings another revision or a `404`, as for a channel taken from the
+profile, and with every poll while nothing plays. A guide page that fails keeps
+the rows the block showed and is read again on the 10 s tick. The guide keeps
+the lineup it has during a failed refresh and retries after 5, 15, 30 and then
+60 seconds. A `409 capability_disabled` on a TV read hides the tab and closes
+the channel picker. Scheduled playback stops with the "off" card until a
+capability read opens Home. With the guide open over it, Home opens at once.
+The guide releases any live session and returns to Home.
 
 **On-screen logo.** A scheduled channel can show its logo over the picture
 (`on_screen_logo`, the server's `docs/tv-api.md`, "On-screen logo").
