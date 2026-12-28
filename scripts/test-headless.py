@@ -121,6 +121,8 @@ SHARDS = [
     ("settings", ["settings"]),
     # Home's screens and the row page outgrew the screens shard's heap on CI.
     ("home", ["home"]),
+    # Home's On Now rows build a page per case and tipped it over again.
+    ("home-tv", ["home/tvRows.spec.bs"]),
     # Requests' pure logic and screens (source/requests/, components/screens/requests/).
     ("requests", ["requests"]),
     # Watch Party's room logic (source/watchparty/) and its room Task.
@@ -148,6 +150,7 @@ SHARDS = [
     ("tv-live-hevc", ["tv/liveHevc.spec.bs"]),
     ("tv-live-steps", ["tv/liveSteps.spec.bs"]),
     ("tv-lists", ["tv/keyRepeat.spec.bs", "tv/listing.spec.bs"]),
+    ("tv-access", ["tv/access.spec.bs"]),
 ]
 
 

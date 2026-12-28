@@ -38,6 +38,7 @@ sub init()
     launchInit()
     watchPartyInit()
     devicesInit()
+    eventsInit()
     diagnosticsStart()
 end sub
 
@@ -164,6 +165,7 @@ sub sessionFollowersChanged()
     launchSessionChanged()
     watchPartySessionChanged()
     devicesRefresh()
+    eventsSessionChanged()
     ' Another profile or a sign-out stops theme music at once.
     m.themeMusic.callFunc("sessionChanged")
 end sub
