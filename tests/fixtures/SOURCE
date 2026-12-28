@@ -1,6 +1,6 @@
 repository: https://github.com/Silo-Server/silo-server
-commit: 8050e77854ea9c338970dccb3293591790a44186
-date: 2026-12-25T19:31:51-05:00
+commit: d424ad9f3d449826d794f9e46615cb773a6318f1
+date: 2026-12-28T17:48:22-05:00
 synced by: scripts/sync-fixtures.sh
 files:
   contracts/api/v2/openapi.json -> tests/fixtures/openapi/playback-v3.json (schemas PlaybackStartBody, PlaybackReplanBody, PlaybackProgressBody, PlaybackStopBody, PlaybackRouteEventBody, HistoryRemoveInputBody, ThemePlaybackRequest, CreateShuffleRequest, AdvanceShuffleRequest, SkipShuffleItemRequest, CatalogQueryGroup, PlaybackCapabilities, PlaybackConnection, PlaybackProbeResultsInputBody, SubtitleSearchBody, SubtitleDownloadBody, SubtitleInventoryHLSRenditionV3, HLSSubtitleRenditionV3 and their references)
