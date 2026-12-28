@@ -28,7 +28,7 @@ namespace tests
             m.assertFalse(tv.ui.available("https://media.example.com|p-1"))
         end sub
 
-        @it("identifies the waiting station and restores the selected action after dismissing its drawer and guide")
+        @it("identifies the waiting station and restores the selected action after dismissing its drawer")
         sub _()
             node = m.opened()
             m.lineup(4)
@@ -39,15 +39,8 @@ namespace tests
             drawer = node.callFunc("probeChannel").drawer
             m.assertNotInvalid(drawer)
             drawer.choice = {}
-            node.callFunc("pressKey", "left")
-            node.callFunc("pressKey", "OK")
-            guide = node.callFunc("probeChannel").guide
-            m.assertNotInvalid(guide)
-            m.assertEqual(guide.scheduledDock.channel.id, "c1")
-            m.assertEqual(guide.findNode("dockStatus").text, "Nothing playing right now")
-            guide.scheduledAction = { action: "restore" }
-            m.assertEqual(node.callFunc("probeChannel").card.selected, "guide")
-            for each key in ["left", "left", "OK"]
+            m.assertEqual(node.callFunc("probeChannel").card.selected, "channels")
+            for each key in ["left", "left", "left", "OK"]
                 node.callFunc("pressKey", key)
             end for
             m.assertEqual(node.callFunc("probeChannel").zap, "c0")
@@ -84,6 +77,17 @@ namespace tests
             m.assertInvalid(view.drawer)
             m.assertEqual([view.channelId, view.banner.channel], ["c2", "3 · Channel c2"])
             m.assertEqual(m.waiting("/api/v2/tv/channels/c2/tune").Count(), 1)
+        end sub
+
+        @it("leaves for the Full Guide from the card too")
+        sub _()
+            node = m.opened()
+            tests.scene.answer(m.one("/api/v2/tv/channels/c1/tune"), tests.tvData.offAir(120, tv.time.wallMs()))
+            node.callFunc("pressKey", "left")
+            node.callFunc("pressKey", "OK")
+            m.assertEqual([m.global.tvReturn.id, m.global.tvReturn.guide], ["c1", true])
+            moved = tests.scene.nav()
+            m.assertEqual(moved[moved.Count() - 1].op, "pop")
         end sub
 
         @it("leaves for the guide on Back")

@@ -354,7 +354,7 @@ namespace tests
         @it("has a picture for every icon")
         sub _()
             files = CreateObject("roFileSystem")
-            for each key in ["search", "details", "collections", "library", "recent", "filter", "close", "check", "live", "star", "tuned", "retry", "pause", "channels", "onNow", "earlier", "later", "guide", "expand", "waveform", "channelUp", "channelDown"]
+            for each key in ["search", "details", "collections", "library", "recent", "filter", "close", "check", "live", "star", "tuned", "retry", "pause", "channels", "onNow", "earlier", "later", "guide", "waveform", "channelUp", "channelDown"]
                 m.assertTrue(files.Exists(tv.icons.uri(key)), key + " " + tv.icons.uri(key))
             end for
         end sub

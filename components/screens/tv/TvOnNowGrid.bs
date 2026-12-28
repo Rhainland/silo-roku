@@ -18,9 +18,8 @@ sub draw()
         node = m.pool[i]
         node.group.visible = i < cards.Count()
         if node.group.visible
-            across = model.across
-            node.group.translation = [(i mod across) * (theme.tv.CARD_WIDTH + theme.tv.CARD_GAP), (i \ across) * (theme.tv.CARD_HEIGHT + theme.tv.CARD_ROW_GAP)]
-            tv.onNowCard.draw(node, cards[i], model.playing = cards[i].key)
+            node.group.translation = [(i mod tv.onNow.COLUMNS) * (theme.tv.CARD_WIDTH + theme.tv.CARD_GAP), (i \ tv.onNow.COLUMNS) * (theme.tv.CARD_HEIGHT + theme.tv.CARD_ROW_GAP)]
+            tv.onNowCard.draw(node, cards[i])
         else
             tv.onNowCard.clear(node)
         end if

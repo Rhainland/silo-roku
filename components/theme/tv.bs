@@ -64,10 +64,6 @@ namespace theme.tv
     const TILE_DETAIL_HEIGHT = 26
     ' A tile narrower than this draws no text.
     const TILE_TEXT_MIN = 96
-    ' Reserve enough room beside a 16:9 still for a useful title.
-    const TILE_ART_MIN = 328
-    const TILE_ART_WIDTH = 112
-    const TILE_ART_HEIGHT = 63
     ' Fills: a program white 9%, the one on air 16%, unavailable time 4%,
     ' the channel column 6%; the tile in focus is theme.color.FOCUS.
     const PROGRAM_FILL = 0.09

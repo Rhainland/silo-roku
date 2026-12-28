@@ -26,11 +26,7 @@ function surfKey(key as String, press as Boolean) as Boolean
         openLiveDrawer()
         return true
     else if key = "back"
-        if s.failed or not s.played
-            closeLive()
-        else
-            dockLive(false)
-        end if
+        closeLive()
         return true
     else if key = "options"
         openCaptions()
@@ -81,7 +77,7 @@ function pressLiveButton() as Boolean
     s = m.stream
     button = s.selected
     if button = "guide"
-        dockLive(true)
+        closeLive(true)
     else if button = "channels"
         openLiveDrawer()
     else if button = "retry"
@@ -103,14 +99,6 @@ function pressLiveButton() as Boolean
     end if
     return true
 end function
-
-' The list comes back on the channel last chosen here (dockLive).
-sub closeLive()
-    if m.stream.changed then dockLive(false)
-    surfStop()
-    drawAll()
-    shellFocusContent()
-end sub
 
 ' Pause and Play. A press counts at once, whatever Video has yet to report.
 sub livePause()

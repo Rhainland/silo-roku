@@ -40,7 +40,6 @@ function probeChannel(_args = invalid as Dynamic) as Object
         zap: zap,
         stored: c.stored,
         drawer: c.drawer,
-        guide: c.guide,
         control: m.controls.focus,
         controls: m.controls.shown,
         canStep: c.canStep,

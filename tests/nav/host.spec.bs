@@ -144,31 +144,6 @@ namespace tests
 
         @describe("a screen's navigation")
 
-        @it("releases a scheduled player when its guide opens a library item, including after a companion overlay")
-        sub _()
-            host = m.host()
-            m.top.callFunc("sceneSession", { status: "signed_in", origin: "https://media.example.com", accountId: "a", profile: { id: "p-1", name: "Adult" }, accounts: [], servers: [] })
-            tv.ui.setAvailable(tv.ui.currentKey(), true, true)
-            tv.ui.setView("guide")
-            host.callFunc("probeStart", nav.route.LIVE_TV)
-            host.callFunc("navPush", nav.route.PLAYER, { channel: { channelId: "c1" } })
-            player = host.callFunc("probeScreen", nav.route.PLAYER)
-            owner = player.owner
-            ' A scene overlay can cover playback without ending it.
-            host.callFunc("probeCompanion", true)
-            m.assertEqual(m.routes(host), [nav.route.LIVE_TV, nav.route.PLAYER, nav.route.COMPANION])
-            m.assertTrue(m.top.callFunc("navOwnerOpen", owner))
-            ' The scheduled guide sends the player's entry ID as its origin.
-            host.callFunc("navPush", nav.route.DETAIL, { itemId: "movie-1" }, player.entry.id)
-            host.callFunc("probeCompanion", false)
-            m.assertEqual(m.routes(host), [nav.route.LIVE_TV, nav.route.DETAIL])
-            m.assertFalse(m.top.callFunc("navOwnerOpen", owner))
-            m.assertInvalid(host.callFunc("probeScreen", nav.route.PLAYER))
-            host.callFunc("navPop")
-            m.assertEqual(m.routes(host), [nav.route.LIVE_TV])
-            m.assertTrue(host.callFunc("probeScreen", nav.route.LIVE_TV).isInFocusChain())
-        end sub
-
         @it("acts at once from the top screen")
         sub _()
             host = m.host()

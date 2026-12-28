@@ -144,15 +144,6 @@ namespace tests
             m.assertTrue(node.callFunc("probeView").gridFocused)
         end sub
 
-        @it("reaches a playing preview with Up from the first row")
-        sub _()
-            node = m.onNow(9)
-            node.scheduledDock = { channel: { id: "c0", number: "1", name: "Channel c0" }, program: "Show c0", range: "", following: "" }
-            node.callFunc("pressKey", "up")
-            m.assertTrue(node.findNode("dockFocus").hasFocus(), "the preview is above the first row")
-            m.assertFalse(node.findNode("bar").isInFocusChain())
-        end sub
-
         @it("shows the summary and reads only the catalog item for the full overview")
         sub _()
             node = m.onNow(3)

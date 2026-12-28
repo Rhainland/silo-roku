@@ -10,7 +10,7 @@ import "pkg:/source/tv/player.bs"
 ' server's docs/tv-api.md, "Live channels"): it starts a channel, keeps it
 ' alive, and brings it back after trouble. source/tv/live.bs has the rules:
 ' what an answer means, how long to wait, and when to stop trying.
-' SurfKeys.bs has the remote; Surf.bs the preview and the channel list;
+' SurfKeys.bs has the remote; Surf.bs the way out and the channel list;
 ' SurfHevc.bs what a start says of HEVC.
 '
 ' m.stream is the player while it is open:
@@ -26,7 +26,7 @@ import "pkg:/source/tv/player.bs"
 '   loaded       Video has this session's playlist; shown: and has shown a
 '                picture of it. tail: Video still plays what it buffered of a
 '                session that is over.
-'   seen         this channel has shown a picture; played: any has
+'   seen         this channel has shown a picture
 '   playing      a picture shows, moving or paused; darkAt: since when none
 '   behind       the picture is not at live; wentBack: the viewer paused or
 '                rewound, else Roku fell behind. nearest: the smallest distance
@@ -80,8 +80,7 @@ function surfCanStart() as Boolean
     return true
 end function
 
-' callFunc("surfOpen"): a live channel is open here, full screen or in the
-' preview.
+' callFunc("surfOpen"): a live channel is open here.
 function surfOpen() as Boolean
     return m.stream <> invalid
 end function
@@ -99,11 +98,11 @@ sub surfStart(channel as Object)
         agent = CreateObject("roHttpAgent")
         agent.SetCertificatesFile("common:/certs/ca-bundle.crt")
         m.liveVideo.setHttpAgent(agent)
-        m.liveVideo.setFields({ enableUI: false, enableTrickPlay: false })
+        m.liveVideo.setFields({ width: 1920, height: 1080, enableUI: false, enableTrickPlay: false })
         m.liveVideo.observeField("state", "onLiveState")
         m.hud = m.surfLayer.createChild("TvStreamHud")
         ' From a scheduled channel the button that was pressed there stays.
-        m.stream = { selected: tv.player.stepButton(channel.step), held: invalid, played: false, docked: false, changed: false, starts: {}, ownUntil: 0#, captionsRaised: false, gone: "" }
+        m.stream = { selected: tv.player.stepButton(channel.step), held: invalid, starts: {}, ownUntil: 0#, captionsRaised: false, gone: "" }
         m.liveBitrate = invalid
         tuneStream(channel)
         m.liveTimer.control = "start"
@@ -111,10 +110,17 @@ sub surfStart(channel as Object)
     else if m.stream.channel.id <> channel.id or m.stream.failed or m.stream.asleep
         unwanted = changeStream(channel)
     end if
+    s = m.stream
     ' Only a refusal of this choice makes Up count from anywhere but it.
-    m.stream.refused = invalid
+    s.refused = invalid
     cancelStep()
-    expandLive()
+    ' A press on a channel button leaves the selection there, for the next.
+    if not util.contains(["channelDown", "channelUp"], util.text(s.selected)) then s.selected = "guide"
+    s.show = true
+    s.hideAt = tv.time.wallMs() + 4000
+    m.hud.setFocus(true)
+    releasePictures()
+    showLiveHud()
     onLiveTimer()
     ' The server ends an unfinished start for the one just sent. One that
     ' does not know it is ours to end keeps no stream either way.
@@ -174,11 +180,8 @@ sub tuneStream(channel as Object)
         mark: invalid,
         unlisted: false,
         range: "",
-        slot: invalid,
         span: invalid,
         following: "",
-        descriptionId: "",
-        overview: "",
         readAt: 0#
     })
 end sub
@@ -228,7 +231,6 @@ function changeStream(channel as Object) as String
     s.returning = resume <> ""
     s.held = held
     s.banner = invalid
-    s.changed = true
     m.liveVideo.control = "stop"
     return unwanted
 end function
@@ -241,7 +243,6 @@ sub surfStop()
     platform.unsubscribe(m.top.owner + ":live")
     m.stream = invalid
     m.liveRequest = invalid
-    if onNowView() then keepCardFocus()
     m.liveTimer.control = "stop"
     m.seekTimer.control = "stop"
     if m.drawer <> invalid
@@ -257,7 +258,6 @@ sub surfStop()
     m.liveVideo = invalid
     m.hud = invalid
     m.black = invalid
-    m.dockFocus.visible = false
     if s.id <> "" then stopGrant(s.id)
     if s.held <> invalid and s.held.id <> "" then stopGrant(s.held.id)
     releaseGone(s)
@@ -617,7 +617,7 @@ sub returnToHeld(why as Object, now as Double)
     s.show = true
     s.hideAt = now + BANNER_MS
     m.top.ready = true
-    if s.docked then notice(s.banner.title) else tvSay(s.banner.title + ". " + s.banner.body)
+    tvSay(s.banner.title + ". " + s.banner.body)
     showLiveHud()
     onLiveTimer()
 end sub
@@ -678,7 +678,7 @@ sub onLiveTimer()
         s.banner = invalid
         showLiveHud()
     end if
-    if s.show and s.playing and not s.paused and now >= s.hideAt and not s.docked and s.zap = invalid and s.seek = invalid and m.drawer = invalid and not CreateObject("roDeviceInfo").IsAudioGuideEnabled()
+    if s.show and s.playing and not s.paused and now >= s.hideAt and s.zap = invalid and s.seek = invalid and m.drawer = invalid and not CreateObject("roDeviceInfo").IsAudioGuideEnabled()
         s.show = false
         showLiveHud()
     end if
@@ -800,7 +800,6 @@ sub onLiveState()
         s.seen = true
         s.shown = true
         if s.loaded then s.form.pictured = true
-        s.played = true
         s.moving = false
         s.resumed = false
         if s.seek <> invalid and s.seek.sent then s.seek = invalid
@@ -952,7 +951,6 @@ sub onLiveListing(event as Object)
     s.mark = invalid
     s.unlisted = false
     s.range = ""
-    s.slot = invalid
     s.span = invalid
     s.following = ""
     if pair.now <> invalid and not tv.guide.isEmpty(pair.now)
@@ -960,8 +958,6 @@ sub onLiveListing(event as Object)
         s.program = tv.view.cellTitle(pair.now, m.strings)
         if s.program = s.channel.name then s.program = i18n.text("tv.player.live")
         if not s.unlisted
-            ' A run of short programs has times, but no program to look up.
-            s.slot = pair.now.p
             ' Never "Live": the player's own mark says that of the picture,
             ' and a broadcast watched from behind is not live to its viewer.
             s.mark = tv.mark.of(pair.now.p, false, m.strings)
@@ -1011,19 +1007,11 @@ sub showLiveHud()
     s = m.stream
     if s = invalid then return
     cover = liveCover()
-    s.status = ""
     if cover <> invalid
-        s.status = cover.title
         if s.covered <> cover.title + cover.body then tvSay(cover.title + ". " + cover.body)
         s.covered = cover.title + cover.body
     else
         s.covered = ""
-        if not s.seen then s.status = i18n.text("tv.player.tuning")
-    end if
-    if s.docked
-        raiseCaptions()
-        drawDockInfo()
-        return
     end if
     s.buttons = liveButtons()
     found = false
@@ -1046,7 +1034,7 @@ sub showLiveHud()
     else if cover <> invalid
         title = ""
     else if not s.seen
-        title = s.status
+        title = i18n.text("tv.player.tuning")
     end if
     if s.zap <> invalid or cover <> invalid or not s.seen then mark = invalid
     progress = -1
@@ -1077,7 +1065,7 @@ end sub
 ' need. While they show, the captions go above them, at their own size.
 sub raiseCaptions()
     s = m.stream
-    raised = s.show and not s.docked and m.drawer = invalid
+    raised = s.show and m.drawer = invalid
     if raised = s.captionsRaised then return
     s.captionsRaised = raised
     area = { mode: "fullscreen" }

@@ -580,10 +580,6 @@ end function
 ' --- Screen hooks -------------------------------------------------------------
 
 sub onShow(event as Object)
-    if inChannel() and m.channel.guide <> invalid
-        m.channel.guide.callFunc("onShow", { first: false, refresh: false, restore: m.channel.guideRestore })
-        return
-    end if
     applyFocus()
     if not event.first then return
     params = m.top.entry.params
@@ -2908,7 +2904,7 @@ end function
 ' overlay's keyFocus while they show; the screen's anchor under the error. A
 ' panel that reported itself with setOverlayFlags keeps the focus it took.
 sub applyFocus()
-    if inChannel() and (m.channel.drawer <> invalid or m.channel.guide <> invalid) then return
+    if inChannel() and m.channel.drawer <> invalid then return
     c = m.controls
     if c.options or c.upNext then return
     ' Watch Party's room panel over the player keeps focus until it closes

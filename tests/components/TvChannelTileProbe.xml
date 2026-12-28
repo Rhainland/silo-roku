@@ -5,6 +5,7 @@
         <!-- retryDue(): the wait before a logo is asked for again is over.
              Gives the seconds it took, 0 when nothing waits. -->
         <function name="retryDue" />
+        <function name="reportNothing" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/tests/TvChannelTileProbe.bs" />
 </component>

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Two rows and part of a third. The player preview takes the fourth
-     column when docked. Selection moves without replacing the visible
-     models. The image pool is independent of the length of the lineup. -->
+<!-- Two rows and part of a third. Selection moves without replacing the
+     visible models. The image pool is independent of the length of the lineup. -->
 <component name="TvOnNowGrid" extends="Group">
     <interface>
         <!-- { cards: [tv.onNow.card's table] } from the first row in
