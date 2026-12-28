@@ -21,6 +21,9 @@ namespace tv.player
     const LAST_CHANNEL_DWELL_MS = 5000
     ' A start the server or the network failed is tried again after these.
     const START_RETRY_MS = [5000, 15000, 30000, 60000]
+    ' A wait for the next program longer than this is too long to sit
+    ' through: the card offers the guide first.
+    const LONG_WAIT_SECONDS = 600
 
     ' The Channels sheet occupies the right 880 px. Keep the whole
     ' picture, including subtitles, in the remaining 16:9 frame.
@@ -131,8 +134,9 @@ namespace tv.player
     ' ---- What shows while nothing plays
 
     ' The card over the picture for a tuner state and the play's own
-    ' state: { kind, title, body } with locale keys, or invalid while a
-    ' program plays. startFailed is "" for none, "retry" while the same
+    ' state: { kind, title, body, waits } with locale keys, or invalid while a
+    ' program plays. waits is there, and true, when nothing plays before the
+    ' next program does. startFailed is "" for none, "retry" while the same
     ' play is tried again, or "next" while it waits for the next program.
     function card(shown as Dynamic, startFailed = "" as String) as Dynamic
         if not util.isObject(shown) then return invalid
@@ -142,11 +146,11 @@ namespace tv.player
         if status = "disabled" then return { kind: "disabled", title: "tv.unavailable.title", body: "tv.unavailable.body" }
         if status = "error" then return { kind: "unreachable", title: "tv.player.unreachable.title", body: "tv.player.unreachable.body" }
         if status = "unavailable"
-            if util.text(shown.reason) = "between" then return { kind: "between", title: "tv.player.nothingPlaying.title", body: "tv.player.nothingPlaying.between" }
-            return { kind: "nothing", title: "tv.player.nothingPlaying.title", body: "tv.player.nothingPlaying.body" }
+            if util.text(shown.reason) = "between" then return { kind: "between", title: "tv.player.nothingPlaying.title", body: "tv.player.nothingPlaying.between", waits: true }
+            return { kind: "nothing", title: "tv.player.nothingPlaying.title", body: "tv.player.nothingPlaying.body", waits: true }
         end if
         if startFailed = "retry" then return { kind: "startFailed", title: "tv.player.startFailed.title", body: "tv.player.startFailed.retrying" }
-        if startFailed = "next" then return { kind: "startFailed", title: "tv.player.startFailed.title", body: "tv.player.startFailed.nextProgram" }
+        if startFailed = "next" then return { kind: "startFailed", title: "tv.player.startFailed.title", body: "tv.player.startFailed.nextProgram", waits: true }
         return invalid
     end function
 

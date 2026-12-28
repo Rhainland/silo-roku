@@ -184,6 +184,15 @@ namespace tv.time
         return calendarPage.clockText(minuteOfDay \ 60, minuteOfDay mod 60, clock24, strings)
     end function
 
+    ' When something still to come starts: its time, led by the day unless
+    ' that is today ("Tomorrow 6:00 AM").
+    function startText(shown as Object, instant as Integer, currentSeconds as Integer, clock24 as Boolean, strings as Object) as String
+        starts = clockText(shown, instant, clock24, strings)
+        day = dayLabel(shown, instant, currentSeconds, strings)
+        if day = "" then return starts
+        return day + " " + starts
+    end function
+
     ' A player can stay on screen when the guide’s zone heading is gone.
     function playerRange(shown as Object, startSeconds as Integer, endSeconds as Integer, clock24 as Boolean, strings as Object) as String
         label = rangeText(shown, startSeconds, endSeconds, clock24, strings)

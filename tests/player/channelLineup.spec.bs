@@ -28,6 +28,39 @@ namespace tests
             m.assertFalse(tv.ui.available("https://media.example.com|p-1"))
         end sub
 
+        ' The channel's On Now item with nothing on, and Late Feature starting
+        ' in seconds.
+        sub waitsFor(seconds as Integer)
+            now = tv.time.secondsOf(tv.time.wallMs())
+            item = tests.tvData.onNowWire("c1", "2", now, now + 60, false)
+            item.next = { program: { id: "late", channel_id: "c1", start_at: tv.time.formatSeconds(now + seconds), end_at: tv.time.formatSeconds(now + seconds + 3600), title: "Late Feature" } }
+            tests.scene.answer(m.one("/api/v2/tv/on-now"), { items: [item], position: { offset: 0, total: 1 }, server_time: tv.time.formatSeconds(now), lineup_revision: "rev" })
+        end sub
+
+        @it("names the program it waits for and when it starts, and offers the guide first for a long wait")
+        sub _()
+            for each entry in [[300, "channels"], [2 * 86400, "guide"]]
+                node = m.opened()
+                now = tv.time.wallMs()
+                tests.scene.answer(m.one("/api/v2/tv/channels/c1/tune"), tests.tvData.offAir(120, now))
+                m.assertEqual(node.callFunc("probeChannel").card.next, "")
+                m.waitsFor(entry[0])
+                strings = i18n.load("en_US")
+                shown = tv.time.zone(invalid, "")
+                first = tv.time.secondsOf(now) + entry[0]
+                clock24 = CreateObject("roDeviceInfo").GetClockFormat() = "24h"
+                card = node.callFunc("probeChannel").card
+                m.assertEqual(card.next, "Up next · " + tv.time.startText(shown, first, tv.time.secondsOf(now), clock24, strings) + " · Late Feature")
+                m.assertEqual(card.selected, entry[1])
+                if entry[1] = "guide"
+                    day = tv.time.dayLabel(shown, first, tv.time.secondsOf(now), strings)
+                    m.assertTrue(day <> "" and Instr(1, card.next, day) > 0, "two days ahead says which day: " + card.next)
+                    node.callFunc("pressKey", "right")
+                    m.assertEqual(node.callFunc("probeChannel").card.selected, "channels", "the viewer's own move stays")
+                end if
+            end for
+        end sub
+
         @it("identifies the waiting station and restores the selected action after dismissing its drawer and guide")
         sub _()
             node = m.opened()

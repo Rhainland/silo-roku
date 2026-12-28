@@ -16,7 +16,9 @@
              and end, shown after detail; spoken is said when it changes
              while the banner shows. -->
         <field id="banner" type="assocarray" onChange="drawBanner" />
-        <!-- { shown, tile, channel, title, body, actions, selected } -->
+        <!-- { shown, tile, channel, title, body, next, actions, selected }:
+             next is the program the channel waits for and when it starts,
+             absent or "" when that is not known. -->
         <field id="card" type="assocarray" onChange="drawCard" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/player/channel/ChannelOverlay.bs" />
@@ -34,6 +36,7 @@
             <Rectangle id="cardShade" width="1920" height="1080" color="0x000000FF" />
             <Label id="cardTitle" horizAlign="center" />
             <Label id="cardBody" horizAlign="center" wrap="true" />
+            <Label id="cardNext" horizAlign="center" wrap="true" maxLines="2" />
             <TvChannelTile id="cardTile" size="50" visible="false" />
             <Label id="cardChannel" height="50" vertAlign="center" />
             <Group id="cardActions" visible="false" />

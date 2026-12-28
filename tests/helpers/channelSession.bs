@@ -67,6 +67,12 @@ namespace tests
             tests.scene.deliver(entry.handle, { requestId: "r1", ok: true, status: 200, headers: {}, body: { kind: kind, status: 500 }, error: invalid }, "ok")
         end sub
 
+        ' ApiTask's answer to the start waiting: the server refused it.
+        sub refusedStart(reason as String, message as String)
+            decision = { protocol_version: 3, outcome: "terminal", server_features: [], terminal: { reason: reason, message: message, retryable: false } }
+            tests.scene.deliver(m.waitingStarts()[0].handle, { requestId: "r1", ok: true, status: 201, headers: {}, body: { kind: "ok", status: 201, decision: decision }, error: invalid }, "ok")
+        end sub
+
         ' What the player handed ApiTask, in order: "start", "stop <session>",
         ' and "program <id>" for a program read.
         function trail() as Object

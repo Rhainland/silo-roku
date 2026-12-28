@@ -3597,7 +3597,17 @@ the tune's answer.
   `retry_after_seconds`. Channels starts focused. Left reaches Full Guide,
   then the next and previous station buttons when another station is
   available. Back returns to the page that opened playback.
-  A start the server or network failed shows the channel's own card and is
+  Full Guide is selected instead while the next program is more than ten
+  minutes away, until the viewer moves. Under a card with nothing to play before
+  the next program ("Nothing playing right now", or a refused program), a line
+  names that program and when it starts, with the day unless it is today, from
+  the channel's own On Now item. In "The next program starts soon." it takes
+  that sentence's place.
+- A refused program says why above "The channel continues with the next
+  program.": when the server answers `no_alternate_version` and every version of
+  the title is 4K, that it is only there in 4K and 4K transcoding is off, else
+  the server's own `terminal.message`, as for a title.
+- A start the server or network failed shows the channel's own card and is
   tried again after 5, 15, 30, then 60 s; a refusal waits for the next
   program. When the event connection or the network comes back, the wait ends
   5 s after the last try, so a connection that comes and goes causes no

@@ -57,7 +57,8 @@ import "pkg:/source/tv/ui.bs"
 ' OK shows the controls as for a title, where Channels opens the list and
 ' Go to live shows while the viewer is behind. Pause and rewind work as for
 ' a title. No seek passes the channel position. A waiting card has the
-' channel arrows, Full Guide and Channels, which starts selected.
+' channel arrows, Full Guide and Channels, which starts selected, or Full
+' Guide when the next program is a long wait away.
 '
 ' Off in channel mode: Up Next and auto-play next, the skip pills and
 ' marker bands, the track preference write, and the notes that tell the
@@ -111,6 +112,8 @@ sub channelBegin(entry as Object)
         ' due.
         failures: 0,
         startFailed: "",
+        ' Why the server refused this play, for the viewer, or "".
+        reason: "",
         failedAt: 0#,
         ' The version picked for this play is gone from disk.
         scheduledOnly: false,
@@ -137,8 +140,14 @@ sub channelBegin(entry as Object)
         ' The live channel this player leaves for (tv.player.handed).
         handoff: invalid,
         bannerUntil: invalid,
-        nextTitle: "",
-        cardAction: "channels",
+        ' The program after the one on air, or the one an idle channel waits
+        ' for: { s, title }, invalid until read. And the server's clock minus
+        ' this device's, as that read gave it.
+        next: invalid,
+        clockOffset: 0#,
+        ' The card's button the viewer moved to, "" until then
+        ' (channelCardAction).
+        cardAction: "",
         ' The controls' channel mode last sent, and the overlay's models
         ' as last drawn (channelDraw).
         mode: "",
@@ -288,7 +297,7 @@ sub channelShown(shown as Object)
     c = m.channel
     measured = channelLiveTune()
     c.shown = shown
-    if shown.status = "tuning" then c.cardAction = "channels"
+    if shown.status = "tuning" then c.cardAction = ""
     if shown.status = "disabled"
         channelDropStep()
         keyRepeatStop()
@@ -311,6 +320,7 @@ sub channelShown(shown as Object)
             c.failures = 0
             c.startFailed = ""
             c.scheduledOnly = false
+            c.next = invalid
             c.retryAt = invalid
             c.bannerUntil = now + tv.player.BANNER_MS
             channelRestart()
@@ -320,6 +330,11 @@ sub channelShown(shown as Object)
         c.startFailed = ""
         c.retryAt = invalid
         channelStopPlay()
+        if shown.status = "unavailable"
+            ' What followed a file that ended early still does.
+            if shown.reason <> "between" then c.next = invalid
+            channelReadNext()
+        end if
         if shown.status <> "tuning"
             ' A card is on screen, with buttons of its own, and the keys work:
             ' a deep link's launch is done.
@@ -392,7 +407,6 @@ end function
 sub channelStopPlay()
     c = m.channel
     c.playKey = ""
-    c.nextTitle = ""
     if m.state <> invalid and not m.done
         if m.advance = invalid
             m.advance = { channel: true }
@@ -440,7 +454,6 @@ sub channelStartPending()
     end if
     c.playKey = play.playKey
     c.tuned = play.tuned
-    c.nextTitle = ""
     m.videoEnded = false
     m.flags.starting = true
     if play.tuned.mediaItemId <> ""
@@ -528,15 +541,24 @@ sub channelRefused(command as Object, retryable as Boolean)
         channelRestart()
         return
     end if
-    channelStartFailed(retryable)
+    ' The server's own words, as for a title, but where every version is 4K:
+    ' only 4K transcoding, which is off, could have played one.
+    reason = ""
+    if not retryable
+        reason = util.text(command.message)
+        if command.reason = "no_alternate_version" and playback.intent.isOnly4K(m.watch) then reason = i18n.text("tv.player.startFailed.only4K")
+    end if
+    channelStartFailed(retryable, reason)
 end sub
 
-' A start failed, before the session or in it. The card says so, and the
-' same play is tried again, or the next program awaited.
-sub channelStartFailed(retryable as Boolean)
+' A start failed, before the session or in it. The card says so, and why
+' (reason) when that is known, and the same play is tried again, or the next
+' program awaited.
+sub channelStartFailed(retryable as Boolean, reason = "" as String)
     c = m.channel
     if c = invalid or c.leaving then return
     m.flags.starting = false
+    c.reason = reason
     c.startFailed = "next"
     c.failedAt = c.wallMs()
     c.retryAt = invalid
@@ -651,6 +673,7 @@ end function
 sub waitingKey(key as String)
     c = m.channel
     actions = tv.player.waitingActions(channelCanStep())
+    c.cardAction = channelCardAction()
     if key = "OK"
         if c.cardAction = "guide"
             channelOpenGuide()
@@ -670,6 +693,16 @@ sub waitingKey(key as String)
     end for
     channelChrome()
 end sub
+
+' The card's selected button: where the viewer moved, else Channels, or the
+' guide while the channel waits long for its next program.
+function channelCardAction() as String
+    c = m.channel
+    if util.contains(tv.player.waitingActions(channelCanStep()), c.cardAction) then return c.cardAction
+    card = tv.player.card(c.shown, c.startFailed)
+    if c.next <> invalid and util.isTrue(card.waits) and c.next.s - channelServerSeconds() > tv.player.LONG_WAIT_SECONDS then return "guide"
+    return "channels"
+end function
 
 ' Up (1) or Down (-1): the next channel of the lineup from the one last
 ' chosen. It is tuned once the presses stop and it is known.
@@ -753,7 +786,7 @@ sub channelTune(channel as Object)
     c.failures = 0
     c.startFailed = ""
     c.retryAt = invalid
-    c.nextTitle = ""
+    c.next = invalid
     c.bannerUntil = c.wallMs() + tv.player.BANNER_MS
     walkKnow(channel.id)
     channelTuner({ type: "start", channelId: channel.id })
@@ -954,16 +987,20 @@ sub channelChrome()
     if card = invalid
         channelDraw("card", { shown: false })
     else
-        message = { shown: true, title: i18n.text(card.title), body: "" }
-        if card.body <> "" then message.body = i18n.text(card.body)
+        message = { shown: true, title: i18n.text(card.title), body: "", next: "" }
+        if util.isTrue(card.waits) then message.next = channelUpNext()
+        lines = []
+        if card.kind = "startFailed" and c.reason <> "" then lines.Push(c.reason)
+        ' The time says more than "soon".
+        if card.body <> "" and (message.next = "" or card.kind <> "between") then lines.Push(i18n.text(card.body))
+        message.body = lines.Join(Chr(10))
         if c.arriving or channelWaiting()
             ' It covers the banner, so it names the channel.
             message.channel = tv.player.channelLabel(c.station)
             if c.station <> invalid then message.tile = tv.brand.tile(c.station, c.baseUrl)
             if channelWaiting()
                 message.actions = tv.player.waitingActions(channelCanStep())
-                if message.actions.Count() = 2 and c.cardAction <> "guide" then c.cardAction = "channels"
-                message.selected = c.cardAction
+                message.selected = channelCardAction()
             end if
         end if
         channelDraw("card", message)
@@ -999,7 +1036,7 @@ sub channelChrome()
         banner.title = util.text(program.title)
         banner.detail = tv.player.programDetail(program, i18n.text("catalog.episodeCaption"))
         banner.time = channelTimeRange(program)
-        if c.nextTitle <> "" then banner.next = i18n.text("tv.player.next", { program: c.nextTitle })
+        if c.next <> invalid then banner.next = i18n.text("tv.player.next", { program: c.next.title })
         banner.live = playing and not behind and m.video.state <> "paused"
         banner.spoken = i18n.text("tv.player.nowPlaying", { program: banner.title, channel: label })
     end if
@@ -1144,13 +1181,31 @@ function channelTimeRange(program as Object) as String
     return tv.time.playerRange(shown, program.s, program.e, c.clock24, i18n.table())
 end function
 
-' Reads what follows the program on air (GET /tv/on-now?channel_id=), for any
-' channel, listed or not. Its utc_offsets cover the times of both programs.
+' "Up next · Tomorrow 6:00 AM · Title" for the program an idle channel waits
+' for, the day left out for today; "" while it is not known. A zone that is
+' not the Roku's is named, as beside the banner's times.
+function channelUpNext() as String
+    c = m.channel
+    if c.next = invalid then return ""
+    shown = tv.time.zone(c.zoneSetting, c.deviceZone, c.offsets)
+    starts = tv.time.startText(shown, c.next.s, channelServerSeconds(), c.clock24, i18n.table())
+    if shown.kind = "table" then starts = starts + " " + shown.name
+    return i18n.text("tv.onNow.next", { time: starts, title: c.next.title })
+end function
+
+' The server's time now, in whole epoch seconds.
+function channelServerSeconds() as Integer
+    return tv.time.serverSeconds(m.channel.wallMs(), m.channel.clockOffset)
+end function
+
+' Reads what follows the program on air, or what a channel with nothing to
+' play waits for (GET /tv/on-now?channel_id=), for any channel, listed or
+' not. Its utc_offsets cover the times of both programs.
 sub channelReadNext()
     c = m.channel
-    if c = invalid or c.leaving or c.playKey = "" then return
+    if c = invalid or c.leaving or (c.playKey = "" and c.shown.status <> "unavailable") then return
     handle = api.newHandle(m.top.owner)
-    handle.addFields({ playKey: c.playKey })
+    handle.addFields({ playKey: c.playKey, channelId: c.channelId })
     handle.observeField("status", "onChannelNext")
     api.send(tv.api.onNowChannel(c.channelId), handle)
 end sub
@@ -1158,21 +1213,23 @@ end sub
 sub onChannelNext(event as Object)
     c = m.channel
     handle = event.getRoSGNode()
-    if c = invalid or c.leaving or handle.playKey <> c.playKey then return
+    if c = invalid or c.leaving or handle.playKey <> c.playKey or handle.channelId <> c.channelId then return
     result = api.resultOf(handle)
     if not result.ok
         kind = tv.api.failureOf(result)
         if kind = "disabled" then channelTurnedOff()
-        ' The profile may no longer have the channel: the tune says so.
-        if kind = "not_found" then channelTuner({ type: "schedule", lineupChanged: true })
+        ' The profile may no longer have the channel: the tune says so. One
+        ' with nothing to play was just asked for.
+        if kind = "not_found" and c.playKey <> "" then channelTuner({ type: "schedule", lineupChanged: true })
         return
     end if
     c.offsets = tv.time.mergeOffsets([result.body.offsets])
+    c.clockOffset = tv.time.offsetMs(result.body.serverTime, c.wallMs())
     ' A read that finds no program after this one clears what an earlier one
     ' showed.
-    c.nextTitle = ""
+    c.next = invalid
     for each item in result.body.items
-        if item.on <> invalid and item.on.p.id = c.tuned.program.id and item.next <> invalid then c.nextTitle = item.next.title
+        if c.playKey = "" or (item.on <> invalid and item.on.p.id = c.tuned.program.id) then c.next = item.next
     end for
     if tv.events.note(c.events, result.body.revision)
         channelForget()

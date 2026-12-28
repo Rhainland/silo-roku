@@ -53,6 +53,15 @@ namespace tests
             view = node.callFunc("probeChannel")
             m.assertEqual([view.status, view.card.body], ["unavailable", "The next program starts soon."])
             m.assertEqual(m.trail(), ["program prog-1", "start", "stop s-1"], "the ended session is stopped once")
+            ' What it knew of the next program says more than "soon".
+            now = tv.time.secondsOf(tv.time.wallMs())
+            item = tests.tvData.onNowWire("c1", "2", now - 60, now + 1800)
+            for each read in m.waiting("/api/v2/tv/on-now")
+                tests.scene.answer(read, { items: [item], lineup_revision: "rev" })
+            end for
+            card = node.callFunc("probeChannel").card
+            m.assertEqual(card.body, "")
+            m.assertTrue(Instr(1, card.next, "Later on c1") > 0, card.next)
             m.assertEqual(m.waiting("/api/v2/tv/channels/c1/tune").Count(), 0, "nothing is asked before the slot ends")
             ' The slot ends.
             node.callFunc("probeTuner", { type: "verify" })
