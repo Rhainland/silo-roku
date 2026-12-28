@@ -68,7 +68,7 @@ end sub
 ' Whether nothing of the player's own stands over the picture.
 function channelPictureClear() as Boolean
     c = m.controls
-    return m.channel.guide = invalid and m.channel.drawer = invalid and not c.shown and not c.options and not playback.controls.isScrubbing(c) and c.bufferingPill = ""
+    return m.channel.drawer = invalid and not c.shown and not c.options and not playback.controls.isScrubbing(c) and c.bufferingPill = ""
 end function
 
 ' Draws the logo as it is now.

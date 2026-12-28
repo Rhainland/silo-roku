@@ -26,8 +26,12 @@ function surfKey(key as String, press as Boolean) as Boolean
         openLiveDrawer()
         return true
     else if key = "back"
-        closeLive()
-        return true
+        ' Back puts the controls away first, except where they stay up.
+        if not s.show or not s.playing or s.paused or s.failed or s.zap <> invalid
+            closeLive()
+            return true
+        end if
+        s.show = false
     else if key = "options"
         openCaptions()
         return true

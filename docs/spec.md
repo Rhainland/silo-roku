@@ -3565,7 +3565,8 @@ the rules in `source/tv/live.bs`.
   that was on last, also after changes in the player and when the page has to
   read another part of the lineup for it. Back and Close keep the page's view
   and time; the Full Guide button opens the guide on that channel, at now.
-  Watching the channel again tunes it again.
+  Watching the channel again tunes it again. While the picture plays with the
+  controls up, Back puts them away first, as on Apple TV.
 - OK reveals the controls, in the order of the Apple TV player: Pause and Go
   to live, then the channel arrows, Full Guide, Channels, History and Close.
 - Down, or Left with controls hidden, opens Channels at the playing station.

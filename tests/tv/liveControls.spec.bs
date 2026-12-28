@@ -73,6 +73,21 @@ namespace tests
             m.assertFalse(node.callFunc("probeLive").hud.atEdge)
         end sub
 
+        @it("go away on Back before the channel closes, but not while it is paused")
+        sub _()
+            node = m.playing()
+            node.callFunc("pressKey", "back")
+            live = node.callFunc("probeLive")
+            m.assertTrue(live.open)
+            m.assertFalse(live.hud.shown)
+            node.callFunc("pressKey", "back")
+            m.assertFalse(node.callFunc("probeLive").open)
+            node = m.playing()
+            node.callFunc("pressKey", "play")
+            node.callFunc("pressKey", "back")
+            m.assertFalse(node.callFunc("probeLive").open, "paused")
+        end sub
+
         @describe("Fast Forward while Roku plays from its buffer")
 
         ' c0 rewound by 200 s, and played on for 70 s in which Roku read no
