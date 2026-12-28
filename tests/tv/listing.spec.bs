@@ -99,34 +99,6 @@ namespace tests
             m.assertTrue(rows[1].opacity = 1)
         end sub
 
-        @describe("a picture that cannot be loaded")
-
-        @it("gives its place in the guide to the title, and a recycled cell stays empty")
-        sub _()
-            theme.install()
-            grid = m.top.createChild("TvGuideGrid")
-            film = { x: 0, width: 800, title: "Film", detail: "", art: "https://media.example.com/gone.jpg", kind: "program", onAir: true, focused: false }
-            row = { number: "1", name: "One", note: "", favorite: false, tiles: [film] }
-            grid.model = { ruler: [], nowX: -1, rows: [row] }
-            cells = grid.findNode("rows").getChild(0)
-            cells = cells.getChild(cells.getChildCount() - 1)
-            title = cells.getChild(1)
-            art = cells.getChild(3)
-            art.loadStatus = "loading"
-            art.loadStatus = "failed"
-            m.assertFalse(art.visible)
-            withoutPicture = title.translation[0]
-            film.art = ""
-            grid.model = { ruler: [], nowX: -1, rows: [row] }
-            m.assertEqual(withoutPicture, title.translation[0])
-            ' The cell is recycled empty: a late report draws nothing.
-            grid.model = { ruler: [], nowX: -1, rows: [{ number: "2", name: "Two", note: "", favorite: false, tiles: [] }] }
-            art.loadStatus = "loading"
-            art.loadStatus = "failed"
-            m.assertFalse(title.visible)
-            m.top.removeChild(grid)
-        end sub
-
         @describe("search")
 
         @it("names the program to come and when it starts, and the day when that is not today")

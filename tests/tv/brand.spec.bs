@@ -103,6 +103,26 @@ namespace tests
             m.top.removeChild(node)
         end sub
 
+        ' Roku can draw a logo it already holds without another report of its
+        ' loadStatus.
+        @it("shows no initials behind a logo that is already loaded when a recycled tile takes it")
+        sub _()
+            theme.install()
+            node = CreateObject("roSGNode", "TvChannelTileProbe")
+            m.top.appendChild(node)
+            node.size = 44
+            node.callFunc("reportNothing")
+            logo = node.findNode("logo")
+            label = node.findNode("text")
+            for each shown in [["play", false], ["close", false], ["missing", true], ["play", false]]
+                node.model = m.tileOf({ name: "Late Night" }, "pkg:/images/player/" + shown[0] + ".png")
+                m.assertEqual([logo.visible, label.visible], [not shown[1], shown[1]], shown[0])
+            end for
+            node.model = m.tileOf({ name: "Early Show" }, "")
+            m.assertEqual([logo.visible, label.visible, label.text], [false, true, "ES"])
+            m.top.removeChild(node)
+        end sub
+
         @it("puts dark logo art on a light plate once it has loaded, on a coloured tile too")
         sub _()
             theme.install()

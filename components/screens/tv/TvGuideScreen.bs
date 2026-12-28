@@ -1158,13 +1158,6 @@ sub drawGrid()
     for i = 0 to model.rows.Count() - 1
         row = model.rows[i]
         if docked then row.playing = rows[i].channel.id = dockChannel().id
-        for each tile in row.tiles
-            if tile.kind = "program" and tile.width >= theme.tv.TILE_ART_MIN
-                segment = rows[i].cells[tile.cellIndex]
-                picture = tv.onNow.artwork(segment.p, summaryOf(segment), m.baseUrl)
-                if not picture.portrait then tile.art = picture.art
-            end if
-        end for
     end for
     if m.column then model.rows[m.focusRow - m.rowTop].highlight = true
     m.grid.model = model

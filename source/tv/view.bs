@@ -76,7 +76,6 @@ namespace tv.view
                     else if util.isTrue(cell.p.unlisted)
                         tile.kind = "unlisted"
                     else
-                        tile.cellIndex = drawn.first
                         mark = tv.mark.at(cell.p, currentSeconds, strings)
                         if mark <> invalid then tile.mark = mark
                         tile.detail = tv.player.episodeLabel(cell.p, template)

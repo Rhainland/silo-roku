@@ -22,11 +22,9 @@ sub init()
     m.nowDot.blendColor = theme.tv.NOW_COLOR
     m.nowLine.setFields({ color: theme.tv.NOW_COLOR, width: theme.tv.NOW_WIDTH, opacity: 0.82 })
     ' The ruler's labels; the rows, { group, fill, number, name, star, tuned,
-    ' layer, tiles: [{ fill, title, detail, mark, art, spec }] }; and the pictures
-    ' that could not be loaded, whose tiles give their place to the title.
+    ' layer, tiles: [{ fill, title, detail, mark, style }] }.
     m.marks = []
     m.rows = []
-    m.failedArt = {}
 end sub
 
 sub draw()
@@ -45,9 +43,6 @@ sub draw()
             drawRow(node, rows[i])
         else
             node.tile.model = tv.brand.blank()
-            for each tile in node.tiles
-                if tile.art <> invalid then tile.art.setFields({ visible: false, uri: "" })
-            end for
         end if
     end for
     nowX = -1
@@ -156,11 +151,7 @@ sub drawRow(node as Object, row as Object)
         tile.title.visible = false
         tile.detail.visible = false
         tv.programMark.hide(tile.mark)
-        if shown
-            drawTile(tile, tiles[i], node.layer)
-        else if tile.art <> invalid
-            tile.art.setFields({ visible: false, uri: "" })
-        end if
+        if shown then drawTile(tile, tiles[i], node.layer)
     end for
 end sub
 
@@ -171,28 +162,13 @@ function newTile(layer as Object) as Object
     title.vertAlign = "center"
     detail = layer.createChild("Label")
     detail.setFields({ font: theme.font(theme.textStyle.MENU_SECTION), height: theme.tv.TILE_DETAIL_HEIGHT, vertAlign: "center" })
-    return { fill: fill, title: title, detail: detail, mark: invalid, art: invalid, spec: invalid, style: "" }
+    return { fill: fill, title: title, detail: detail, mark: invalid, style: "" }
 end function
-
-' A picture that cannot be loaded leaves no gap before the title. One that
-' a recycled tile has let go no longer matters.
-sub onArtStatus(event as Object)
-    art = event.getRoSGNode()
-    if event.getData() <> "failed" or art.uri = "" then return
-    if m.failedArt.Count() > 200 then m.failedArt = {}
-    m.failedArt[art.uri] = true
-    for each row in m.rows
-        for each tile in row.tiles
-            if tile.art <> invalid and tile.art.isSameNode(art) then drawTile(tile, tile.spec, row.layer)
-        end for
-    end for
-end sub
 
 ' A tile to scale, inset so neighbours stand apart. The one in focus fills
 ' #EDEDED with black text while the grid has focus, and keeps a white 30%
 ' fill while focus is elsewhere, so the viewer's place stays visible.
 sub drawTile(tile as Object, spec as Object, layer as Object)
-    tile.spec = spec
     width = spec.width - 2 * theme.tv.TILE_INSET
     if width < 2 then width = 2
     x = spec.x + theme.tv.TILE_INSET
@@ -211,26 +187,9 @@ sub drawTile(tile as Object, spec as Object, layer as Object)
         opacity = 0.3
     end if
     tile.fill.setFields({ width: width, translation: [x, 0], blendColor: color, opacity: opacity })
-    ' Only wide program cells allocate a Poster. A recycled cell must
-    ' relinquish its old image even when the replacement holds no text.
-    art = util.text(spec.art)
-    if m.failedArt.DoesExist(art) then art = ""
-    if art <> "" and tile.art = invalid
-        tile.art = layer.createChild("Poster")
-        tile.art.observeField("loadStatus", "onArtStatus")
-        tile.art.setFields({ width: theme.tv.TILE_ART_WIDTH, height: theme.tv.TILE_ART_HEIGHT, loadWidth: theme.tv.TILE_ART_WIDTH, loadHeight: theme.tv.TILE_ART_HEIGHT, loadDisplayMode: "scaleToZoom" })
-    end if
-    if tile.art <> invalid
-        tile.art.visible = art <> ""
-        if tile.art.uri <> art then tile.art.uri = art
-        tile.art.translation = [x + 6, (theme.tv.ROW_HEIGHT - theme.tv.TILE_ART_HEIGHT) \ 2]
-        ' A load can fail at once, which has hidden the picture already.
-        if not tile.art.visible then art = ""
-    end if
     if width < theme.tv.TILE_TEXT_MIN then return
     inset = theme.tv.TILE_PADDING
-    if art <> "" then inset = inset + theme.tv.TILE_ART_WIDTH
-    textWidth = width - inset - theme.tv.TILE_PADDING
+    textWidth = width - 2 * inset
     title = util.text(spec.title)
     detail = util.text(spec.detail)
     if title <> ""

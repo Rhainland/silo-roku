@@ -3305,9 +3305,9 @@ while eight rows show two hours. A red line tracks the server clock.
 The hero gives the channel, time, title, available details, an overview
 when space allows and the following program. It uses the summaries the
 guide page carries (`include=summary`), and the schedule's own text on the low
-memory tier, which reads the guide without them. Visible cells at least 328 px
-wide can show a landscape image from the same response. A poster decodes to
-112 by 63 px and releases its image when recycled or hidden.
+memory tier, which reads the guide without them. A program cell is text only on
+every channel, as on Apple TV, so the rows match and the title has the space.
+Pictures show in the hero, program details and On Now.
 
 - The grid is the app's own, not Roku's `TimeGrid` node: `TimeGrid` places its
   now-bar by the device's clock and writes its times in the device's zone,
