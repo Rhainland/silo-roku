@@ -104,7 +104,7 @@ namespace tv.onNowCard
         node.fallback.model = node.tile.model
     end sub
 
-    sub draw(node as Object, card as Object, playing = false as Boolean)
+    sub draw(node as Object, card as Object)
         width = node.width
         accent = util.text(card.accent)
         fill = accent
@@ -132,10 +132,7 @@ namespace tv.onNowCard
         node.star.visible = util.isTrue(card.favorite)
         node.starFill.visible = node.star.visible
         node.channel.text = card.channel
-        node.disc.visible = playing or not (util.isTrue(card.inactive) or node.dim)
-        icon = "play"
-        if playing then icon = "expand"
-        node.play.uri = tv.icons.uri(icon)
+        node.disc.visible = not (util.isTrue(card.inactive) or node.dim)
         node.play.visible = node.disc.visible
         title = card.title
         badge = card.left

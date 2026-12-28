@@ -29,18 +29,6 @@ namespace tests
             m.assertEqual(node.callFunc("probeLive").hud.selected, "channelDown")
         end sub
 
-        @it("is Full Guide again after the preview")
-        sub _()
-            node = m.playing()
-            m.pressed("channelUp")
-            m.ready("c1")
-            node.callFunc("probeVideo", { state: "playing" })
-            node.callFunc("pressKey", "back")
-            m.assertTrue(node.callFunc("probeLive").docked)
-            node.callFunc("surfStart", { id: "c1", number: "", name: "Channel c1", live: true })
-            m.assertEqual(node.callFunc("probeLive").hud.selected, "guide")
-        end sub
-
         @it("stays on the button across a scheduled channel, both ways")
         sub _()
             node = m.playing()
@@ -213,7 +201,7 @@ namespace tests
 
         @describe("captions")
 
-        @it("move above the controls while they show, and back")
+        @it("move above the controls while they show")
         sub _()
             node = m.playing()
             area = node.callFunc("probeLive").captionArea
@@ -224,8 +212,6 @@ namespace tests
             m.assertEqual(node.callFunc("probeLive").captionArea.mode, "fullscreen")
             node.callFunc("pressKey", "OK")
             m.assertEqual(node.callFunc("probeLive").captionArea.mode, "override")
-            node.callFunc("pressKey", "back")
-            m.assertEqual(node.callFunc("probeLive").captionArea.mode, "fullscreen")
         end sub
     end class
 end namespace

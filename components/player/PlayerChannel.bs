@@ -11,7 +11,6 @@ import "pkg:/source/tv/brand.bs"
 import "pkg:/source/tv/events.bs"
 import "pkg:/source/tv/live.bs"
 import "pkg:/source/tv/player.bs"
-import "pkg:/source/tv/prefs.bs"
 import "pkg:/source/tv/time.bs"
 import "pkg:/source/tv/tuner.bs"
 import "pkg:/source/tv/ui.bs"
@@ -110,8 +109,6 @@ sub channelBegin(entry as Object)
         failedAt: 0#,
         retryAt: invalid,
         drawer: invalid,
-        guide: invalid,
-        guideSerial: 0,
         ' What the banner's time needs: tv.timezone as { value, source },
         ' the Roku's zone and clock format, and the utc_offsets of the last
         ' read of "Next".
@@ -128,8 +125,10 @@ sub channelBegin(entry as Object)
         ' that chose it (0 for a step by key).
         arriving: false,
         buttonStep: 0,
-        ' The live channel this player leaves for (tv.player.handed).
+        ' The live channel this player leaves for (tv.player.handed), and
+        ' whether its Full Guide button closed it.
         handoff: invalid,
+        toGuide: false,
         bannerUntil: invalid,
         nextTitle: "",
         cardAction: "channels",
@@ -180,7 +179,6 @@ sub channelLeaving()
     c.leaving = true
     keyRepeatStop()
     leaveWord()
-    removeChannelGuide()
     if c.drawer <> invalid then c.drawer.callFunc("closeDrawer")
     tv.tuner.reduce(c.tuner, { type: "stop" }, tv.time.wallMs())
     m.channelTimer.control = "stop"
@@ -191,7 +189,7 @@ end sub
 ' What the guide goes on with once this player is gone.
 sub leaveWord()
     if not m.global.hasField("tvReturn") then m.global.addFields({ tvReturn: {} })
-    m.global.tvReturn = { key: tv.ui.currentKey(), id: m.channel.channelId, handoff: m.channel.handoff }
+    m.global.tvReturn = { key: tv.ui.currentKey(), id: m.channel.channelId, handoff: m.channel.handoff, guide: m.channel.toGuide }
 end sub
 
 ' A press while this player makes way for the live one is a step there.
@@ -285,7 +283,6 @@ sub channelShown(shown as Object)
     if shown.status = "disabled"
         channelDropStep()
         keyRepeatStop()
-        removeChannelGuide()
         if c.drawer <> invalid
             c.drawer.callFunc("closeDrawer")
             removeSurfDrawer()
@@ -528,11 +525,6 @@ function channelKey(key as String, press as Boolean) as Boolean
         if press and key = "back" then exitPlayer()
         return true
     end if
-    if c.guide <> invalid
-        ' The guide passes Back from the tab bar to its host.
-        if key = "back" and press then restoreChannelGuide()
-        return true
-    end if
     if c.drawer <> invalid then return true
     if key = "channelup" or key = "channeldown"
         if press and key = "channelup" then channelStep(1)
@@ -719,82 +711,21 @@ sub channelArrived()
     if button <> "" then dispatchControls({ type: "returnButton", button: button })
 end sub
 
-' A second view of the guide, inside the player, keeps the current tune
-' and its single Video alive. The entry ID routes navigation to this
-' player. Every visit owns its reads until the guide is dismissed.
+' Full Guide closes the channel as Close does. The page beneath opens the
+' guide on it (leaveWord).
 sub channelOpenGuide()
     c = m.channel
-    if c = invalid or c.leaving or c.guide <> invalid or c.drawer <> invalid or not tvIdentityCurrent(c.viewer) then return
-    channelDropStep()
-    c.guideSerial = c.guideSerial + 1
-    guide = m.top.findNode("channelLayer").createChild("TvGuideScreen")
-    c.guide = guide
-    c.guideDock = invalid
-    guide.owner = m.top.owner + ":guide:" + c.guideSerial.ToStr()
-    guide.entry = { id: m.top.entry.id, route: nav.route.LIVE_TV, params: { tvSelection: tv.prefs.VIEW_GUIDE } }
-    guide.observeField("scheduledAction", "onChannelGuideAction")
-    dispatchControls({ type: "hide" })
-    m.channelOverlay.visible = false
-    channelChrome()
-    guide.callFunc("onShow", { first: true, refresh: false, restore: invalid })
-end sub
-
-' Open in library and the shell can cover the guide with another page.
-' Release its pictures and stop its reads until the player is visible.
-sub onHide()
-    c = m.channel
-    if c = invalid or c.guide = invalid then return
-    c.guideRestore = c.guide.callFunc("focusKey")
-    c.guide.callFunc("onHide")
-end sub
-
-sub removeChannelGuide()
-    c = m.channel
-    guide = c.guide
-    if guide = invalid then return
-    c.guide = invalid
-    c.guideRestore = invalid
-    guide.unobserveField("scheduledAction")
-    guide.callFunc("onRelease")
-    api.release(guide.owner)
-    m.top.findNode("channelLayer").removeChild(guide)
-    m.channelOverlay.visible = true
-    setVideoBox(invalid)
-end sub
-
-sub restoreChannelGuide()
-    removeChannelGuide()
-    if m.titlePlayed and not m.done and not channelCardShown() then dispatchControls({ type: "returnGuide" })
-    applyFocus()
-end sub
-
-sub onChannelGuideAction(event as Object)
-    c = m.channel
-    if c = invalid or c.leaving or c.guide = invalid or not c.guide.isSameNode(event.getRoSGNode()) or not tvIdentityCurrent(c.viewer) then return
-    picked = event.getData()
-    if picked.action = "layout"
-        setVideoBox(picked.frame)
-    else if picked.action = "close"
-        exitPlayer()
-    else if picked.action = "disabled"
-        channelTurnedOff()
-    else if picked.action = "restore"
-        restoreChannelGuide()
-    else if picked.action = "watch"
-        removeChannelGuide()
-        if util.isTrue(picked.channel.live)
-            handoffLive(picked.channel)
-            return
-        end if
-        channelTune(picked.channel)
-        applyFocus()
-    end if
+    if c = invalid or c.leaving then return
+    c.toGuide = true
+    exitPlayer()
+    ' A Watch Party keeps its player.
+    c.toGuide = false
 end sub
 
 sub channelOpenList()
     c = m.channel
     channelDropStep()
-    if c.drawer <> invalid or c.guide <> invalid then return
+    if c.drawer <> invalid then return
     setVideoBox(tv.player.drawerFrame())
     c.drawer = m.top.findNode("channelLayer").createChild("TvDrawer")
     c.drawer.observeField("choice", "onSurfChoice")
@@ -945,23 +876,6 @@ sub channelChrome()
     end if
     ' The card says its own text; the banner under it stays quiet.
     if card <> invalid then banner.spoken = ""
-    if c.guide <> invalid
-        station = c.station
-        if station = invalid then station = { id: c.channelId, name: label }
-        dock = { channel: station, program: banner.title, range: util.text(banner.time), following: banner.next }
-        if card <> invalid
-            dock.program = i18n.text(card.title)
-            dock.status = dock.program
-        else if onAir
-            dock.slot = shown.tune.program
-            if c.playKey = shown.playKey and util.isObject(m.watch) then dock.overview = Left(util.text(m.watch.overview), 280)
-        end if
-        ' Only update the guide at a program or metadata change.
-        if not playback.values.equal(c.guideDock, dock)
-            c.guideDock = dock
-            c.guide.scheduledDock = dock
-        end if
-    end if
     channelDraw("banner", banner)
     if onAir
         ' The station stays identifiable when the brief tuning banner ends.

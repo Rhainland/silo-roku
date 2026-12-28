@@ -21,7 +21,7 @@ sub init()
     m.nowDot = m.top.findNode("nowDot")
     m.nowDot.blendColor = theme.tv.NOW_COLOR
     m.nowLine.setFields({ color: theme.tv.NOW_COLOR, width: theme.tv.NOW_WIDTH, opacity: 0.82 })
-    ' The ruler's labels; the rows, { group, fill, number, name, star, tuned,
+    ' The ruler's labels; the rows, { group, fill, number, name, star,
     ' layer, tiles: [{ fill, title, detail, mark, style }] }.
     m.marks = []
     m.rows = []
@@ -84,11 +84,9 @@ function newRow(index as Integer) as Object
     name.setFields({ font: theme.font(theme.textStyle.CARD_TITLE), color: theme.color.TEXT, height: theme.tv.TILE_DETAIL_HEIGHT, vertAlign: "center", width: theme.tv.CHANNEL_WIDTH - NAME_X - theme.tv.CHANNEL_TILE_INSET, translation: [NAME_X, theme.tv.TILE_DETAIL_TOP] })
     star = group.createChild("Poster")
     star.setFields({ uri: tv.icons.uri("star"), width: MARK_SIZE, height: MARK_SIZE, translation: [theme.tv.CHANNEL_WIDTH - theme.tv.CHANNEL_TILE_INSET - MARK_SIZE, theme.tv.TILE_TITLE_TOP + 4] })
-    tuned = group.createChild("Poster")
-    tuned.setFields({ uri: tv.icons.uri("waveform"), width: MARK_SIZE, height: MARK_SIZE, translation: [NAME_X, theme.tv.TILE_TITLE_TOP + 4] })
     layer = group.createChild("Group")
     layer.translation = [TIME_X, 0]
-    return { group: group, fill: fill, tile: tile, number: number, name: name, star: star, tuned: tuned, layer: layer, tiles: [] }
+    return { group: group, fill: fill, tile: tile, number: number, name: name, star: star, layer: layer, tiles: [] }
 end function
 
 sub drawRow(node as Object, row as Object)
@@ -97,13 +95,6 @@ sub drawRow(node as Object, row as Object)
     if util.isObject(row.tile) then node.tile.model = row.tile
     room = theme.tv.CHANNEL_WIDTH - NAME_X - theme.tv.CHANNEL_TILE_INSET
     if favorite then room = room - MARK_SIZE - 8
-    nameStart = NAME_X
-    node.tuned.visible = util.isTrue(row.playing)
-    if node.tuned.visible
-        nameStart = NAME_X + MARK_SIZE + 8
-        room = room - MARK_SIZE - 8
-    end if
-    node.number.translation = [nameStart, theme.tv.TILE_TITLE_TOP]
     ' A channel without a number shows its name on the first line, and one
     ' nobody can play gives the second line to saying so.
     note = util.text(row.note)
@@ -132,7 +123,6 @@ sub drawRow(node as Object, row as Object)
     node.number.color = theme.color.TEXT_SECONDARY
     node.name.color = theme.color.WHITE
     node.star.blendColor = theme.tv.FAVORITE
-    node.tuned.blendColor = theme.tv.NOW_COLOR
     if lit
         node.fill.opacity = 1
         node.number.color = theme.color.ON_FOCUS

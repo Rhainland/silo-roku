@@ -121,15 +121,6 @@ end sub
 sub navPush(route as String, params as Object, origin = "" as String)
     if languageDrops(origin) then return
     if navHeld(origin, { op: "push", route: route, params: params }) then return
-    ' The embedded guide and its top bar navigate with the scheduled
-    ' player's entry ID. Release that player before opening a page, so
-    ' Back returns to the underlying guide and only one Video can play.
-    ' A scene overlay such as Companion has no originating screen.
-    current = nav.stack.topEntry(m.navStack)
-    if origin <> "" and current <> invalid and current.id = origin and current.route = nav.route.PLAYER and tv.player.channelOf(current.params) <> invalid
-        navReplace(route, params, origin)
-        return
-    end if
     if navConfirmSolo(route, params, false) then return
     navBeforeOpen(route, params)
     navSaveFocus()

@@ -227,6 +227,25 @@ namespace tests
             m.assertEqual(node.callFunc("probeView").sheetKind, "")
         end sub
 
+        @it("opens the program's details with Play, on a program and on the channel, and plays nothing")
+        sub _()
+            node = m.shown(3)
+            node.callFunc("pressKey", "play")
+            view = node.callFunc("probeView")
+            m.assertEqual([view.sheetKind, view.sheet.title], ["detail", "c0 #0"])
+            node.callFunc("probeChoose", "cancel")
+            node.callFunc("pressKey", "right")
+            node.callFunc("pressKey", "play")
+            m.assertEqual(node.callFunc("probeView").sheet.title, "c0 #1")
+            node.callFunc("probeChoose", "cancel")
+            node.callFunc("pressKey", "left")
+            node.callFunc("pressKey", "left")
+            m.assertTrue(node.callFunc("probeView").column)
+            node.callFunc("pressKey", "play")
+            m.assertEqual(node.callFunc("probeView").sheet.title, "c0 #0")
+            m.assertEqual(tests.scene.nav().Count(), 0)
+        end sub
+
         @describe("favorites and collections")
 
         @it("marks a favorite from the options menu, shows it at once, and reads the lists again")

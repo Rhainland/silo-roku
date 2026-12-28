@@ -145,15 +145,6 @@ namespace tests
             m.assertEqual([tv.live.channelAt(walk, 17).id, tv.live.readAhead(walk, 17, 1)], ["c69", 0], "then the lineup's start")
         end sub
 
-        @it("preserves a visible selection across dock and close")
-        sub _()
-            m.assertEqual(tv.onNow.move(18, "down", 65, 3), 21)
-            m.assertEqual(tv.onNow.topFor(21, 5, 65, 3), 6)
-            m.assertEqual(tv.onNow.topFor(21, 6, 65, 4), 5)
-            m.assertEqual(tv.onNow.move(63, "right", 65, 3), 64)
-            m.assertEqual(tv.onNow.move(64, "down", 65, 3), 64)
-        end sub
-
         @it("moves across large listings in overlapping windows without changing columns")
         sub _()
             m.assertEqual(tv.grid.pageOffset(0, 75, 100, 1800), 0)

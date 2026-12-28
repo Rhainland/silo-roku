@@ -31,7 +31,6 @@ const GUIDE_LOG = "tv"
 const ZONE_FILTER = "filter"
 const ZONE_GRID = "grid"
 const ZONE_NOW = "now"
-const ZONE_DOCK = "dock"
 ' The zone or day line's width, at the right of the filter row's line.
 const ZONE_LINE_WIDTH = 900
 
@@ -181,7 +180,7 @@ end sub
 
 sub onShow(event as Object)
     m.covered = false
-    handoff = invalid
+    told = playerWord(event)
     if event.first
         shellStart()
         m.profileKey = tv.ui.currentKey()
@@ -195,10 +194,6 @@ sub onShow(event as Object)
         m.anchor = m.viewStart
         m.focusAt = current
         if util.isObject(event.restore) then readSaved(event.restore.content)
-        if m.top.scheduledDock <> invalid
-            m.focusChannel = m.top.scheduledDock.channel.id
-            m.placed = true
-        end if
         chosen = tv.ui.view()
         requested = util.text(m.top.entry.params.tvSelection)
         ' A shelf on Home, or a link to a channel, brings its own view and
@@ -235,37 +230,20 @@ sub onShow(event as Object)
         ' and the clock may all have moved on.
         readDeviceClock()
         followClock()
-        changed = false
         if util.isTrue(event.refresh)
             m.placed = false
             m.lastChannel = ""
-            ' A docked player may have opened another guide on its stack.
-            ' Restore its filter and view before issuing any new reads.
-            view = tv.prefs.view(tv.ui.view())
-            saved = tv.ui.filter(m.profileKey)
-            if m.visiting
-                view = m.view
-                saved = m.chosenFilter
-            end if
-            changed = view <> m.view or tv.view.filterKey(saved) <> tv.view.filterKey(m.chosenFilter) or searchTerm() <> filterQueryText(saved)
-            if changed
-                m.view = view
-                m.chosenFilter = saved
-                resetView()
-            end if
         end if
-        if not changed then drawView()
-        loadLists(changed)
+        shown = m.view
+        if told <> invalid then focusStation(told.id, told.guide)
+        ' A change of view has read the lists already.
+        if m.view = shown
+            drawView()
+            loadLists(false)
+        end if
     end if
-    ' Memory pressure can rebuild a covered guide. Consume the player's
-    ' selection on both paths before the settings read can restore focus.
-    if util.isTrue(event.refresh) and m.global.hasField("tvReturn") and m.global.tvReturn.key = m.profileKey
-        m.focusChannel = m.global.tvReturn.id
-        handoff = m.global.tvReturn.handoff
-        if util.isObject(handoff) then m.focusChannel = handoff.id
-        m.global.tvReturn = {}
-        m.placed = true
-    end if
+    ' Memory pressure can rebuild a covered guide.
+    if event.first and told <> invalid then focusStation(told.id, told.guide)
     m.loadedAt = tv.time.wallMs()
     m.snapshots = 0
     target = mainShell.restoreTarget(event.restore, m.shellSelected, m.top.entry.params)
@@ -273,16 +251,28 @@ sub onShow(event as Object)
     shellRestore(target)
     m.nowTimer.control = "start"
     tvSocketOpen()
-    if util.isObject(handoff)
-        surfWatch(handoff)
-        if util.isNumber(handoff.more) and m.stream <> invalid
-            for i = 1 to Abs(handoff.more)
-                liveStep(Sgn(handoff.more))
+    if told <> invalid and util.isObject(told.handoff)
+        surfWatch(told.handoff)
+        if util.isNumber(told.handoff.more) and m.stream <> invalid
+            for i = 1 to Abs(told.handoff.more)
+                liveStep(Sgn(told.handoff.more))
             end for
         end if
     end if
     if event.first and not util.isObject(event.restore) then tvOpenStation(m.top.entry.params)
 end sub
+
+' What a scheduled channel's player told the page (leaveWord,
+' components/player/PlayerChannel.bs): { id, handoff, guide }. Once;
+' invalid without one.
+function playerWord(event as Object) as Dynamic
+    if not util.isTrue(event.refresh) or not m.global.hasField("tvReturn") or m.global.tvReturn.key <> tv.ui.currentKey() then return invalid
+    word = m.global.tvReturn
+    m.global.tvReturn = {}
+    id = word.id
+    if util.isObject(word.handoff) then id = word.handoff.id
+    return { id: id, handoff: word.handoff, guide: util.isTrue(word.guide) }
+end function
 
 sub onHide()
     keyRepeatStop()
@@ -332,6 +322,12 @@ end function
 function viewCount() as Integer
     if onNowView() then return m.onItems.Count()
     return m.channels.Count()
+end function
+
+' Where the channel is in the part of the lineup read so far, or -1.
+function viewIndex(channelId as String) as Integer
+    if onNowView() then return tv.onNow.indexOf(m.onItems, channelId)
+    return tv.player.indexOf(m.channels, channelId)
 end function
 
 function viewReady() as Boolean
@@ -624,8 +620,7 @@ sub placeFirstFocus()
         target = m.focusChannel
         if not m.placed and m.lastChannel <> "" then target = m.lastChannel
         if target <> "" and target <> m.lookedUp
-            if onNowView() then at = tv.onNow.indexOf(m.onItems, target) else at = tv.player.indexOf(m.channels, target)
-            if at < 0
+            if viewIndex(target) < 0
                 m.lookedUp = target
                 m.requestAround = target
                 if onNowView() then readOnNow(false) else readStations()
@@ -706,7 +701,7 @@ sub onOnNow(event as Object)
         readOnNow(false)
         return
     end if
-    m.onTop = m.onTop + (m.windowStart - page.position.offset) \ cardColumns()
+    m.onTop = m.onTop + (m.windowStart - page.position.offset) \ tv.onNow.COLUMNS
     m.windowStart = page.position.offset
     m.requestStart = m.windowStart
     m.windowTotal = page.position.total
@@ -731,7 +726,7 @@ sub keepCardFocus()
     if at >= 0 then m.onIndex = at
     if m.onIndex > count - 1 then m.onIndex = count - 1
     if m.onIndex < 0 then m.onIndex = 0
-    m.onTop = tv.onNow.topFor(m.onIndex, m.onTop, count, cardColumns())
+    m.onTop = tv.onNow.topFor(m.onIndex, m.onTop, count)
     m.focusChannel = ""
     if count > 0 then m.focusChannel = m.onItems[m.onIndex].channel.id
 end sub
@@ -752,7 +747,7 @@ end function
 ' (tv.onNow.refreshDue), unless a read is on its way.
 sub refreshOnNow()
     if m.onHandle <> invalid or m.onState <> "ready" then return
-    first = m.onTop * cardColumns()
+    first = m.onTop * tv.onNow.COLUMNS
     change = tv.onNow.changeAt(m.onItems, first, first + tv.onNow.POOL - 1)
     if tv.onNow.refreshDue(change, guideNow(), m.onReadMs, tv.time.wallMs()) then readOnNow(false)
 end sub
@@ -774,10 +769,6 @@ end sub
 ' entry goes, and the shell returns to Home.
 sub turnedOff()
     closeSearch()
-    if m.top.scheduledDock <> invalid
-        m.top.scheduledAction = { action: "disabled" }
-        return
-    end if
     m.lineupRetryAt = invalid
     surfStop()
     log.info(GUIDE_LOG, "TV channels are no longer available to the profile", {})
@@ -1017,7 +1008,6 @@ sub onGridFocus()
 end sub
 
 sub drawAll()
-    layoutDock()
     drawFilter()
     state = viewState()
     count = viewCount()
@@ -1047,7 +1037,7 @@ sub drawAll()
     end if
     ' Focus in a grid that went takes the filter row, or the error's
     ' Retry, and comes back to the grid with its rows.
-    if shellInContent() and m.sheet = invalid and m.keyboard = invalid and not surfFull() then shellFocusContent()
+    if shellInContent() and m.sheet = invalid and m.keyboard = invalid and not surfOpen() then shellFocusContent()
     if ready then drawView()
     shellAnnounce(m.status)
 end sub
@@ -1073,12 +1063,8 @@ function noResults(check as Object) as String
 end function
 
 function searchTerm() as String
-    return filterQueryText(m.chosenFilter)
-end function
-
-function filterQueryText(filter as Dynamic) as String
-    if not util.isObject(filter) then return ""
-    return util.text(filter.q)
+    if not util.isObject(m.chosenFilter) then return ""
+    return util.text(m.chosenFilter.q)
 end function
 
 sub tvSay(text as String)
@@ -1122,26 +1108,22 @@ end sub
 
 ' Draws the view showing, when it has channels.
 sub drawView()
-    if not viewReady() or surfFull() then return
+    if not viewReady() or surfOpen() then return
     if onNowView() then drawCards() else drawGrid()
 end sub
 
 sub drawCards()
-    if m.covered or surfFull() then return
+    if m.covered or surfOpen() then return
     clock = guideClock()
-    model = tv.onNow.gridModel(m.onItems, m.onTop, clock, m.strings, m.baseUrl, cardColumns())
-    if surfDocked()
-        model.playing = dockChannel().id
-        drawDockInfo()
-    end if
+    model = tv.onNow.gridModel(m.onItems, m.onTop, clock, m.strings, m.baseUrl)
     m.cards.model = model
-    m.cards.selection = m.onIndex - m.onTop * cardColumns()
+    m.cards.selection = m.onIndex - m.onTop * tv.onNow.COLUMNS
     ' The zone the times are in, when it is not simply the Roku's.
     m.zoneLine.text = tv.view.zoneLine(m.shown, m.strings)
 end sub
 
 sub drawGrid()
-    if m.covered or surfFull() then return
+    if m.covered or surfOpen() then return
     clock = guideClock()
     if m.following then m.nowLabel.text = i18n.text("tv.guide.now") else m.nowLabel.text = tv.time.clockText(clock.shown, m.viewStart, clock.clock24, m.strings)
     rows = []
@@ -1154,11 +1136,6 @@ sub drawGrid()
     index = m.focusRow - m.rowTop
     if m.column then index = -1
     model = tv.view.gridModel(rows, m.viewStart, index, m.focusAt, clock, m.strings, m.baseUrl)
-    docked = surfDocked()
-    for i = 0 to model.rows.Count() - 1
-        row = model.rows[i]
-        if docked then row.playing = rows[i].channel.id = dockChannel().id
-    end for
     if m.column then model.rows[m.focusRow - m.rowTop].highlight = true
     m.grid.model = model
     ' The hero: the focused program, from the summary its page carried,
@@ -1170,7 +1147,6 @@ sub drawGrid()
     hero = tv.view.hero(channel, cell, summaryOf(cell), following, summaryOf(following), clock, m.strings, m.baseUrl)
     ' The zone the times are in, when it is not simply the Roku's; else
     ' the day the view shows, when it is not today.
-    hero.docked = surfDocked()
     line = tv.view.zoneLine(m.shown, m.strings)
     if line = "" then line = tv.time.dayLabel(m.shown, m.viewStart, clock.now, m.strings)
     m.hero.model = hero
@@ -1274,7 +1250,6 @@ end sub
 ' ---- Focus
 
 function shellContent() as Dynamic
-    if m.zone = ZONE_DOCK and surfDocked() then return m.dockFocus
     if m.zone = ZONE_FILTER then return m.filterRow
     if m.status.visible and m.status.action <> "" then return m.status
     if m.zone = ZONE_NOW and m.nowButton.visible then return m.nowButton
@@ -1305,19 +1280,18 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
     keyRepeatTrack(key, press)
     if press then tvCancelStation()
     if m.sheet <> invalid or m.keyboard <> invalid then return true
-    if surfFull() then return surfKey(key, press)
+    if surfOpen() then return surfKey(key, press)
     if press and m.menu <> invalid and m.menu.isInFocusChain() and key = "back"
         shellCloseMenu(true)
         return true
     end if
     if not press or m.bar.isInFocusChain() or m.menu <> invalid or m.shellDialog <> invalid then return shellKey(key, press)
-    if surfDocked() and surfDockKey(key) then return true
     if m.nowButton.hasFocus()
         if key = "down" or key = "right"
             m.column = key = "down"
             focusZone(ZONE_GRID)
         else if key = "up"
-            if surfDocked() then focusDock() else focusZone(ZONE_FILTER)
+            focusZone(ZONE_FILTER)
         else if key = "OK"
             openTime()
         else if key = "replay"
@@ -1347,7 +1321,7 @@ end function
 ' A held key in the cards, the guide or the player goes on. It never leaves
 ' the list it moves in.
 sub keyRepeated(key as String, steps as Integer)
-    if surfFull()
+    if surfOpen()
         m.stream.hideAt = tv.time.wallMs() + 4000
         if surfRepeated(key) then showLiveHud()
     else if onNowView()
@@ -1360,9 +1334,10 @@ sub keyRepeated(key as String, steps as Integer)
 end sub
 
 ' A key on the cards. Every one is handled, so focus never leaves them by
-' accident; Back is the shell's. OK or Play watches the channel, as a card
-' is what the channel shows now; * opens the channel's options (details,
-' the favorite toggle, collections), the app's place for a card's actions.
+' accident; Back is the shell's. OK watches the channel, as a card is what
+' the channel shows now, and Play opens the program's details; * opens the
+' channel's options (details, the favorite toggle, collections), the app's
+' place for a card's actions.
 function cardsKey(key as String) as Boolean
     if key = "back" then return false
     item = focusedItem()
@@ -1370,13 +1345,15 @@ function cardsKey(key as String) as Boolean
     if tv.repeat.repeats(key)
         ' Up leaves the first card row of the lineup, not of the part of it
         ' that has been read.
-        if key = "up" and m.onIndex < cardColumns() and m.windowStart = 0
-            if surfDocked() then focusDock() else shellFocusBar(m.shellSelected)
+        if key = "up" and m.onIndex < tv.onNow.COLUMNS and m.windowStart = 0
+            shellFocusBar(m.shellSelected)
         else
             moveCards(key, 1)
         end if
-    else if key = "OK" or key = "play"
+    else if key = "OK"
         watchChannel(item.channel)
+    else if key = "play"
+        playDetail(item.channel, itemCell(item))
     else if key = "options"
         openMenu(item.channel, itemCell(item))
     end if
@@ -1394,7 +1371,7 @@ sub moveCards(key as String, steps as Integer)
     end if
     target = m.onIndex
     for i = 1 to steps
-        target = tv.onNow.move(target, key, m.onItems.Count(), cardColumns())
+        target = tv.onNow.move(target, key, m.onItems.Count())
     end for
     if target = m.onIndex
         shiftWindow(m.onIndex)
@@ -1406,9 +1383,9 @@ sub moveCards(key as String, steps as Integer)
     m.onIndex = target
     m.focusChannel = m.onItems[m.onIndex].channel.id
     oldTop = m.onTop
-    m.onTop = tv.onNow.topFor(m.onIndex, m.onTop, m.onItems.Count(), cardColumns())
+    m.onTop = tv.onNow.topFor(m.onIndex, m.onTop, m.onItems.Count())
     shiftWindow(m.onIndex)
-    if m.onTop = oldTop then m.cards.selection = m.onIndex - m.onTop * cardColumns() else drawCards()
+    if m.onTop = oldTop then m.cards.selection = m.onIndex - m.onTop * tv.onNow.COLUMNS else drawCards()
     speakFocus()
 end sub
 
@@ -1456,7 +1433,7 @@ function gridKey(key as String) as Boolean
         if moved.moved then moveTo(m.focusRow, moved.at, moved.viewStart, true)
     else if key = "up" or key = "down"
         if key = "up" and m.focusRow = 0 and m.windowStart = 0
-            if not m.column and surfDocked() then focusDock() else focusZone(ZONE_NOW)
+            focusZone(ZONE_NOW)
         else
             moveRows(key, 1)
         end if
@@ -1469,10 +1446,14 @@ function gridKey(key as String) as Boolean
         moveTo(m.focusRow, at, tv.grid.clampView(m.viewStart + span, limits), true)
     else if key = "replay"
         jumpNow()
-    else if key = "OK" or key = "play"
+    else if key = "play"
+        cell = focusedCell()
+        if m.column then cell = tv.guide.cellAt(viewCells(channel.id), guideNow())
+        playDetail(channel, cell)
+    else if key = "OK"
         cell = focusedCell()
         current = guideNow()
-        if m.column or key = "play" or cell = invalid or cell.p = invalid or (cell.s <= current and current < cell.e)
+        if m.column or cell = invalid or cell.p = invalid or (cell.s <= current and current < cell.e)
             watchChannel(channel)
         else
             openDetail(channel, cell)
@@ -1510,11 +1491,10 @@ end sub
 ' direction is the step of the live player's channel button, 0 for a channel
 ' chosen another way.
 sub watchChannel(channel as Object, direction = 0 as Integer)
-    if scheduledWatch(channel) then return
     if util.isTrue(channel.live)
         surfWatch(channel)
     else
-        if surfFull() then channel = tv.player.handed(channel, direction)
+        if surfOpen() then channel = tv.player.handed(channel, direction)
         surfStop()
         nav.push(nav.route.PLAYER, tv.player.params(channel))
     end if
@@ -1750,7 +1730,7 @@ end sub
 sub closeSheet()
     if m.sheet = invalid then return
     dropSheet()
-    if surfFull()
+    if surfOpen()
         m.hud.setFocus(true)
         return
     end if
@@ -1799,6 +1779,11 @@ function sheetSummary(channel as Object, cell as Dynamic) as Dynamic
     if at < 0 or m.onItems[at].on = invalid or not util.isObject(cell) or cell.p = invalid or m.onItems[at].on.p.id <> cell.p.id then return invalid
     return m.onItems[at].on.sum
 end function
+
+' Play on the page: the program's details, where there is a program.
+sub playDetail(channel as Object, cell as Dynamic)
+    if cell <> invalid and cell.p <> invalid then openDetail(channel, cell)
+end sub
 
 ' A program's details: what the guide knows shows at once, and the
 ' catalog item's description follows (GET /tv/programs/{id} for its

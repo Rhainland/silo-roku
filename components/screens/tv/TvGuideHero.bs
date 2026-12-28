@@ -1,7 +1,6 @@
 import "pkg:/components/theme/helpers.bs"
 import "pkg:/components/theme/tv.bs"
 import "pkg:/components/tv/programMark.bs"
-import "pkg:/source/tv/brand.bs"
 import "pkg:/source/util/i18n.bs"
 import "pkg:/source/util/values.bs"
 
@@ -49,17 +48,8 @@ sub draw()
     else
         m.tint.setFields({ color: accent, opacity: theme.tv.CARD_TINT })
     end if
-    ' The docked video covers both the picture and its fallback. Hidden
-    ' Posters still decode each new program as focus moves down the grid.
-    m.tint.visible = not util.isTrue(model.docked)
-    m.fallback.visible = m.tint.visible
-    art = ""
-    if m.tint.visible
-        art = util.text(model.art)
-        m.fallback.model = model.tile
-    else
-        m.fallback.model = tv.brand.blank()
-    end if
+    m.fallback.model = model.tile
+    art = util.text(model.art)
     if m.art.uri <> art
         mode = "scaleToZoom"
         if util.isTrue(model.portrait) then mode = "scaleToFit"

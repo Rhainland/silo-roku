@@ -310,61 +310,37 @@ namespace tests
             m.assertEqual(m.starts().Count(), 1)
         end sub
 
-        @describe("browsing during scheduled playback")
+        @describe("leaving")
 
-        @it("opens Full Guide over the existing session, restores its focus and tunes the next choice once")
+        @it("stops the channel for Full Guide, and tells the page beneath to open the guide on the channel last chosen")
         sub _()
             node = m.playing()
             m.lineup(3)
-            for each key in ["OK", "down", "right", "right", "right", "right", "right", "OK"]
+            node.callFunc("pressKey", "up")
+            node.callFunc("probeDue", "zap")
+            m.onAir("c2", "prog-2", "4218")
+            m.playable("prog-2", "movie-8", ["4218"])
+            m.started("s-2")
+            node.callFunc("probePlaying")
+            for each key in ["OK", "down"]
                 node.callFunc("pressKey", key)
             end for
-            view = node.callFunc("probeChannel")
-            m.assertNotInvalid(view.guide)
-            m.assertFalse(view.overlayVisible)
-            m.assertEqual(view.guide.scheduledDock.channel.id, "c1")
-            m.assertEqual(view.guide.scheduledDock.program, "Program prog-1")
-            m.assertEqual(view.videoWidth, 312)
-            view.guide.tvSelection = "onNow"
-            m.assertEqual(node.callFunc("probeChannel").videoWidth, 342)
-            m.assertEqual(view.guide.findNode("dockLabel").text, "2 · Channel c1")
-            node.callFunc("onHide")
-            node.callFunc("onShow", { first: false, refresh: false, restore: invalid })
-            m.assertTrue(view.guide.isInFocusChain())
-            view.guide.scheduledAction = { action: "restore" }
-            restored = node.callFunc("probeChannel")
-            m.assertInvalid(restored.guide)
-            m.assertEqual(restored.videoWidth, 1920)
-            m.assertEqual(restored.control, "guide")
-            m.assertTrue(restored.overlayVisible)
-            m.assertFalse(m.top.callFunc("navOwnerOpen", view.guide.owner))
-            m.assertEqual(m.trail(), ["program prog-1", "start"])
+            for i = 1 to 8
+                if node.callFunc("probeChannel").control <> "guide" then node.callFunc("pressKey", "right")
+            end for
             node.callFunc("pressKey", "OK")
-            reopened = node.callFunc("probeChannel").guide
-            m.assertNotInvalid(reopened)
-            m.assertNotEqual(reopened.owner, view.guide.owner)
-            reopened.scheduledAction = { action: "watch", channel: { id: "c2" } }
-            m.assertEqual(node.callFunc("probeChannel").channelId, "c2")
-            m.assertEqual(m.waiting("/api/v2/tv/channels/c2/tune").Count(), 1)
-            m.assertEqual(m.trail(), ["program prog-1", "start", "stop s-1"])
+            m.assertTrue(node.callFunc("probeChannel").leaving)
+            m.assertEqual(m.trail().Peek(), "stop s-2")
+            m.assertEqual([m.global.tvReturn.id, m.global.tvReturn.guide], ["c2", true])
         end sub
 
-        @it("stops playback and releases the embedded guide after a profile denial")
+        @it("stops the channel for Back, and leaves the page its own view")
         sub _()
             node = m.playing()
-            m.lineup(3)
-            for each key in ["OK", "down", "right", "right", "right", "right", "right", "OK"]
-                node.callFunc("pressKey", key)
-            end for
-            guide = node.callFunc("probeChannel").guide
-            m.assertNotInvalid(guide)
-            m.refuse(m.one("/api/v2/tv/channels"), 409, "capability_disabled")
-            view = node.callFunc("probeChannel")
-            m.assertInvalid(view.guide)
-            m.assertTrue(view.overlayVisible)
-            m.assertEqual(view.status, "disabled")
-            m.assertFalse(m.top.callFunc("navOwnerOpen", guide.owner))
+            node.callFunc("pressKey", "back")
+            m.assertTrue(node.callFunc("probeChannel").leaving)
             m.assertEqual(m.trail(), ["program prog-1", "start", "stop s-1"])
+            m.assertEqual([m.global.tvReturn.id, m.global.tvReturn.guide], ["c1", false])
         end sub
     end class
 end namespace

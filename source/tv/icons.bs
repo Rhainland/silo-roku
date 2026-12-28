@@ -19,7 +19,6 @@ namespace tv.icons
         if key = "earlier" then return "pkg:/images/player/back.png"
         if key = "later" then return "pkg:/images/player/chevron.png"
         if key = "guide" then return "pkg:/images/player/guide.png"
-        if key = "expand" then return "pkg:/images/player/expand.png"
         if key = "waveform" then return "pkg:/images/player/waveform.png"
         if key = "channelUp" then return "pkg:/images/player/channel_up.png"
         if key = "channelDown" then return "pkg:/images/player/channel_down.png"

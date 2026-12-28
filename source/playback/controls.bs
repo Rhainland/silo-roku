@@ -197,8 +197,6 @@ namespace playback.controls
         else if t = "flags"
             keepTimer(state, now)
             onFlags(state, event, now, out)
-        else if t = "returnGuide" and state.channel <> ""
-            reveal(state, GUIDE, now, out)
         else if t = "returnChannels" and state.channel <> ""
             reveal(state, CHANNELS, now, out)
         else if t = "returnButton" and util.contains(present(state), event.button)

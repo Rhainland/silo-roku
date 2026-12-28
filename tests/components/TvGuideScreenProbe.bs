@@ -220,10 +220,9 @@ end function
 
 function probeLive(_args = invalid as Dynamic) as Object
     s = m.stream
-    if s = invalid then return { open: false, docked: false }
+    if s = invalid then return { open: false }
     return {
         open: true,
-        docked: s.docked,
         channel: s.channel.id,
         failed: s.failed,
         playing: s.playing,
@@ -232,7 +231,6 @@ function probeLive(_args = invalid as Dynamic) as Object
         seek: m.liveVideo.seek,
         captions: m.liveVideo.globalCaptionMode,
         captionArea: m.liveVideo.captionRenderArea,
-        status: s.status,
         drawer: m.drawer <> invalid,
         hud: m.hud.model
     }

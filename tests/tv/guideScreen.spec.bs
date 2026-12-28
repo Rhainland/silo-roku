@@ -226,22 +226,17 @@ namespace tests
             m.assertEqual(node.callFunc("probeView").focusChannel, "c2")
         end sub
 
-        @it("restores the view and search chosen on a docked player before reading its lineup")
+        @it("opens the Full Guide on the scheduled channel whose player its button closed, at now")
         sub _()
-            node = m.shown(3)
+            node = m.onNow(6)
             node.callFunc("onHide")
-            tv.ui.setView("onNow")
-            tv.ui.setFilter(tv.ui.currentKey(), { favoritesOnly: true, q: "news" })
+            if not m.global.hasField("tvReturn") then m.global.addFields({ tvReturn: {} })
+            m.global.tvReturn = { key: tv.ui.currentKey(), id: "c4", guide: true }
             node.callFunc("onShow", { first: false, refresh: true, restore: invalid })
-            read = m.one("/api/v2/tv/on-now")
-            m.assertEqual([read.request.query.favorites_only, read.request.query.q], [true, "news"])
-            m.assertEqual(m.waiting("/api/v2/tv/channels").Count(), 0)
-            tests.scene.answer(read, m.onNowBody(0, -1))
-            m.assertEqual(node.callFunc("probeView").status.action, "Clear search")
-            node.findNode("status").activated = true
-            read = m.one("/api/v2/tv/on-now")
-            m.assertTrue(read.request.query.favorites_only)
-            m.assertInvalid(read.request.query.q)
+            m.assertEqual([m.waiting("/api/v2/tv/on-now").Count(), tv.ui.view()], [0, "guide"])
+            tests.scene.answer(m.one("/api/v2/tv/channels"), m.lineupBody(6))
+            view = node.callFunc("probeView")
+            m.assertEqual([view.view, view.focusChannel, view.column, view.gridFocused], ["guide", "c4", false, true])
         end sub
 
         @it("keeps restored focus inside either end of a clamped window")

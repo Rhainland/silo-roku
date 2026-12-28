@@ -3231,14 +3231,13 @@ guide cell shows it only when the whole title fits as well. The live player
 never adds Live to a title, since its own mark says that of the picture. The
 audio guide says the mark after the title. Scheduled channels have none.
 
-**On Now.** Two complete rows fit four cards each, or three beside a
-preview. Each shows the time left, progress, station and favorite status,
-title, program facts or schedule, and what follows. An off air card shows
-the reason in place of a program and omits the play symbol. Cards use the catalog backdrop, a fitted
-poster or a program image. A station mark stays behind the image while it
-loads and when it fails. Focus on another visible card only restyles the
-previous and current selection. The remote's Options key opens actions
-and details.
+**On Now.** Two complete rows fit four cards each. Each shows the time left,
+progress, station and favorite status, title, program facts or schedule, and
+what follows. An off air card shows the reason in place of a program and omits
+the play symbol. Cards use the catalog backdrop, a fitted poster or a program
+image. A station mark stays behind the image while it loads and when it fails.
+Focus on another visible card only restyles the previous and current
+selection. The remote's Options key opens actions and details.
 
 **Held keys.** A held direction keeps moving in the cards, the guide, the
 channel list and the sheets: a repeat after 0.4 s, then every 0.1 s, by two
@@ -3290,24 +3289,24 @@ and a page that could not be read is asked for again after two seconds.
   program without one, the card shows a flat tile in the channel's colour.
   Decoding a hash to a texture costs a node and a bitmap a card on the render
   thread for a blur that a ten-foot screen shows for a fraction of a second.
-- Arrows move through the cards. Up from the first row goes to the docked
-  preview while a channel plays there, and to the Live tab otherwise. OK
-  or Play watches the channel: a card is what the channel shows now. `*`
-  opens the channel's options, where Program details, the favorite toggle
-  and Collections are; a card has no buttons of its own, since a remote has
-  one OK. Details show the summary's overview at once; the server cuts that
-  to 280 characters, so the catalog item is read for the whole text.
+- Arrows move through the cards. Up from the first row goes to the Live tab.
+  OK watches the channel: a card is what the channel shows now. Play opens the
+  program's details, as on Apple TV. `*` opens the channel's options, where
+  Program details, the favorite toggle and Collections are; a card has no
+  buttons of its own, since a remote has one OK. Details show the summary's
+  overview at once; the server cuts that to 280 characters, so the catalog
+  item is read for the whole text.
 - Not drawn: a third genre (two fit a card's line with the year).
 
-**Full Guide.** The focused program's text sits to the left of a picture
-or playing preview. A half hour ruler and channel column stay in place
-while eight rows show two hours. A red line tracks the server clock.
-The hero gives the channel, time, title, available details, an overview
-when space allows and the following program. It uses the summaries the
-guide page carries (`include=summary`), and the schedule's own text on the low
-memory tier, which reads the guide without them. A program cell is text only on
-every channel, as on Apple TV, so the rows match and the title has the space.
-Pictures show in the hero, program details and On Now.
+**Full Guide.** The focused program's text sits to the left of a picture. A
+half hour ruler and channel column stay in place while eight rows show two
+hours. A red line tracks the server clock. The hero gives the channel, time,
+title, available details, an overview when space allows and the following
+program. It uses the summaries the guide page carries (`include=summary`), and
+the schedule's own text on the low memory tier, which reads the guide without
+them. A program cell is text only on every channel, as on Apple TV, so the
+rows match and the title has the space. Pictures show in the hero, program
+details and On Now.
 
 - The grid is the app's own, not Roku's `TimeGrid` node: `TimeGrid` places its
   now-bar by the device's clock and writes its times in the device's zone,
@@ -3333,7 +3332,8 @@ Pictures show in the hero, program details and On Now.
   reaches the clock. Down goes to the first channel, Right to its program,
   and Left from the first visible program back to the channel. OK on a
   channel or current program watches it. OK on another program opens
-  details. Play always watches the channel. Rewind and Fast Forward move
+  details. Play opens the details of the program in focus, and on a channel
+  those of its current program. Rewind and Fast Forward move
   two hours, a screen of time. OK on the clock opens Now, Earlier and Later with the target
   times. Cancel returns focus to the clock. Replay or selecting Now jumps
   to the current program. Its selection advances when the program changes,
@@ -3510,11 +3510,14 @@ the rules in `source/tv/live.bs`.
   behind it. Play starts the channel at live and says why, or shows why the
   server refuses. Pause while a rewind buffers keeps the session and stops the
   picture once it is there.
-- Full Guide keeps one Video node, sized to the preview. Back from this
-  guide expands the same stream. Back from fullscreen docks it once a channel
-  has played, also while it buffers or reconnects. Up from the top program
-  reaches the preview, Down returns to the listing, and
-  Right reaches Close. Selecting the current channel expands it.
+- **Leaving closes the channel.** A channel is on only while its player is on
+  screen, live or scheduled, and nothing plays behind the page (Apple's
+  silo-apple#1661). Back, Close and the player's Full Guide button all stop the
+  stream and release the server's session at once. Focus goes to the channel
+  that was on last, also after changes in the player and when the page has to
+  read another part of the lineup for it. Back and Close keep the page's view
+  and time; the Full Guide button opens the guide on that channel, at now.
+  Watching the channel again tunes it again.
 - OK reveals the controls, in the order of the Apple TV player: Pause and Go
   to live, then the channel arrows, Full Guide, Channels, History and Close.
 - Down, or Left with controls hidden, opens Channels at the playing station.
@@ -3603,10 +3606,6 @@ the tuned file with `origin: "tv"`, `progress_persistence: "client"`,
   starts playing even for a paused viewer.
 - Scheduled files use the library transport. Both players show the
   station, airing time, title and following program when available.
-  Full Guide keeps playback in a preview with Close to its right. On Now
-  includes the playing program’s details under the preview, even while
-  browsing a different station. Back from a scheduled preview restores
-  playback and focus to Full Guide.
 - Down and Left with controls hidden open Channels. Up and channel keys
   step the lineup after 300 ms. Opening Channels cancels a pending step.
   A selection that needs a live session returns to the guide to start it.
@@ -3636,6 +3635,9 @@ the tuned file with `origin: "tv"`, `progress_persistence: "client"`,
   hidden opens Channels. The Audio, Subtitles and Playback buttons follow
   the channel buttons, as on tvOS. When a language's names don't fit the
   row, all three show their picture alone.
+- Back from the page's content goes to the Live tab, whose menu with On Now
+  and Full Guide opens under it. Apple TV stops at a view switch on the page
+  first. On Roku that switch is the tab's menu.
 - Home closes an app without telling it (AG-572), so a live session outlives
   it until the server has heard nothing for 45 s.
 - The scrubber does not mark the channel's position; the seek stops there.

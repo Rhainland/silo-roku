@@ -64,20 +64,20 @@ namespace tv.onNow
 
     ' Where focus goes from index for a key among count cards. Down from a
     ' row whose column the last row lacks goes to the last card.
-    function move(index as Integer, key as String, count as Integer, across = COLUMNS as Integer) as Integer
+    function move(index as Integer, key as String, count as Integer) as Integer
         target = index
         if key = "left"
-            if index mod across > 0 then target = index - 1
+            if index mod COLUMNS > 0 then target = index - 1
         else if key = "right"
-            if index mod across < across - 1 and index < count - 1 then target = index + 1
+            if index mod COLUMNS < COLUMNS - 1 and index < count - 1 then target = index + 1
         else if key = "up"
-            if index >= across then target = index - across
+            if index >= COLUMNS then target = index - COLUMNS
         else if key = "down"
-            target = index + across
+            target = index + COLUMNS
             if target > count - 1
                 ' Only when a row lies below this one.
                 target = index
-                if (count - 1) \ across > index \ across then target = count - 1
+                if (count - 1) \ COLUMNS > index \ COLUMNS then target = count - 1
             end if
         end if
         return target
@@ -85,9 +85,9 @@ namespace tv.onNow
 
     ' The first row on screen so that index's row shows, moving top as
     ' little as that takes.
-    function topFor(index as Integer, top as Integer, count as Integer, across = COLUMNS as Integer) as Integer
-        rows = (count + across - 1) \ across
-        row = index \ across
+    function topFor(index as Integer, top as Integer, count as Integer) as Integer
+        rows = (count + COLUMNS - 1) \ COLUMNS
+        row = index \ COLUMNS
         if row < top then top = row
         if row > top + VISIBLE_ROWS - 1 then top = row - VISIBLE_ROWS + 1
         if top > rows - VISIBLE_ROWS then top = rows - VISIBLE_ROWS
@@ -109,15 +109,15 @@ namespace tv.onNow
     ' TvOnNowGrid's model: the cards of the rows from top, POOL at most.
     ' clock is { shown, clock24, now }; baseUrl the server's address, which
     ' a root-relative artwork reference resolves against.
-    function gridModel(items as Object, top as Integer, clock as Object, strings as Object, baseUrl as String, across = COLUMNS as Integer) as Object
+    function gridModel(items as Object, top as Integer, clock as Object, strings as Object, baseUrl as String) as Object
         cards = []
-        first = top * across
-        last = first + across * 3 - 1
+        first = top * COLUMNS
+        last = first + POOL - 1
         if last > items.Count() - 1 then last = items.Count() - 1
         for i = first to last
             cards.Push(card(items[i], clock, strings, baseUrl))
         end for
-        return { cards: cards, across: across }
+        return { cards: cards }
     end function
 
     ' One card: { key, tile, channel, favorite, art, accent, title, line,
