@@ -511,10 +511,12 @@ sub init()
     ' (followCaptions).
     m.burnWanted = invalid
     m.followedMode = invalid
-    ' The playing file's markers (playback.markers) and the file they are
+    ' The playing file's markers (playback.markers), those of them the
+    ' viewer is shown and can skip (none on a channel), and the file they are
     ' for; Skip Intro's and Up Next's reducers, Up Next's panel while it
     ' shows, the next episode's resolution and On Deck's read until they
     ' settle.
+    m.fileMarkers = []
     m.markers = []
     m.markersFileId = ""
     ' The playing version's chapters (playback.chapters).
@@ -2968,6 +2970,8 @@ sub dispatchControls(event as Object)
     m.overlay.shown = c.shown and not infoShown()
     if c.options then m.overlay.focusTarget = "" else m.overlay.focusTarget = c.focus
     drawCaptions()
+    ' refreshChrome's own event is followed by channelChrome, which draws it.
+    if event.type <> "playback" then channelLogoDraw()
     restyleSkipPills()
     scrubbing = playback.controls.isScrubbing(c)
     ' Observers of scrubbing read scrubPosition, so it is set first.
@@ -3529,9 +3533,12 @@ end sub
 ' its chapters, for Chapters and the scrubber's ticks.
 sub readMarkers(fileId as String)
     m.markersFileId = fileId
-    m.markers = []
-    ' A channel shows no skip pill and no marker band (spec section 5.12).
-    if util.isObject(m.version) and not inChannel() then m.markers = playback.markers.fromVersion(m.version)
+    m.fileMarkers = []
+    if util.isObject(m.version) then m.fileMarkers = playback.markers.fromVersion(m.version)
+    m.markers = m.fileMarkers
+    ' A channel shows no skip pill and no marker band (spec section 5.12):
+    ' its logo alone keeps clear of the file's.
+    if inChannel() then m.markers = []
     m.overlay.markers = playback.markers.bands(m.markers)
     m.chapters = playback.chapters.fromVersion(m.version)
     m.overlay.chapters = m.chapters
@@ -4250,6 +4257,7 @@ sub clearSession()
     m.overlayWatch = { played: false, audio: "", subtitle: "" }
     m.burnWanted = invalid
     m.followedMode = invalid
+    m.fileMarkers = []
     m.markers = []
     m.markersFileId = ""
     m.chapters = []

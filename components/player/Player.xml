@@ -62,6 +62,8 @@
              The node keeps focus while no Silo controls show, so * still
              opens Roku's caption and audio overlay (plan section 6.10). -->
         <Video id="video" width="1920" height="1080" enableUI="false" enableTrickPlay="false" />
+        <!-- A TV channel's logo (PlayerChannelLogo.bs), under the subtitles. -->
+        <Group id="logoLayer" />
         <!-- The subtitles Silo draws itself (PlayerCaptions.bs), under
              everything else over the video. -->
         <CaptionPainter id="captionPainter" />

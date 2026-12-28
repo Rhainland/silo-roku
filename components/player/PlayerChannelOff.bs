@@ -68,5 +68,8 @@ end function
 sub channelChrome()
 end sub
 
+sub channelLogoDraw()
+end sub
+
 sub channelStartPending()
 end sub

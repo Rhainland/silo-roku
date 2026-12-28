@@ -19,6 +19,7 @@ import "pkg:/source/playback/preferencesCache.bs"
 import "pkg:/source/playback/themeMusic.bs"
 import "pkg:/source/settings/appLanguage.bs"
 import "pkg:/source/settings/settings.bs"
+import "pkg:/source/tv/prefs.bs"
 import "pkg:/source/tv/ui.bs"
 import "pkg:/source/util/i18n.bs"
 import "pkg:/source/util/version.bs"
@@ -62,6 +63,7 @@ const CHEVRON_SIZE = 15
 ' Local and synthetic row IDs.
 const LAUNCH_ROW = "launch.profile"
 const RESET_PLAYBACK_ROW = "playback.resetForDevice"
+const LOGO_HDR_ROW = "tv.logoHdrBrightness"
 const SUBTITLES_NOTE_ID = "subtitles.rokuCaptionsNote"
 const PRIVACY_URL = "https://siloserver.org/privacy"
 const PRIVACY_HOST = "siloserver.org/privacy"
@@ -92,8 +94,10 @@ sub init()
     m.rowMeta = []
     m.subtitlesNote = invalid
     m.hasResetRow = false
-    ' The live buffer's effective value, invalid while its row is hidden.
-    m.liveBuffer = invalid
+    ' The effective values of the TV rows that show, by key, and this Roku's
+    ' own logo brightness over HDR.
+    m.tvValues = {}
+    m.logoHdr = tv.prefs.LOGO_HDR_DEFAULT
     m.connectionRows = []
     m.connection = invalid
     m.rail = []
@@ -148,6 +152,7 @@ end function
 function sectionHeading(section as String) as String
     if section = "videoQuality" then return i18n.upper(i18n.text("settings.playback.videoQualitySection"))
     if section = "audioEpisodes" then return i18n.upper(i18n.text("settings.playback.audioEpisodesSection"))
+    if section = "liveTv" then return i18n.upper(i18n.text("settings.playback.virtualChannels.section"))
     if section = "about" then return i18n.upper(i18n.text("settings.about.title"))
     if section = "playbackReset" or section = "" then return ""
     return i18n.upper(i18n.text("settings.section." + section))
@@ -465,7 +470,7 @@ end sub
 
 sub send(request as Object, callback as String)
     handle = api.newHandle(m.top.owner)
-    if callback = "onContract" or callback = "onLiveBuffer" or callback = "onValues"
+    if callback = "onContract" or callback = "onTvValues" or callback = "onValues"
         previous = m.readRequest
         m.readRequest = handle
         if previous <> invalid then api.cancel(previous)
@@ -503,29 +508,53 @@ end sub
 sub loadValues()
     m.busy = true
     m.failed = false
-    control = settings.findControl(m.controls, settings.LIVE_BUFFER_KEY)
-    gate = tv.ui.storedGate(tv.ui.currentKey())
-    if control <> invalid and gate <> invalid and util.isTrue(gate.live) and util.isNumber(gate.bufferDefault)
-        control.serverDefault = gate.bufferDefault
-        send(settings.liveBufferRequest(), "onLiveBuffer")
-    else
-        readValues(invalid)
+    key = tv.ui.currentKey()
+    keys = []
+    if tv.ui.available(key)
+        gate = tv.ui.storedGate(key)
+        buffer = settings.findControl(m.controls, settings.LIVE_BUFFER_KEY)
+        if buffer <> invalid and util.isTrue(gate.live) and util.isNumber(gate.bufferDefault)
+            buffer.serverDefault = gate.bufferDefault
+            keys.Push(settings.LIVE_BUFFER_KEY)
+        end if
+        if settings.findControl(m.controls, settings.ON_SCREEN_LOGOS_KEY) <> invalid
+            keys.Push(settings.ON_SCREEN_LOGOS_KEY)
+            send(tv.prefs.logoHdrRequest(key), "onLogoHdr")
+        end if
     end if
+    if keys.Count() > 0 then send(settings.tvRequest(keys), "onTvValues") else readValues({})
 end sub
 
-' Whatever became of it, the other rows are read: without a value the row
+' This Roku's logo brightness, as read or just saved.
+sub onLogoHdr(event as Object)
+    if m.released then return
+    m.logoHdr = tv.prefs.logoHdrOf(api.resultOf(event.getRoSGNode()))
+    if m.values <> invalid then showPlaybackRows()
+end sub
+
+sub onLogoHdrSaved(event as Object)
+    if m.released then return
+    if not api.resultOf(event.getRoSGNode()).ok
+        notice("settings.saveFailed", true)
+        return
+    end if
+    onLogoHdr(event)
+    notice("settings.saved", false)
+end sub
+
+' Whatever became of it, the other rows are read: without a value a TV row
 ' is hidden, and nothing else is.
-sub onLiveBuffer(event as Object)
+sub onTvValues(event as Object)
     if m.released then return
     if m.readRequest = invalid or not event.getRoSGNode().isSameNode(m.readRequest) then return
     result = api.resultOf(event.getRoSGNode())
-    item = invalid
-    if result.ok then item = settings.liveBufferOf(result.body)
-    readValues(item)
+    found = {}
+    if result.ok then found = settings.tvValues(result.body)
+    readValues(found)
 end sub
 
-sub readValues(liveBuffer as Dynamic)
-    m.nextLiveBuffer = liveBuffer
+sub readValues(tvValues as Object)
+    m.nextTvValues = tvValues
     send(settings.valuesRequest(m.controls), "onValues")
 end sub
 
@@ -540,9 +569,8 @@ sub onValues(event as Object)
         readFailed()
         return
     end if
-    hadLiveBuffer = m.liveBuffer <> invalid
-    m.liveBuffer = m.nextLiveBuffer
-    if m.liveBuffer <> invalid then values[settings.LIVE_BUFFER_KEY] = m.liveBuffer
+    m.tvValues = m.nextTvValues
+    values.Append(m.tvValues)
     m.values = values
     m.failed = false
     ' Heroes already on the stack observe this field; no app restart is needed.
@@ -564,17 +592,7 @@ sub onValues(event as Object)
     m.pendingSave = false
     keepError = m.keepErrorNotice
     m.keepErrorNotice = false
-    ' Connection rows and the conditional Reset playback action follow effective values.
-    hasReset = settings.playbackOverrides(m.controls, m.values).Count() > 0
-    if m.category = "playback" and (not sameConnectionRows() or hasReset <> m.hasResetRow or hadLiveBuffer <> (m.liveBuffer <> invalid))
-        at = m.at
-        first = m.first
-        showCategory()
-        m.at = at
-        m.first = first
-        clampFocus()
-    end if
-    paint()
+    showPlaybackRows()
     if keepError
         return
     else if saved
@@ -583,6 +601,34 @@ sub onValues(event as Object)
         describeFocus()
     end if
 end sub
+
+' Playback's Connection rows, TV rows and Reset playback follow the effective
+' values.
+sub showPlaybackRows()
+    if m.category = "playback" and (not sameConnectionRows() or hasReset() <> m.hasResetRow or tvRows() <> m.shownTvRows)
+        at = m.at
+        first = m.first
+        showCategory()
+        m.at = at
+        m.first = first
+        clampFocus()
+    end if
+    paint()
+end sub
+
+function hasReset() as Boolean
+    return settings.playbackOverrides(m.controls, m.values).Count() > 0 or m.logoHdr <> tv.prefs.LOGO_HDR_DEFAULT
+end function
+
+' Which TV rows the values call for. The brightness needs the logos on.
+function tvRows() as String
+    out = []
+    for each key in m.tvValues
+        out.Push(key)
+        if key = settings.ON_SCREEN_LOGOS_KEY and util.isTrue(m.tvValues[key].value) then out.Push(LOGO_HDR_ROW)
+    end for
+    return out.Join("|")
+end function
 
 sub readFailed()
     m.busy = false
@@ -624,6 +670,7 @@ sub showCategory()
     m.subtitlesNote = invalid
     m.hasResetRow = false
     m.connectionRows = []
+    m.shownTvRows = tvRows()
     if m.category = "general"
         row = makeRow(group, LAUNCH_ROW, true)
         row.title.text = i18n.text("settings.control.profileSelection")
@@ -682,12 +729,20 @@ sub showCategory()
                     m.rows.Push(row)
                     m.rowSections.Push(control.section)
                     m.rowMeta.Push({ kind: "nextEpisode", key: settings.NEXT_EPISODE_KEY })
-                else if control.key <> settings.NEXT_UP_ENABLED_KEY and (control.key <> settings.LIVE_BUFFER_KEY or m.liveBuffer <> invalid)
+                else if control.key <> settings.NEXT_UP_ENABLED_KEY and (not settings.isTv(control.key) or m.tvValues.DoesExist(control.key))
                     addControlRow(group, control)
+                    if control.key = settings.ON_SCREEN_LOGOS_KEY and util.isTrue(m.tvValues[control.key].value)
+                        row = makeRow(group, LOGO_HDR_ROW, true)
+                        row.title.text = i18n.text("settings.playback.virtualChannels.logoHdrBrightness")
+                        row.section.text = sectionHeading(control.section)
+                        m.rows.Push(row)
+                        m.rowSections.Push(control.section)
+                        m.rowMeta.Push({ kind: "logoHdr", key: LOGO_HDR_ROW })
+                    end if
                 end if
             end if
         end for
-        if m.controls.Count() > 0 and settings.playbackOverrides(m.controls, m.values).Count() > 0
+        if m.controls.Count() > 0 and hasReset()
             m.hasResetRow = true
             row = makeRow(group, RESET_PLAYBACK_ROW, false, false, true)
             row.title.text = i18n.text("settings.playback.resetForDevice")
@@ -868,9 +923,7 @@ sub paintRowData(row as Object, meta as Object, focused as Boolean)
                 row.value.text = settings.itemLabel(control, item, m.copy)
                 row.value.font = theme.font(theme.textStyle.SETTINGS_VALUE, 1.09, settings.labelLocale(control, item.value))
             end if
-            if settings.isPlaybackDeviceControl(control) and settings.isOwn(control, item)
-                row.customBadge.visible = true
-            end if
+            if settings.isPlaybackOverride(control, item) then row.customBadge.visible = true
         end if
     else if kind = "themeMusic" and m.values <> invalid
         row.value.text = settings.themeMusicLabel(settings.themeMusicMode(m.values), m.copy)
@@ -878,6 +931,9 @@ sub paintRowData(row as Object, meta as Object, focused as Boolean)
         supportsOff = settings.hasNextUpEnabled(m.controls)
         row.value.text = settings.nextEpisodeLabel(settings.nextEpisodeMode(m.values, supportsOff), m.copy)
         row.customBadge.visible = settings.nextEpisodeIsCustom(m.values, m.controls)
+    else if kind = "logoHdr"
+        row.value.text = logoHdrLabel(m.logoHdr)
+        row.customBadge.visible = m.logoHdr <> tv.prefs.LOGO_HDR_DEFAULT
     else if kind = "connection"
         paintConnectionRow(row, meta.key)
     end if
@@ -945,6 +1001,8 @@ sub describeFocus()
         caption = i18n.text("settings.themeMusic.caption")
     else if kind = "nextEpisode"
         caption = i18n.text("settings.playback.nextEpisodeCaption")
+    else if kind = "logoHdr"
+        caption = i18n.text("settings.playback.virtualChannels.logoHdrBrightnessHelp")
     else if kind = "resetPlayback"
         caption = i18n.text("settings.playback.resetForDeviceCaption")
     else if kind = "control"
@@ -978,6 +1036,7 @@ function controlCaption(control as Object) as String
     if key = "playback.preferred_quality" or key = "playback.max_bitrate_kbps" then return i18n.text("settings.playback.videoQualityCaption")
     if key = "playback.buffering_quality_mode" then return i18n.text("settings.playback.bufferingAutoCaption")
     if key = settings.LIVE_BUFFER_KEY then return i18n.text("settings.liveBuffer.help")
+    if key = settings.ON_SCREEN_LOGOS_KEY then return i18n.text("settings.onScreenLogos.help")
     if control.category = "subtitles" then return i18n.text("settings.subtitles.rokuCaptionsNote")
     return ""
 end function
@@ -1112,6 +1171,9 @@ function activate() as Boolean
         else if kind = "nextEpisode"
             openNextEpisodePicker()
             return true
+        else if kind = "logoHdr"
+            openLogoHdrPicker()
+            return true
         end if
     end if
     return false
@@ -1132,14 +1194,9 @@ sub toggleBooleanControl(control as Object, changeScope as Boolean)
     end if
     clear = settings.clearDeviceRequest(control, item)
     write = settings.writeRequest(control, { wire: nextValue, reset: false })
-    if control.category = "subtitles"
-        ' Write profile first so a failed PUT never drops an existing device override.
-        steps.Push(writeStep(write, false))
-        if clear <> invalid then steps.Push(writeStep(clear, true))
-    else
-        if clear <> invalid then steps.Push(writeStep(clear, true))
-        steps.Push(writeStep(write, false))
-    end if
+    ' Write profile first so a failed PUT never drops an existing device override.
+    steps.Push(writeStep(write, false))
+    if clear <> invalid then steps.Push(writeStep(clear, true))
     startWrites(steps)
 end sub
 
@@ -1160,6 +1217,23 @@ sub openNextEpisodePicker()
     supportsOff = settings.hasNextUpEnabled(m.controls)
     m.options = settings.nextEpisodePicker(m.values, supportsOff, m.copy)
     openPickerNode(i18n.text("settings.playback.nextEpisode"), false, m.options, "onPicked")
+end sub
+
+function logoHdrLabel(percent as Integer) as String
+    if percent = 0 then return i18n.text("settings.off")
+    return percent.ToStr() + "%"
+end function
+
+sub openLogoHdrPicker()
+    items = []
+    chosen = 0
+    for each percent in tv.prefs.LOGO_HDR_CHOICES
+        if percent = m.logoHdr then chosen = items.Count()
+        items.Push({ value: items.Count(), title: logoHdrLabel(percent), wire: percent, detail: "" })
+    end for
+    m.pickerKind = "logoHdr"
+    m.options = { items: items, chosen: chosen }
+    openPickerNode(i18n.text("settings.playback.virtualChannels.logoHdrBrightness"), false, m.options, "onPicked")
 end sub
 
 sub openPickerNode(title as String, serverTitle as Boolean, options as Object, callback as String)
@@ -1237,6 +1311,7 @@ sub onResetPlaybackChoice()
     confirmed = m.dialog.choice = "confirm"
     closeDialog()
     if not confirmed or m.failed or m.busy or m.values = invalid then return
+    if m.logoHdr <> tv.prefs.LOGO_HDR_DEFAULT then send(tv.prefs.logoHdrRequest(tv.ui.currentKey(), tv.prefs.LOGO_HDR_DEFAULT), "onLogoHdrSaved")
     requests = settings.resetPlaybackRequests(m.controls, m.values)
     if requests.Count() = 0 then return
     steps = []
@@ -1282,7 +1357,10 @@ sub onPicked(event as Object)
     option = m.options.items[index]
     meta = focusedMeta()
     if meta = invalid then return
-    if m.pickerKind = "themeMusic"
+    if m.pickerKind = "logoHdr"
+        if option.wire <> m.logoHdr then send(tv.prefs.logoHdrRequest(tv.ui.currentKey(), option.wire), "onLogoHdrSaved")
+        return
+    else if m.pickerKind = "themeMusic"
         if util.text(option.wire) = settings.themeMusicMode(m.values) then return
         requests = settings.themeMusicWriteRequests(util.text(option.wire), m.controls)
         steps = []

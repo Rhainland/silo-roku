@@ -691,6 +691,29 @@
           }
         ]
       }
+    },
+    {
+      "allowed_scopes": [
+        "profile",
+        "profile_device"
+      ],
+      "category": "tv",
+      "default_value": true,
+      "description": "Show a channel's logo in the corner of the picture. Turn it off if you are worried about screen burn-in.",
+      "introduced_in": 39,
+      "key": "tv.on_screen_logos",
+      "label": "Channel logos on screen",
+      "notes": "Whether the player draws the logo a scheduled channel is set to show (on_screen_logo of GET /api/v2/tv/channels). The client draws the logo itself, so it also applies this itself, at once and to every channel. An administrator cannot override it: burn-in is a risk to the viewer's own screen.",
+      "persistence": "remote",
+      "recommended_control": "switch",
+      "resolution_order": [
+        "profile_device",
+        "profile",
+        "default"
+      ],
+      "value_schema": {
+        "type": "boolean"
+      }
     }
   ],
   "option_sets": {

@@ -2691,10 +2691,17 @@ Settings and retains its seven-row scrolling window.
   (`playback.intro_skip_mode`), Auto-Skip Recaps (`playback.auto_skip_recap`,
   inline switch), and Skip Credits (`playback.auto_skip_credits`, inline
   switch). Under Video: Skip Back (`player.video_skip_back_seconds`) and Skip
-  Forward (`player.video_skip_forward_seconds`), and Live TV buffer
+  Forward (`player.video_skip_forward_seconds`). Under Live TV and Virtual
+  Channels, where the profile has Live TV: Live TV buffer
   (`tv.live_buffer_seconds`: Server default, Automatic, 5 or 10 seconds extra),
   which shows where the profile may watch live channels and the TV capability
-  names the server's default (`live_buffer_default_seconds`). Overridden Playback
+  names the server's default (`live_buffer_default_seconds`); Channel logos on
+  screen (`tv.on_screen_logos`, inline switch), written at `profile` scope
+  first and then clearing this Roku's own value, which another client can have
+  set and which applies until then; and, while that is on, Logo brightness in
+  HDR (Off, 20% to 100%, 60% by default), kept on this Roku for each profile
+  (`source/tv/prefs.bs`), since the right level depends on the screen. Reset
+  playback puts the last two back as well. Overridden Playback
   `profile_device` rows show a quiet `Custom` badge beside their value or
   switch; when any Playback device override exists, a scoped **Reset playback
   for this device** row appears at the bottom (`"Use your profile’s playback
@@ -3405,6 +3412,47 @@ lineup it has during a failed refresh and retries after 5, 15, 30 and then 60
 seconds. A `409 capability_disabled` on a TV read
 hides the tab and closes the channel picker. Scheduled playback stops with
 the "off" card. The guide releases any live session and returns to Home.
+
+**On-screen logo.** A scheduled channel can show its logo over the picture
+(`on_screen_logo`, the server's `docs/tv-api.md`, "On-screen logo").
+`source/tv/onScreenLogo.bs` has the timing and the place,
+`components/player/PlayerChannelLogo.bs` applies them, and `OnScreenLogo` is
+the one Poster drawn. The channel list, the guide and the picture docked in
+them show none.
+
+- It is worked out again at every position report, which Roku gives twice a
+  second, so it has no Timer of its own. The node is made for a channel that
+  has a logo and a viewer who wants it. The image decodes at the size it is
+  drawn at and stays while the same image comes back with a new signature.
+- The logo comes with the player's read of what the channel shows, at each
+  program and when the lineup changes, so an administrator's change reaches
+  whoever is watching. The viewer's setting is read with it.
+- The showing for coming to a channel starts once the image has loaded and the
+  banner, which counts as the controls, is gone. It belongs to the visit.
+- The file's markers are kept for the logo alone (`m.fileMarkers`): a channel
+  still offers no Skip button and draws no marker bands.
+- `anchor: picture` uses the display aspect ratio of the file's video track,
+  else the size in the plan. The Video node reports neither.
+- Over HDR and Dolby Vision, as the plan's `dynamic_range` says, the opacity is
+  scaled by Logo brightness in HDR (section 5.8.1).
+
+Where Roku differs from Apple and the web:
+
+- **Under subtitles.** The logo is under the subtitles Silo paints. It is over
+  the ones Roku draws: the Video node draws them itself, and SceneGraph has no
+  place between a node and what that node draws. They meet only where a long
+  line reaches the logo's corner.
+- **White.** The server has no white copy of the image, and `blendColor` only
+  multiplies, so a dark logo would stay dark. `MaskGroup` could cut a white
+  rectangle to the logo's shape, but does not clip on a Roku without OpenGL.
+  `WhiteLogoTask` turns the pixels white instead, once for each image: the
+  image is downloaded without credentials, rewritten off the render thread and
+  drawn from a file. An image Roku cannot read so is left out.
+- **No fade and no shadow.** Apple and the web fade the logo for a second and
+  put a soft shadow under it. A fade costs frames over playing video on the
+  smallest devices, and a shadow would need a second image.
+- **Brightness** scales the opacity. Apple darkens the logo's colours and
+  keeps its opacity.
 
 **Watch Party.** A viewer in a room must confirm leaving before a scheduled
 or live channel can play. Cancel returns focus to the guide. A change of
@@ -4254,6 +4302,7 @@ playback keys the existing TV apps honor:
 | `playback.next_up_enabled` | Whether Up Next appears near or at the end of a regular episode (manifest revision 33; read separately so older servers do not fail the main batch); when false, playback closes cleanly at completion without opening Up Next or auto-advancing, while shuffle keeps its own queue. Combined with `playback.auto_play_next` into Settings › Playback › Next episode (`Auto-play \| Ask \| Off`) |
 | `playback.next_up_prompt_seconds` | How long before the end Up Next opens, and what its countdown counts from (0 to 120 s; 0 opens it only at the end; applies while `playback.next_up_enabled` is true) |
 | `tv.live_buffer_seconds` | Only shown and written in Settings (section 5.8.1); the server applies it when a live session starts. Read on its own, so a server without the key does not fail the other rows |
+| `tv.on_screen_logos` | Whether the player draws a scheduled channel's logo over its picture (section 5.12); read on its own by the player with each read of a channel that has a logo, and by Settings with the live buffer. Nothing is drawn while it is off or was never read |
 | `catalog.hide_unwatched_episode_images`, `catalog.hide_unwatched_episode_overviews` | Blur an unwatched episode's still and hide its description (section 5.6); read on their own when a page with the top bar starts, where the settings contract serves them (revision 17), and written by Settings under Appearance for the profile (`profile`, the only scope the manifest allows) |
 | `ui.theme_music_enabled`, `ui.theme_music_loop` | Whether detail pages play their theme music, and whether it repeats (section 5.6); combined into Settings › Appearance › Theme music (`Off \| Once \| Loop`), writing both keys in order for `Once` and `Loop` at `profile_device` |
 | `catalog.metadata_language` | The language the server returns titles, descriptions, and artwork in (sections 5.5 and 5.6); Settings reads it for General › Metadata Language and writes it for the profile (section 5.8.1) |

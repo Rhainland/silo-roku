@@ -116,6 +116,7 @@ SHARDS = [
     ("player-lineup", ["player/channelLineup.spec.bs"]),
     ("player-steps", ["player/channelSteps.spec.bs"]),
     ("player-programs", ["player/channelProgramChange.spec.bs", "player/filmBack.spec.bs"]),
+    ("player-logo", ["player/channelLogo.spec.bs"]),
     ("screens", ["library", "people", "personal", "search", "calendar"]),
     # With the screens above, the settings specs sat at the heap limit.
     ("settings", ["settings"]),
