@@ -1431,6 +1431,8 @@
   "settings.noPreference": "Не вибрано",
   "settings.off": "Вимк.",
   "settings.on": "Увімк.",
+  "settings.onScreenLogos.help": "Показує логотип каналу в куті зображення. Вимкніть, якщо вас турбує вигорання екрана.",
+  "settings.onScreenLogos.title": "Логотипи каналів на екрані",
   "settings.originalLanguage": "Мова оригіналу",
   "settings.playback": "Відтворення",
   "settings.playback.audioEpisodesSection": "Аудіо й епізоди",

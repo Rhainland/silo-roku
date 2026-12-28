@@ -1367,6 +1367,8 @@
   "settings.noPreference": "Geen voorkeur",
   "settings.off": "Uit",
   "settings.on": "Aan",
+  "settings.onScreenLogos.help": "Toon het logo van een zender in de hoek van het beeld. Zet dit uit als je je zorgen maakt over inbranden van het scherm.",
+  "settings.onScreenLogos.title": "Zenderlogo’s op het scherm",
   "settings.originalLanguage": "Originele taal",
   "settings.playback": "Afspelen",
   "settings.playback.audioEpisodesSection": "Audio en afleveringen",

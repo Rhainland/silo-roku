@@ -1431,6 +1431,8 @@
   "settings.noPreference": "Brak preferencji",
   "settings.off": "Wył.",
   "settings.on": "Wł.",
+  "settings.onScreenLogos.help": "Pokazuj logo kanału w rogu obrazu. Wyłącz, jeśli obawiasz się wypalenia ekranu.",
+  "settings.onScreenLogos.title": "Logo kanałów na ekranie",
   "settings.originalLanguage": "Język oryginalny",
   "settings.playback": "Odtwarzanie",
   "settings.playback.audioEpisodesSection": "Dźwięk i odcinki",

@@ -1367,6 +1367,8 @@
   "settings.noPreference": "Inget önskemål",
   "settings.off": "Av",
   "settings.on": "På",
+  "settings.onScreenLogos.help": "Visa kanalens logotyp i hörnet av bilden. Stäng av om du är orolig för inbränning på skärmen.",
+  "settings.onScreenLogos.title": "Kanallogotyper på skärmen",
   "settings.originalLanguage": "Originalspråk",
   "settings.playback": "Uppspelning",
   "settings.playback.audioEpisodesSection": "Ljud och avsnitt",

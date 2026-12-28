@@ -1399,6 +1399,8 @@
   "settings.noPreference": "Bez odabira",
   "settings.off": "Isključeno",
   "settings.on": "Uključeno",
+  "settings.onScreenLogos.help": "Prikazuje logotip kanala u kutu slike. Isključite ovo ako vas brine urezivanje slike na zaslonu.",
+  "settings.onScreenLogos.title": "Logotipi kanala na zaslonu",
   "settings.originalLanguage": "Izvorni jezik",
   "settings.playback": "Reprodukcija",
   "settings.playback.audioEpisodesSection": "Zvuk i epizode",

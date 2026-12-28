@@ -1431,6 +1431,8 @@
   "settings.noPreference": "Bez preference",
   "settings.off": "Vypnuto",
   "settings.on": "Zapnuto",
+  "settings.onScreenLogos.help": "Zobrazí logo kanálu v rohu obrazu. Pokud se obáváte vypálení obrazovky, tuto možnost vypněte.",
+  "settings.onScreenLogos.title": "Loga kanálů na obrazovce",
   "settings.originalLanguage": "Původní jazyk",
   "settings.playback": "Přehrávání",
   "settings.playback.audioEpisodesSection": "Zvuk a díly",

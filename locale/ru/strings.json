@@ -1431,6 +1431,8 @@
   "settings.noPreference": "Не выбрано",
   "settings.off": "Выкл.",
   "settings.on": "Вкл.",
+  "settings.onScreenLogos.help": "Показывать логотип канала в углу изображения. Выключите, если опасаетесь выгорания экрана.",
+  "settings.onScreenLogos.title": "Логотипы каналов на экране",
   "settings.originalLanguage": "Язык оригинала",
   "settings.playback": "Воспроизведение",
   "settings.playback.audioEpisodesSection": "Звук и серии",

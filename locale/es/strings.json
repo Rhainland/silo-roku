@@ -1399,6 +1399,8 @@
   "settings.noPreference": "Sin preferencia",
   "settings.off": "Desactivado",
   "settings.on": "Activado",
+  "settings.onScreenLogos.help": "Muestra el logotipo de un canal en la esquina de la imagen. Desactívalo si te preocupa que la imagen quede marcada en la pantalla.",
+  "settings.onScreenLogos.title": "Logotipos de canales en pantalla",
   "settings.originalLanguage": "Idioma original",
   "settings.playback": "Reproducción",
   "settings.playback.audioEpisodesSection": "Audio y episodios",

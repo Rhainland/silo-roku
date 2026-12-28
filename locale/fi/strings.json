@@ -1367,6 +1367,8 @@
   "settings.noPreference": "Ei valintaa",
   "settings.off": "Pois",
   "settings.on": "Päällä",
+  "settings.onScreenLogos.help": "Näytä kanavan logo kuvan kulmassa. Poista tämä käytöstä, jos olet huolissasi kuvan palamisesta kiinni näyttöön.",
+  "settings.onScreenLogos.title": "Kanavalogot näytöllä",
   "settings.originalLanguage": "Alkuperäinen kieli",
   "settings.playback": "Toisto",
   "settings.playback.audioEpisodesSection": "Ääni ja jaksot",

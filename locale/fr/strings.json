@@ -1399,6 +1399,8 @@
   "settings.noPreference": "Aucune préférence",
   "settings.off": "Désactivé",
   "settings.on": "Activé",
+  "settings.onScreenLogos.help": "Affiche le logo de la chaîne dans un coin de l’image. Désactivez cette option si vous craignez un marquage de l’écran.",
+  "settings.onScreenLogos.title": "Logos des chaînes à l’écran",
   "settings.originalLanguage": "Langue originale",
   "settings.playback": "Lecture",
   "settings.playback.audioEpisodesSection": "Audio et épisodes",

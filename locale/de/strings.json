@@ -1367,6 +1367,8 @@
   "settings.noPreference": "Keine Präferenz",
   "settings.off": "Aus",
   "settings.on": "Ein",
+  "settings.onScreenLogos.help": "Zeigt das Logo eines Senders in der Ecke des Bildes an. Schalte die Option aus, wenn du ein Einbrennen auf dem Bildschirm befürchtest.",
+  "settings.onScreenLogos.title": "Senderlogos im Bild",
   "settings.originalLanguage": "Originalsprache",
   "settings.playback": "Wiedergabe",
   "settings.playback.audioEpisodesSection": "Audio und Folgen",
