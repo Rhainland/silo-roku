@@ -93,13 +93,20 @@ end function
 
 sub probeAdvance(elapsedMs as Integer)
     c = m.channel
-    if c.nowMs = invalid
-        c.nowMs = c.wallMs()
-        c.wallMs = probeWallMs
-        m.last.wallMs = probeWallMs
-    end if
-    c.nowMs = c.nowMs + elapsedMs
-    m.last.nowMs = c.nowMs
+    if c.nowMs = invalid then c.nowMs = c.wallMs()
+    probeSetClock(c.nowMs + elapsedMs)
+end sub
+
+sub probeClock(seconds as Integer)
+    probeSetClock(seconds * 1000#)
+end sub
+
+sub probeSetClock(nowMs as Double)
+    c = m.channel
+    c.wallMs = probeWallMs
+    m.last.wallMs = probeWallMs
+    c.nowMs = nowMs
+    m.last.nowMs = nowMs
     onChannelTimer()
 end sub
 

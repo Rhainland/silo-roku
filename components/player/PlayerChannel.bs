@@ -40,6 +40,10 @@ import "pkg:/source/tv/ui.bs"
 ' answer for a play that is no longer the wanted one is dropped (the
 ' request's playKey).
 '
+' Shortly before a slot ends, the next program's watch details are read
+' ahead (channelPreload), so its start does not wait for them. The tune at
+' the boundary still says what plays, and they are used only when they fit it.
+'
 ' While nothing plays, a card says why over a black picture, and the
 ' channel keys still work. A start the server or network failed, or a source
 ' that stopped in the middle of its file, is tried again after 5, 15, 30, then
@@ -141,9 +145,11 @@ sub channelBegin(entry as Object)
         handoff: invalid,
         bannerUntil: invalid,
         ' The program after the one on air, or the one an idle channel waits
-        ' for: { s, title }, invalid until read. And the server's clock minus
-        ' this device's, as that read gave it.
+        ' for (tv.map's next), invalid until read. And the server's clock
+        ' minus this device's, as that read gave it.
         next: invalid,
+        ' The next program's watch details, read ahead (channelPreload).
+        preload: invalid,
         clockOffset: 0#,
         ' The card's button the viewer moved to, "" until then
         ' (channelCardAction).
@@ -193,6 +199,7 @@ sub channelLeaving()
     c = m.channel
     if c = invalid or c.leaving then return
     c.leaving = true
+    channelDropPreload()
     keyRepeatStop()
     leaveWord()
     removeChannelGuide()
@@ -407,6 +414,7 @@ end function
 sub channelStopPlay()
     c = m.channel
     c.playKey = ""
+    channelDropPreload()
     if m.state <> invalid and not m.done
         if m.advance = invalid
             m.advance = { channel: true }
@@ -509,7 +517,53 @@ sub channelStartItem(itemId as String)
     m.startOver = true
     ' The tuned file, which the versions are compared with (channelIntent).
     m.wanted = nav.player.withTracks(nav.player.intent(itemId, nav.player.START_OVER), c.tuned.fileId, playback.tracks.AUTO, playback.tracks.AUTO)
-    loadWatch()
+    if channelPreloadFits(itemId)
+        handle = c.preload.handle
+        c.preload = invalid
+        m.requests[handle.requestId] = "watch"
+        watchRead(handle)
+    else
+        channelDropPreload()
+        loadWatch()
+    end if
+end sub
+
+' When the next program's watch details are read ahead, or invalid.
+function channelPreloadAt(now as Double) as Dynamic
+    c = m.channel
+    if c.preload <> invalid or c.playKey = "" or not tvIdentityCurrent(c.viewer) then return invalid
+    return tv.player.preloadAt(channelLiveTune(), c.next, m.itemId, now)
+end function
+
+' Reads them, once, in the prefetch lane, which memory pressure empties. No
+' session starts.
+sub channelPreload(now as Double)
+    c = m.channel
+    handle = api.newHandle(m.top.owner)
+    c.preload = { channelId: c.channelId, program: c.next, at: now, handle: handle }
+    api.send({ path: "/api/v2/watch/" + api.request.escape(c.next.itemId), auth: "profile", lane: "prefetch" }, handle)
+end sub
+
+' Whether what was read ahead is what the tune names: the same slot, channel
+' and item, for the same viewer, just read, and with the tuned file in it.
+function channelPreloadFits(itemId as String) as Boolean
+    c = m.channel
+    read = c.preload
+    if read = invalid or read.handle.status <> "ok" then return false
+    program = c.tuned.program
+    if read.channelId <> c.channelId or read.program.id <> program.id or read.program.s <> program.s or read.program.itemId <> itemId then return false
+    age = c.wallMs() - read.at
+    if age < 0 or age > tv.player.PRELOAD_FRESH_MS or not tvIdentityCurrent(c.viewer) then return false
+    detail = api.resultOf(read.handle).body
+    if not util.isObject(detail) or not playback.values.isArray(detail.versions) then return false
+    return playback.intent.listedVersion(detail, c.tuned.fileId) <> invalid
+end function
+
+sub channelDropPreload()
+    c = m.channel
+    if c.preload = invalid then return
+    api.cancel(c.preload.handle)
+    c.preload = invalid
 end sub
 
 ' The intent for the version to ask for: what Auto or the saved quality
@@ -1101,6 +1155,7 @@ sub channelSchedule()
     wake = sooner(wake, lastChannelDue())
     if c.bannerUntil <> invalid and c.bannerUntil > now then wake = sooner(wake, c.bannerUntil)
     wake = sooner(wake, tv.events.nextWake(c.events))
+    wake = sooner(wake, channelPreloadAt(now))
     if m.state <> invalid and not m.done then wake = sooner(wake, now + CHANNEL_TICK_MS)
     m.channelTimer.control = "stop"
     c.wakeAt = wake
@@ -1144,6 +1199,8 @@ sub onChannelTimer()
             channelRestart()
         end if
     end if
+    preloadAt = channelPreloadAt(now)
+    if preloadAt <> invalid and now >= preloadAt then channelPreload(now)
     if stepWaits() then walkAim()
     lastChannelSave()
     owed = tv.events.due(c.events, now, false)
@@ -1231,11 +1288,13 @@ sub onChannelNext(event as Object)
     for each item in result.body.items
         if c.playKey = "" or (item.on <> invalid and item.on.p.id = c.tuned.program.id) then c.next = item.next
     end for
+    if c.preload <> invalid and (c.next = invalid or c.next.id <> c.preload.program.id) then channelDropPreload()
     if tv.events.note(c.events, result.body.revision)
         channelForget()
         channelTuner({ type: "schedule", lineupChanged: true })
     end if
     channelChrome()
+    channelSchedule()
 end sub
 
 ' ---- Change notifications (components/tv/tvSocket.bs)
@@ -1251,6 +1310,12 @@ sub tvSocketFrame(kind as String, revision as Dynamic)
         if c.snapshots = 1 and tv.events.confirmedSnapshot(c.events, revision, now - c.begunAt) then return
     end if
     out = tv.events.signal(c.events, kind, revision, now)
+    if out.reload
+        ' What follows may be another program: nothing is read ahead until
+        ' the reload says (channelReadNext).
+        channelDropPreload()
+        if c.next <> invalid then c.next.itemId = ""
+    end if
     ' The tuner asks only when nothing plays or the lineup changed.
     if out.tune <> invalid then channelTuner({ type: "schedule", lineupChanged: util.isTrue(out.tune.lineupChanged) })
     if out.reload then channelSchedule()

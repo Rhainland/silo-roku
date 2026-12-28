@@ -275,7 +275,7 @@ namespace tv.map
             title = util.text(item.next.program.title)
             following = summary(item.next.summary)
             if following <> invalid and following.heading <> "" then title = following.heading
-            if first <> invalid and title <> "" then out.next = { s: first, title: title }
+            if first <> invalid and title <> "" then out.next = { id: util.text(item.next.program.id), itemId: util.text(item.next.program.media_item_id), s: first, e: tv.time.parseSeconds(item.next.program.end_at), title: title }
         end if
         return out
     end function

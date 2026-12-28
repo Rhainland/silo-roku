@@ -20,6 +20,8 @@
         <function name="probeDue" />
         <!-- Freeze the clock on first use, advance it and run the timer. -->
         <function name="probeAdvance" />
+        <!-- probeClock(seconds): freeze it at an epoch second and run the timer. -->
+        <function name="probeClock" />
         <!-- probeReplayDue(): the session repeats an unanswered request now. -->
         <function name="probeReplayDue" />
         <!-- probeTuner(event): a tuner event, as the Timer or a frame sends. -->

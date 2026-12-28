@@ -3619,6 +3619,14 @@ the tune's answer.
   left. A session the server lost (a restart, a reaped session) starts again
   from the play's own request, so with `origin: "tv"`, client-owned progress
   and the version that was playing; nothing is written for the title.
+- **Reading ahead.** Eight seconds before a slot ends, or at once when less is
+  left, the watch projection of the program that follows it without a gap (the
+  channel's On Now item names it) is read in ApiTask's prefetch lane. No second
+  session starts. The tune at the boundary still says what plays, and uses that
+  read only when the slot, channel, catalog item, tuned file and viewer match and
+  it is at most 30 s old; otherwise the projection is read as always. A channel
+  change, the end of playback or a schedule change cancels it, and so does
+  memory pressure, which empties that lane.
 - One program follows another only once the session before has sent its
   stop. A start that got no clear answer (no response, or a `5xx`) holds up
   nothing: the next program, another channel and Back go ahead at once, and

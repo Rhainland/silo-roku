@@ -895,7 +895,12 @@ sub beginWaiting()
 end sub
 
 sub onWatch(event as Object)
-    handle = event.getRoSGNode()
+    watchRead(event.getRoSGNode())
+end sub
+
+' The watch projection a handle holds: loadWatch's, or one a channel read
+' ahead (PlayerChannel.bs).
+sub watchRead(handle as Object)
     context = takeRequest(handle)
     ' Back while the next episode's projection was read.
     if m.leaving then return
