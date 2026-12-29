@@ -65,6 +65,17 @@ namespace tests
             end for
         end sub
 
+        @it("are not shown when that read says Live TV is off")
+        sub _()
+            node = m.opened("onNow")
+            tv.ui.setAvailable(tv.ui.currentKey(), true, true)
+            m.settled("c480")
+            m.cards(0)
+            m.refuse(m.one("/api/v2/tv/on-now"), 409, "capability_disabled")
+            m.assertFalse(tv.ui.available(tv.ui.currentKey()))
+            m.assertEqual(m.firstCard(node), "")
+        end sub
+
         @it("come at once when the first page has the channel, or the whole lineup")
         sub _()
             node = m.opened("onNow")

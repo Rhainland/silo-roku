@@ -34,7 +34,7 @@ import "pkg:/source/util/values.bs"
 '
 '   kind      content                         body
 '   rows      root of RowContent rows         { rows }
-'   homeLayout first rows and placeholders   { rows, later } (headers only), order: every header's ID
+'   homeLayout first rows and placeholders   { rows, later } (headers only)
 '   recommendations  root of RowContent rows  { rows }
 '             with all their items
 '   calendar  root of RowContent rows, one    { rows }
@@ -110,7 +110,7 @@ namespace catalog.map
         else if kind = catalog.kind.HOME_LAYOUT
             later = []
             content = homeLayout(body, copy, later)
-            if content <> invalid then summary = { rows: content.getChildCount(), later: later, order: headerIds(body.sections) }
+            if content <> invalid then summary = { rows: content.getChildCount(), later: later }
         else if kind = catalog.kind.RECOMMENDATIONS
             content = recommendationRows(body, copy)
             if content <> invalid then summary = { rows: content.getChildCount() }
@@ -221,15 +221,6 @@ namespace catalog.map
     function audioDevice() as Object
         audio = playback.probe.audioSupport(CreateObject("roDeviceInfo"))
         return { codecs: audio.codecs, multichannelAac: audio.multichannelAac }
-    end function
-
-    ' The rows' IDs in the server's order, the empty ones too.
-    function headerIds(sections as Object) as Object
-        ids = []
-        for each header in sections
-            if util.isObject(header) and util.text(header.id) <> "" then ids.Push(header.id)
-        end for
-        return ids
     end function
 
     ' The server can omit any slow row from included_sections. Match by

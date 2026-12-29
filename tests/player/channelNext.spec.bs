@@ -15,6 +15,19 @@ namespace tests
 
         @describe("one program after another, with a session playing")
 
+        @it("keeps a channel hidden meanwhile out of the lists' history")
+        sub _()
+            node = m.playing(1800000, { id: "c1", number: "1", name: "One", listed: true })
+            now = tv.time.secondsOf(tv.time.wallMs())
+            item = tests.tvData.onNowWire("c1", "1", now - 60, now + 1800)
+            item.channel.listed = false
+            for each read in m.waiting("/api/v2/tv/on-now")
+                tests.scene.answer(read, { items: [item], lineup_revision: "rev" })
+            end for
+            node.callFunc("remoteCommand", { name: "stop" })
+            m.assertFalse(m.global.tvReturn.listed)
+        end sub
+
         @it("stops the session playing, then starts the next program, once each and in that order")
         sub _()
             node = m.playing()

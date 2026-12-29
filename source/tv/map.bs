@@ -259,6 +259,9 @@ namespace tv.map
             revision: util.text(body.lineup_revision)
         }
         if util.isTrue(body.search_partial) then page.partial = true
+        page.matches = util.text(body.search_revision)
+        page.cursor = ""
+        if util.isObject(body.page) and util.isTrue(body.page.has_more) then page.cursor = util.text(body.page.next_cursor)
         if body.items.Count() = 1 and util.isObject(body.items[0]) then page.logo = tv.onScreenLogo.read(body.items[0].channel)
         return page
     end function

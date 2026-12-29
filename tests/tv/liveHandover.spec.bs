@@ -1,3 +1,4 @@
+import "pkg:/source/platform/topics.bs"
 import "pkg:/source/tests/helpers/liveScreen.bs"
 import "pkg:/source/tests/helpers/scene.bs"
 
@@ -24,6 +25,13 @@ namespace tests
             node = m.changed()
             node.callFunc("surfClose")
             m.assertEqual(m.released(), ["grant-c1", "grant-c0"])
+        end sub
+
+        @it("is released when the new one ends before that")
+        sub _()
+            m.changed()
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.TV_SESSION_ENDED, sessionId: "grant-c1", reason: "stopped_by_admin" })
+            m.assertTrue(util.contains(m.released(), "grant-c0"))
         end sub
 
         @it("is the server's to end once the new one shows a picture")

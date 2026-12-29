@@ -409,3 +409,8 @@ end function
 sub probeForgetInstallation(_args = invalid as Dynamic)
     m.installation = ""
 end sub
+
+function probeRefresh(_args = invalid as Dynamic) as Boolean
+    readStations()
+    return true
+end function

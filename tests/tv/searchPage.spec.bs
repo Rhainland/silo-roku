@@ -91,7 +91,7 @@ namespace tests
         sub _()
             node = m.page()
             read = m.reads().Peek()
-            m.assertEqual([read.request.query.q, read.request.query.limit], ["news", 72])
+            m.assertEqual([read.request.query.q, read.request.query.limit], ["news", 100])
             tests.scene.answer(read, m.found(2, 1, 1))
             rows = node.callFunc("probePage").rows
             m.assertEqual([rows[0].key, rows[1].key, rows[2].key], ["channels", "onNow", "later"])
@@ -103,19 +103,40 @@ namespace tests
             m.assertEqual([card.title, card.name, card.time], ["Late News", "1 Channel l0", tv.time.startText(utc, m.startsAt, now, true, i18n.table())])
         end sub
 
-        @it("reads on while channels found by name fill a page, for the programs after them")
+        ' The first page of a search, all of it channels found by name.
+        function firstPage() as Object
+            body = m.found(2, 0, 0)
+            body.search_revision = "s-1"
+            body.page = { has_more: true, next_cursor: "next" }
+            return body
+        end function
+
+        @it("reads on while channels found by name fill a page, and shows it all at once")
         sub _()
             node = m.page()
-            first = m.found(2, 0, 0)
-            first.position.total = 4
-            tests.scene.answer(m.reads().Peek(), first)
-            m.assertEqual([m.reads().Count(), m.reads().Peek().request.query.offset], [2, 2])
+            tests.scene.answer(m.reads().Peek(), m.firstPage())
+            m.assertEqual([m.reads().Count(), m.reads().Peek().request.query.cursor], [2, "next"])
+            m.assertEqual(node.callFunc("probePage").rows.Count(), 0, "nothing moves under the viewer")
             second = m.found(0, 1, 1)
-            second.position = { offset: 2, total: 9 }
+            second.search_revision = "s-1"
+            second.page = { has_more: true, next_cursor: "more" }
             tests.scene.answer(m.reads().Peek(), second)
             m.assertEqual(m.reads().Count(), 2, "programs were reached")
             rows = node.callFunc("probePage").rows
             m.assertEqual([rows[0].ids, rows[1].ids, rows[2].ids], [["n0", "n1"], ["o0"], ["l0"]])
+        end sub
+
+        @it("keeps what it found when the rest fails or is of another list")
+        sub _()
+            for each way in ["fails", "changed"]
+                node = m.page()
+                tests.scene.answer(m.reads().Peek(), m.firstPage())
+                second = m.found(0, 1, 1)
+                second.search_revision = "s-2"
+                if way = "fails" then tests.scene.refuse(m.reads().Peek(), 502) else tests.scene.answer(m.reads().Peek(), second)
+                view = node.callFunc("probePage")
+                m.assertEqual([view.rows.Count(), view.rows[0].ids, view.message], [1, ["n0", "n1"], ""], way)
+            end for
         end sub
 
         @it("has no row for what was not found, and says so when nothing was")

@@ -151,8 +151,12 @@ namespace tests
             m.assertEqual(timer.control, "stop")
             count = tests.scene.sent().Count()
             tv.ui.setAvailable(tv.ui.currentKey(), false, false)
-            tv.ui.setAvailable(tv.ui.currentKey(), true, true)
+            tv.ui.setAvailable(tv.ui.currentKey(), true, true, true)
             m.assertEqual(tests.scene.sent().Count(), count)
+            m.top.appendChild(home)
+            tv.ui.setAvailable(tv.ui.currentKey(), false, false)
+            tv.ui.setAvailable(tv.ui.currentKey(), true, true, true)
+            m.assertTrue(tests.scene.sent().Count() > count, "a page on screen asks")
         end sub
 
         @it("opens a chosen station or shelf once, also when it changes later")
@@ -439,7 +443,7 @@ namespace tests
             m.assertTrue(home.findNode("bar").isInFocusChain())
         end sub
 
-        @it("keeps a shelf's place after a row that turned out empty, whichever answer comes first")
+        @it("puts a shelf at the top when the row it follows turned out empty, whichever answer comes first")
         sub _()
             for each late in [false, true]
                 home = m.opened()
@@ -448,10 +452,67 @@ namespace tests
                 if not late then tests.scene.answer(definitions, shelves)
                 m.layout({ sections: [m.section("one"), m.section("two", 0), m.section("three")] })
                 if late then tests.scene.answer(definitions, shelves)
-                m.assertEqual([m.ids(home)[0], m.ids(home).Peek(), m.ids(home).Count()], ["one", "three", 3])
+                m.assertEqual([m.ids(home)[0], m.ids(home).Peek(), m.ids(home).Count()], ["tv:f", "three", 3])
                 home.callFunc("onHide", invalid)
                 m.top.removeChild(home)
             end for
+        end sub
+
+        @it("goes to the top once the row it follows turns out empty")
+        sub _()
+            home = m.opened()
+            tests.scene.answer(m.readRows(), { items: [{ id: "f", source: "favorites", after: "two", available: true, item_limit: 2 }] })
+            two = m.section("two")
+            two.Delete("items")
+            two.Delete("total_count")
+            tests.scene.answer(tests.scene.last("/api/v2/home/layout"), { sections: [m.section("one"), two, m.section("three")], included_sections: [m.section("one"), m.section("three")] })
+            m.assertEqual(m.ids(home), ["one", "two", "tv:f", "three"])
+            tests.scene.answer(tests.scene.last("/api/v2/home/sections/two/items"), m.section("two", 0))
+            m.assertEqual(m.ids(home), ["tv:f", "one", "three"])
+        end sub
+
+        @it("comes in when a row before it leaves room")
+        sub _()
+            home = m.opened()
+            tests.scene.answer(m.readRows(), { items: [{ id: "f", source: "favorites", after: "r20", available: true, item_limit: 2 }] })
+            sections = []
+            for i = 1 to 20
+                sections.Push({ id: "r" + i.ToStr(), section_type: "recently_added", title: "Movies" })
+            end for
+            tests.scene.answer(tests.scene.last("/api/v2/home/layout"), { sections: sections })
+            m.assertEqual(m.ids(home).Peek(), "r20")
+            tests.scene.answer(tests.scene.last("/api/v2/home/sections/r1/items"), m.section("r1", 0))
+            m.assertEqual([m.ids(home).Count(), m.ids(home).Peek()], [20, "tv:f"])
+        end sub
+
+        @it("leaves the reads of the other rows to be done when it changes")
+        sub _()
+            home = m.opened()
+            definitions = m.readRows()
+            m.layout({ sections: [m.section("one"), m.section("two")] })
+            rows = home.findNode("rows")
+            rows.callFunc("refresh")
+            tests.scene.answer(tests.scene.last("/api/v2/home/layout"), { sections: [{ id: "one", section_type: "recently_added", title: "one" }, { id: "two", section_type: "recently_added", title: "two" }] })
+            read = tests.scene.last("/api/v2/home/sections/one/items")
+            m.assertNotInvalid(read, "the cards of before are read again")
+            tests.scene.answer(definitions, { items: [{ id: "f", source: "favorites", available: true, item_limit: 2 }] })
+            again = tests.scene.last("/api/v2/home/sections/one/items")
+            m.assertFalse(again.handle.isSameNode(read.handle), "that read went with the change")
+        end sub
+
+        @it("is read on time when Home cannot be read again")
+        sub _()
+            home = m.opened()
+            tests.scene.answer(m.readRows(), { items: [{ id: "f", source: "favorites", available: true, item_limit: 2 }] })
+            m.layout({ sections: [m.section("one")] })
+            tests.scene.answer(tests.scene.last("/api/v2/tv/on-now"), m.cards())
+            home.callFunc("onHide", invalid)
+            rows = home.findNode("rows")
+            timer = rows.findNode("tvRowTimer")
+            m.assertEqual(timer.control, "stop")
+            rows.callFunc("refresh")
+            tests.scene.fail(tests.scene.last("/api/v2/home/layout"))
+            m.assertEqual(timer.control, "start")
         end sub
 
         @it("keeps its cards while Home is read again")

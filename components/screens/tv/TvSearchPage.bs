@@ -58,7 +58,8 @@ sub init()
     m.closed = false
     m.everywhere = false
     m.failed = false
-    m.found = []
+    ' The search's first page, with the items of those read on from it.
+    m.found = invalid
     m.pages = 0
     m.answered = false
     ' The rows found, [{ key, title, items, at, first }], and their nodes.
@@ -122,18 +123,17 @@ end sub
 
 sub sendSearch()
     if m.read <> invalid then api.cancel(m.read)
-    m.found = []
+    m.found = invalid
     m.pages = 0
-    readPage(0)
+    readPage("")
 end sub
 
-sub readPage(offset as Integer)
+sub readPage(cursor as String)
     filter = invalid
     if not m.everywhere then filter = m.config.filter
     request = tv.api.onNow(filter, true)
-    request.query.limit = 3 * ROW_LIMIT
     if m.top.query <> "" then request.query.q = m.top.query
-    if offset > 0 then request.query.offset = offset
+    if cursor <> "" then request.query.cursor = cursor
     m.read = api.newHandle(m.config.owner)
     m.read.observeField("status", "onFound")
     api.send(request, m.read)
@@ -148,28 +148,45 @@ sub onFound(event as Object)
             m.top.tvDisabled = true
             return
         end if
-        if searchMissed(m.check) then return
-        ' What an earlier search found is not this one's.
-        m.failed = true
-        m.answered = true
-        m.sections = []
-    else
-        checkSearch(m.check, util.isTrue(result.body.partial))
-        m.answered = true
-        m.config.clock.now = tv.time.serverSeconds(tv.time.wallMs(), tv.time.offsetMs(result.body.serverTime, tv.time.wallMs()))
-        m.found.Append(result.body.items)
-        m.pages = m.pages + 1
-        m.sections = sorted(m.found)
-        ' Channels found by name come first, and can fill a page: the programs
-        ' are after them.
-        reached = result.body.position.offset + result.body.items.Count()
-        if m.top.query <> "" and m.pages < PAGES_READ and result.body.items.Count() > 0 and reached < result.body.position.total
-            if util.text(result.body.items.Peek().channel.matchedTitle) = "" then readPage(reached)
+        if m.found = invalid
+            if searchMissed(m.check) then return
+            ' What an earlier search found is not this one's.
+            m.failed = true
+            m.answered = true
+            m.sections = []
+            keepZone()
+            draw()
+            return
         end if
+        ' What was found so far stands when the rest cannot be read.
+    else if m.found = invalid
+        m.found = result.body
+        m.pages = 1
+        if readOn(m.found) then return
+    else if result.body.revision = m.found.revision and result.body.matches = m.found.matches
+        m.found.items.Append(result.body.items)
+        m.pages = m.pages + 1
+        if util.isTrue(result.body.partial) then m.found.partial = true
+        if readOn(result.body) then return
     end if
+    ' All of it at once, so nothing moves under the viewer in between.
+    checkSearch(m.check, util.isTrue(m.found.partial))
+    m.answered = true
+    m.config.clock.now = tv.time.serverSeconds(tv.time.wallMs(), tv.time.offsetMs(m.found.serverTime, tv.time.wallMs()))
+    m.sections = sorted(m.found.items)
+    m.found = invalid
     keepZone()
     draw()
 end sub
+
+' Channels found by name come before the programs, and can fill a page: true
+' when the page after such a one is being read.
+function readOn(page as Object) as Boolean
+    if m.top.query = "" or m.pages >= PAGES_READ or page.cursor = "" or page.items.Count() = 0 then return false
+    if util.text(page.items.Peek().channel.matchedTitle) <> "" then return false
+    readPage(page.cursor)
+    return true
+end function
 
 ' By how each was found: the channel's name, call sign or number, the program
 ' on air, or one that starts within a day.

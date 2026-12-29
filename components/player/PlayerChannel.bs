@@ -1486,6 +1486,8 @@ sub onChannelNext(event as Object)
     end if
     c.offsets = tv.time.mergeOffsets([result.body.offsets])
     c.clockOffset = tv.time.offsetMs(result.body.serverTime, c.wallMs())
+    ' Hidden from the lineup meanwhile, it stays out of the history.
+    if result.body.items.Count() > 0 and c.station <> invalid then c.station.listed = result.body.items[0].channel.listed
     channelLogoRead(result.body.logo)
     ' A read that finds no program after this one clears what an earlier one
     ' showed.

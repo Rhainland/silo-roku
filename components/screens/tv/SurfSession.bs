@@ -140,7 +140,7 @@ sub surfStart(channel as Object)
         readSkips()
         tuneStream(channel)
         m.liveTimer.control = "start"
-        platform.subscribe(m.top.owner + ":live", [platform.topic.NETWORK, platform.topic.TV_SESSION_ENDED], "onLivePlatform")
+        platform.subscribe(m.top.owner + ":live", [platform.topic.NETWORK, platform.topic.TV_SESSION_ENDED, platform.topic.HDMI, platform.topic.CODEC_CAPABILITY], "onLivePlatform")
     else if m.stream.channel.id <> channel.id or m.stream.failed or m.stream.asleep
         unwanted = changeStream(channel)
     end if
@@ -189,7 +189,7 @@ sub tuneStream(channel as Object)
         generation: CreateObject("roDeviceInfo").GetRandomUUID(),
         id: "",
         attempt: invalid,
-        form: { hevc: false, pictured: false, leftOut: false },
+        form: { hevc: false, takes: {}, pictured: false, leftOut: false },
         askedAt: invalid,
         openedAt: invalid,
         lost: 0,
@@ -387,7 +387,7 @@ sub sendStart(now as Double)
         s.cleared = true
         if not hevcKnown(now) then return
         takes = hevcTakes()
-        s.form = { hevc: takes.Count() > 0, pictured: false, leftOut: s.form.leftOut }
+        s.form = { hevc: takes.Count() > 0, takes: takes, pictured: false, leftOut: s.form.leftOut }
         replaced = s.gone
         if s.held <> invalid then replaced = s.held.id
         ' A lost answer is asked for again with the very same request.
@@ -692,6 +692,7 @@ sub sleepLive(reason as String)
     endStall()
     if s.id <> "" then stopGrant(s.id)
     releaseGone(s)
+    releaseFormer(s)
     if s.attempt <> invalid then ownChange(LET_GO_MS)
     m.liveRequest = invalid
     s.Append({
@@ -804,6 +805,7 @@ sub liveFailed(message as Object)
     if s.id <> "" then stopGrant(s.id)
     if s.held <> invalid and s.held.id <> "" then stopGrant(s.held.id)
     releaseGone(s)
+    releaseFormer(s)
     s.id = ""
     s.held = invalid
     s.attempt = invalid
@@ -926,6 +928,7 @@ sub onLivePlatform(event as Object)
         liveEndedThere(util.text(event.sessionId), util.text(event.reason))
         return
     end if
+    if event.type = platform.topic.HDMI or event.type = platform.topic.CODEC_CAPABILITY then hevcScreenChanged()
     if event.type <> platform.topic.NETWORK or not util.isTrue(event.up) then return
     m.walk.readAfter = 0#
     if s.zap <> invalid then walkAim()

@@ -22,6 +22,8 @@
         <function name="probeChoose" />
         <!-- probeFilter(key): OK on a filter pill. -->
         <function name="probeFilter" />
+        <!-- The lineup is read again, as on a change of it. -->
+        <function name="probeRefresh" />
         <!-- probeAged(): the last On Now read counts as sent long ago. -->
         <function name="probeAged" />
         <!-- probeRested(): focus has rested on a live program; false when

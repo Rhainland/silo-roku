@@ -76,12 +76,12 @@ namespace tests
 
         @it("holds the phone's profile back for two seconds at most")
         sub _()
-            for each ms in [1000, 2100]
+            for each ms in [1000, 2100, -1]
                 probe = CreateObject("roSGNode", "ControlOfferProbe")
                 probe.callFunc("probeLive", { offeredProfile: "p2", replacing: "c5", approved: true })
                 out = probe.callFunc("probeStopLate", ms)
                 m.assertTrue(out.wait > 1 and out.wait <= 2)
-                m.assertEqual(util.contains(out.sent, "borrow"), ms > 2000)
+                m.assertEqual(util.contains(out.sent, "borrow"), ms <> 1000)
             end for
         end sub
 

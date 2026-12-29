@@ -922,8 +922,12 @@ end function
         controlTransitionProgress(pending.controllerId, pending.requestId)
         controlStopPlayer()
         now = tv.time.wallMs()
+        ' One wait for all of it: a start that is answered meanwhile brings a
+        ' stop of its own.
+        if pending.stopUntil = invalid then pending.stopUntil = now + TITLE_STOP_WAIT_MS
         until = streamStopWait(now, "controlBorrow", TITLE_STOP_WAIT_MS)
-        if until <> invalid
+        if until <> invalid and until > pending.stopUntil then until = pending.stopUntil
+        if until <> invalid and until > now
             m.controlStopTimer.duration = (until - now) / 1000
             m.controlStopTimer.control = "start"
             return

@@ -3625,6 +3625,9 @@ the rules in `source/tv/live.bs`.
   - A Video error, an end, or 30 s of buffering before the session's first
     picture starts the channel again as H.264, naming the old session, and HEVC is left out until the viewer picks
     the channel again. A session that has shown a picture keeps its form.
+  - When the screen changes to one that shows less than the session's start said,
+    the channel starts again with what is true then, naming the old session. A
+    paused one keeps its place.
   - A refused start is handled as any other. While a channel's HEVC rests, the
     server gives H.264 on the same start.
   - A Streaming Stick Plus (3830R, Roku OS 16.0.4) plays such a playlist, fMP4 with

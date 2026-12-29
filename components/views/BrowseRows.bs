@@ -55,7 +55,6 @@ sub init()
     ' catalog.rows records, one per row of m.content, in order.
     m.rows = []
     m.later = []
-    m.order = []
     ' The error kind of the last row that failed since the layout arrived.
     m.rowError = ""
     ' The keys of rows removed since load (keepOut), and whether one has
@@ -166,6 +165,8 @@ end function
 
 function refresh() as Boolean
     m.tvPaused = false
+    ' On Now goes on, also when the layout cannot be read.
+    scheduleTvRows()
     for each entry in m.pending
         if entry.kind = "layout" or entry.kind = "capability"
             m.quietRefreshPending = true
@@ -318,10 +319,15 @@ function retryLayout(entry as Object, result as Object) as Boolean
     return true
 end function
 
-sub registerRow(row as Object, now as Integer)
+' known: the records of rows laid out again, which keep what they know.
+sub registerRow(row as Object, now as Integer, known = {} as Object)
     row.lowTier = m.lowTier
     row.cardRing = m.lowTier
     row.observeField("artFailed", "onArtFailed")
+    if row.sectionType <> "tvOnNow" and known[row.id] <> invalid
+        m.rows.Push(known[row.id])
+        return
+    end if
     state = catalog.rowState.PENDING
     if hasCards(row) then state = catalog.rowState.LOADED
     record = catalog.rows.newRow(row.id, state, now)
@@ -361,22 +367,30 @@ sub onLayout(result as Object, content as Dynamic, quiet as Boolean)
         cancelPending()
     end if
     m.layout = m.layout + 1
+    known = {}
+    if again
+        for each record in m.rows
+            ' Its read was cancelled (relayTv).
+            if record.state = catalog.rowState.LOADING then record.state = record.prior
+            known[record.key] = record
+        end for
+    end if
     m.rows = []
     m.later = []
     m.rowError = ""
     if util.isObject(result.body) and type(result.body.later) = "roArray" then m.later = result.body.later
     outside = []
     if m.source.surface = "home"
-        if not again then rememberOrder(content, result.body)
-        placeTvRows(content, again)
+        loaded = takeTvRows(content, again)
         outside = keepOut(content)
+        placeTvRows(content, loaded)
         wanted = focused
         if wanted = invalid then wanted = m.restoreKey
         if wanted <> invalid then keepRow(content, util.text(wanted.row), previous)
     end if
     now = nowSeconds()
     for i = 0 to content.getChildCount() - 1
-        registerRow(content.getChild(i), now)
+        registerRow(content.getChild(i), now, known)
     end for
     m.content = content
     if previous <> invalid then keepCards(previous)
@@ -867,8 +881,9 @@ end sub
 
 ' With replace, the next header waiting beyond the list's budget joins it.
 sub removeRow(index as Integer, replace = true as Boolean)
+    key = m.rows[index].key
     ' An empty On Now row is asked for again with every refresh.
-    if m.content.getChild(index).sectionType <> "tvOnNow" then m.removed[m.rows[index].key] = true
+    if m.content.getChild(index).sectionType <> "tvOnNow" then m.removed[key] = true
     m.content.removeChildIndex(index)
     m.rows.Delete(index)
     if replace and m.later.Count() > 0
@@ -903,6 +918,14 @@ sub removeRow(index as Integer, replace = true as Boolean)
         if rowIndex >= m.rows.Count() then rowIndex = m.rows.Count() - 1
         jumpTo(rowIndex, goal.item)
     end if
+    ' A shelf that stood after it goes to the top.
+    if not replace then return
+    for each shelf in m.tvShelves
+        if shelf.after = key
+            relayTv(true)
+            return
+        end if
+    end for
 end sub
 
 ' A card's image failed: fetch its row again for fresh signed URLs, once per
@@ -1090,59 +1113,33 @@ function setTvRows(shelves as Object) as Boolean
     m.tvShelves = shelves
     m.tvProfile = profile
     if m.content <> invalid and m.top.state <> "error"
-        ' The rebuilt layout owns the replacement requests.
-        for i = m.pending.Count() - 1 to 0 step -1
-            if m.pending[i].kind = "row"
-                handle = m.pending[i].handle
-                m.pending.Delete(i)
-                api.cancel(handle)
-            end if
-        end for
-        onLayout({ ok: true, body: { later: m.later } }, m.content, not first)
+        relayTv(not first)
     end if
     return true
 end function
 
-' The keys of Home's rows in the server's order, also of those left out as
-' empty or for want of room: an On Now row can follow one of them. An older
-' server sends no layout, only the rows.
-sub rememberOrder(content as Object, body as Dynamic)
-    m.order = []
-    if util.isObject(body) and type(body.order) = "roArray"
-        m.order = body.order
-        return
-    end if
-    for each row in content.getChildren(-1, 0)
-        m.order.Push(row.id)
+' Lays the same rows out again around the shelves. The rebuilt layout owns
+' the replacement requests.
+sub relayTv(quiet as Boolean)
+    for i = m.pending.Count() - 1 to 0 step -1
+        if m.pending[i].kind = "row"
+            handle = m.pending[i].handle
+            m.pending.Delete(i)
+            api.cancel(handle)
+        end if
     end for
+    onLayout({ ok: true, body: { later: m.later } }, m.content, quiet)
 end sub
 
-' Where a row that follows key goes: after it, or after the row nearest above
-' it in the server's order that the list has. First for a key not known.
-function placeAfter(content as Object, key as String) as Integer
-    places = {}
-    for i = 0 to content.getChildCount() - 1
-        places[content.getChild(i).id] = i + 1
-    end for
-    at = -1
-    for i = 0 to m.order.Count() - 1
-        if m.order[i] = key then at = i
-    end for
-    for i = at to 0 step -1
-        if places[m.order[i]] <> invalid then return places[m.order[i]]
-    end for
-    return 0
-end function
-
-' again: content is the one the list shows, with the On Now rows of before.
-sub placeTvRows(content as Object, again as Boolean)
+' Takes the On Now rows of before out. Answers those with cards, by key,
+' which they keep until their next answer, and when that read fails. again:
+' content is the one the list shows.
+function takeTvRows(content as Object, again as Boolean) as Object
     m.tvRowTimer.control = "stop"
-    ' The shelves with cards, which they keep until their next answer, and
-    ' when that read fails.
     loaded = {}
     if m.content <> invalid
         for each row in m.content.getChildren(-1, 0)
-            if row.sectionType = "tvOnNow" and row.getChild(0).id <> "" then loaded[row.id] = row
+            if row.sectionType = "tvOnNow" and hasCards(row) then loaded[row.id] = row
         end for
     end if
     if again
@@ -1151,25 +1148,43 @@ sub placeTvRows(content as Object, again as Boolean)
             row.unobserveField("artFailed")
             if row.sectionType = "tvOnNow" then content.removeChildIndex(i)
         end for
+        for i = m.later.Count() - 1 to 0 step -1
+            if m.later[i].sectionType = "tvOnNow" then m.later.Delete(i)
+        end for
     end if
-    if m.tvShelves.Count() = 0 then return
+    return loaded
+end function
+
+' Each shelf goes right after the row it names, which can wait beyond the
+' list's budget, and at the top when Home does not show that row.
+sub placeTvRows(content as Object, loaded as Object)
     ' Insert backwards so shelves sharing the same anchor keep server order.
     for i = m.tvShelves.Count() - 1 to 0 step -1
         shelf = m.tvShelves[i]
-        index = placeAfter(content, shelf.after)
         request = tv.api.onNow(shelf.filter, m.lowTier)
         request.query.limit = shelf.limit
         request.fence = m.source.tvOwner
         request.map = { kind: "tvHomeCards", key: shelf.key, title: shelf.title, filter: shelf.filter, limit: shelf.limit, zoneSetting: shelf.zoneSetting }
+        fields = { id: shelf.key, title: shelf.title, sectionType: "tvOnNow", shape: catalog.shape.LANDSCAPE, itemsRequest: request }
+        waits = -1
+        for j = 0 to m.later.Count() - 1
+            if shelf.after <> "" and m.later[j].id = shelf.after then waits = j
+        end for
+        if waits >= 0
+            m.later = withLater(waits + 1, fields)
+            continue for
+        end if
+        index = 0
+        for j = 0 to content.getChildCount() - 1
+            if shelf.after <> "" and content.getChild(j).id = shelf.after then index = j + 1
+        end for
         row = loaded[shelf.key]
         if row <> invalid and sameShelf(row.itemsRequest, request)
             row.unobserveField("artFailed")
             if row.itemsRequest.map.title <> shelf.title then row.title = shelf.title
             row.itemsRequest = request
         else
-            row = CreateObject("roSGNode", "RowContent")
-            row.setFields({ id: shelf.key, title: shelf.title, sectionType: "tvOnNow", shape: catalog.shape.LANDSCAPE, itemsRequest: request })
-            row.createChild("CardContent").setFields({ id: "", shape: catalog.shape.LANDSCAPE })
+            row = catalog.rows.pendingRow(fields)
         end if
         content.insertChild(row, index)
     end for
@@ -1177,10 +1192,22 @@ sub placeTvRows(content as Object, again as Boolean)
         last = content.getChildCount() - 1
         row = content.getChild(last)
         ' It waits with the others the list has no room for, by its header.
-        if row.sectionType <> "tvOnNow" then m.later.Unshift({ id: row.id, title: row.title, sectionType: row.sectionType, featured: row.featured, shape: row.shape })
+        fields = { id: row.id, title: row.title, sectionType: row.sectionType, shape: row.shape }
+        if row.sectionType = "tvOnNow" then fields.itemsRequest = row.itemsRequest else fields.featured = row.featured
+        m.later.Unshift(fields)
         content.removeChildIndex(last)
     end while
 end sub
+
+' m.later with fields at index.
+function withLater(index as Integer, fields as Object) as Object
+    out = []
+    for i = 0 to m.later.Count()
+        if i = index then out.Push(fields)
+        if i < m.later.Count() then out.Push(m.later[i])
+    end for
+    return out
+end function
 
 ' Whether two reads of a shelf ask for the same channels as the same viewer,
 ' so the cards of one can stand in for the other's.

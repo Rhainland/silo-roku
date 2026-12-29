@@ -19,7 +19,7 @@ namespace tests
                 node.callFunc("probeType", "late")
                 starts = tv.time.floorTo(tv.time.secondsOf(tv.time.wallMs()), 1800) + 6 * 3600
                 node.callFunc("probeFound", { kind: "program", query: "late", everywhere: false, channel: { id: "c2" }, at: starts })
-                if view = "onNow" then tests.scene.answer(m.one("/api/v2/tv/channels"), m.lineupBody(3))
+                if view = "onNow" then tests.scene.answer(tests.scene.last("/api/v2/tv/channels"), m.lineupBody(3))
                 covered = false
                 for i = 1 to 3
                     for each read in m.waiting("/api/v2/tv/guide")
@@ -34,6 +34,20 @@ namespace tests
                 m.assertTrue(now.viewStart <= starts and starts < now.viewStart + tv.grid.SPAN_SECONDS, view)
                 m.assertEqual(now.selected, "all")
             end for
+        end sub
+
+        @it("goes to the program's channel although the lineup is just being read")
+        sub _()
+            node = m.shown(3)
+            node.callFunc("probeRefresh")
+            old = m.one("/api/v2/tv/channels")
+            node.callFunc("probeType", "late")
+            node.callFunc("probeFound", { kind: "program", query: "late", everywhere: false, channel: { id: "c9" }, at: tv.time.secondsOf(tv.time.wallMs()) + 6 * 3600 })
+            read = tests.scene.last("/api/v2/tv/channels")
+            m.assertFalse(read.handle.isSameNode(old.handle))
+            m.assertEqual(read.request.query.around, "c9")
+            tests.scene.answer(read, m.lineupBody(12))
+            m.assertEqual(node.callFunc("probeView").focusChannel, "c9")
         end sub
 
         @it("leaves the search and the filter that hide a later program")

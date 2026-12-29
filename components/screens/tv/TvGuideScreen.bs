@@ -582,6 +582,10 @@ sub onChannels(event as Object)
     if not result.ok
         kind = tv.api.failureOf(result)
         if kind = "cancelled" then return
+        if kind = "disabled"
+            turnedOff()
+            return
+        end if
         if kind = "not_found" and m.requestAround <> "" and not viewHeld()
             ' The list does not hold that channel. The read may have been the
             ' refresh of the page as well.
@@ -599,9 +603,7 @@ sub onChannels(event as Object)
                 return
             end if
         end if
-        if kind = "disabled"
-            turnedOff()
-        else if kind = "not_found" and m.chosenFilter <> invalid
+        if kind = "not_found" and m.chosenFilter <> invalid
             ' The collection is no longer shown to the profile.
             setFilter(invalid)
         else if searchMissed(m.searchCheck)
@@ -716,6 +718,10 @@ sub onOnNow(event as Object)
     if not result.ok
         kind = tv.api.failureOf(result)
         if kind = "cancelled" then return
+        if kind = "disabled"
+            turnedOff()
+            return
+        end if
         if kind = "not_found" and m.requestAround <> "" and not viewHeld()
             ' The list does not hold that channel. The read may have been the
             ' refresh of the page as well.
@@ -732,10 +738,6 @@ sub onOnNow(event as Object)
                 drawAll()
                 return
             end if
-        end if
-        if kind = "disabled"
-            turnedOff()
-            return
         end if
         if kind = "not_found" and m.chosenFilter <> invalid
             ' The collection is no longer shown to the profile.
@@ -1807,8 +1809,15 @@ sub showProgram(id as String, seconds as Integer)
     m.focusAt = seconds
     m.viewStart = tv.grid.clampView(tv.guide.viewStart(seconds), tv.guide.bounds(guideNow()))
     m.anchor = m.viewStart
-    placeFirstFocus()
-    if viewReady() then keepFocus()
+    if viewIndex(id) < 0
+        ' The lineup is read around the channel, also when another read of it
+        ' was on its way.
+        m.lookedUp = id
+        m.requestAround = id
+        readStations()
+    else if viewReady()
+        keepFocus()
+    end if
     drawView()
     pump()
     shellFocusContent()

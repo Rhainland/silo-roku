@@ -150,10 +150,16 @@ function probeStopAnswered(_args = invalid as Dynamic) as Object
 end function
 
 ' The live channel's stop has been out for ms without an answer, and the timer
-' set for it fires. Gives { sent, wait: that timer's seconds }.
+' set for it fires. Below 0: another stop is sent then, that long after the
+' wait was over. Gives { sent, wait: that timer's seconds }.
 function probeStopLate(ms as Integer) as Object
     wait = m.controlStopTimer.duration
-    m.stopHandle.sentAt = tv.time.wallMs() - ms
+    if ms < 0
+        m.remote.handoff.stopUntil = tv.time.wallMs() + ms
+        m.stopHandle.sentAt = tv.time.wallMs()
+    else
+        m.stopHandle.sentAt = tv.time.wallMs() - ms
+    end if
     controlBorrow()
     m.global.streamStop = invalid
     return { sent: m.sent, wait: wait }
