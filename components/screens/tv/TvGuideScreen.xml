@@ -10,6 +10,10 @@
         <function name="surfCanStart" />
         <function name="surfStart" />
         <function name="surfOpen" />
+        <!-- For a phone (AppSceneControl.bs): the live channel that is open,
+             or invalid, and Stop. -->
+        <function name="surfChannel" />
+        <function name="surfClose" />
         <!-- onLivePlatform(event): the network came back (SurfSession.bs). -->
         <function name="onLivePlatform" />
         <!-- onTvChange(event): a TV change notification (tvSocket.bs). -->

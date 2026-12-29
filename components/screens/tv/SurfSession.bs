@@ -90,6 +90,11 @@ function surfOpen() as Boolean
     return m.stream <> invalid
 end function
 
+function surfChannel() as Dynamic
+    if m.stream = invalid then return invalid
+    return m.stream.channel
+end function
+
 sub surfStart(channel as Object)
     unwanted = ""
     if m.stream = invalid

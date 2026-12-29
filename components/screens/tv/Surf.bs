@@ -40,6 +40,14 @@ sub closeLive(guide = false as Boolean)
     shellFocusContent()
 end sub
 
+' callFunc("surfClose"): a phone's Stop. It closes the player as Back does,
+' with whatever sheet is open over it.
+sub surfClose()
+    if m.stream = invalid then return
+    dropSheet()
+    closeLive()
+end sub
+
 ' Focus goes to the channel that was on last, not to the one that opened the
 ' player. The player's Full Guide button (guide) opens the guide there, at
 ' now.

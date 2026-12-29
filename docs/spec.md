@@ -3598,7 +3598,8 @@ the rules in `source/tv/live.bs`.
   stream and release the server's session at once. Focus returns to the last watched channel, including after channel changes in
   the player and when the page must load another part of the lineup for it. Back and Close keep the page's view
   and time; the Full Guide button opens the guide on that channel, at now.
-  Watching the channel again tunes it again. While the picture plays with the
+  Watching the channel again tunes it again. A phone's Stop closes a live channel
+  as Back does. While the picture plays with the
   controls visible, Back hides them first, as on Apple TV. While a channel is
   paused, tuning or failed, Back leaves at once.
 - OK reveals the controls, in the order of the Apple TV player: Pause and Go
