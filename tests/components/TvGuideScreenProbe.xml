@@ -53,6 +53,7 @@
         <!-- probePress(button): OK on a button of the live player's controls. -->
         <function name="probePress" />
         <!-- probeHevc(limits): the HEVC probe that is out answers. -->
+        <function name="probeOtherScreen" />
         <function name="probeHevc" />
         <function name="probeJustAsked" />
     </interface>

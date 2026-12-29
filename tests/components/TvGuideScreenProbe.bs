@@ -332,6 +332,12 @@ function probeHevc(limits as Object) as Boolean
     return true
 end function
 
+' The screen the last probe looked at was another one.
+function probeOtherScreen(_args = invalid as Dynamic) as Boolean
+    m.hevcScreen = "another"
+    return true
+end function
+
 ' The next start has only now begun to wait, however slowly the spec runs.
 function probeJustAsked(_args = invalid as Dynamic) as Boolean
     if m.stream.askedAt = invalid then return false
