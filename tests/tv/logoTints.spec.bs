@@ -69,6 +69,15 @@ namespace tests
             m.assertEqual(m.downloads().Count(), 1)
         end sub
 
+        @it("is another one when its address differs in case alone")
+        sub _()
+            first = m.plate("https://cdn.example.org/A.png")
+            second = m.plate("https://cdn.example.org/a.png", "0xDC2626FF")
+            m.arrives(m.downloads()[0], "0x3366CCFF")
+            m.assertTrue(m.has(first, "0x3366CCFF") and m.has(second, "0xDC2626FF"))
+            m.assertEqual(m.downloads()[1].request.url, "https://cdn.example.org/a.png")
+        end sub
+
         @it("that fails to load, or has no colour, leaves the plate its own and is not asked for again")
         sub _()
             for each problem in ["refused", "unreachable", "unreadable"]

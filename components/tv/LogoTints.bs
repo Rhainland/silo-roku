@@ -7,9 +7,12 @@ const LOGOS_KEPT = 400
 const WAITING_KEPT = 16
 
 sub init()
+    ' By address, in which upper and lower case differ.
     m.known = {}
+    m.known.SetModeCaseSensitive()
     ' The node that hears about each logo not looked at yet.
     m.answers = {}
+    m.answers.SetModeCaseSensitive()
     m.waiting = []
     m.logo = ""
     m.download = invalid
@@ -66,7 +69,7 @@ end sub
 sub found(tint as String)
     logo = m.logo
     m.logo = ""
-    if m.known.Count() >= LOGOS_KEPT then m.known = {}
+    if m.known.Count() >= LOGOS_KEPT then m.known.Clear()
     m.known[logo] = tint
     answer = m.answers[logo]
     m.answers.Delete(logo)

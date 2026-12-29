@@ -349,8 +349,10 @@ function liveRewind() as Dynamic
     last = limits.last + ahead
     at = m.liveVideo.position
     if s.seek <> invalid
+        ' The bar says what its seek was reckoned by.
         at = s.seek.target
-        if s.seek.last > last then last = s.seek.last
+        first = s.seek.first
+        last = s.seek.last
     else if not s.behind
         at = last
     end if
@@ -578,7 +580,12 @@ sub recentLineup(revision as Dynamic)
     if revision = "" or revision = m.recentRevision then return
     changed = m.recentRevision <> ""
     m.recentRevision = revision
-    if not changed then return
+    if not changed
+        ' What is kept from here on is of this lineup.
+        kept = m.global.tvRecent
+        if not util.isObject(kept) or type(kept.items) <> "roArray" or kept.items.Count() = 0 then keepRecent()
+        return
+    end if
     m.recent = []
     keepRecent()
     m.lastPlayed = invalid

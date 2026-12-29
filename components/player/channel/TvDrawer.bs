@@ -501,7 +501,8 @@ sub draw()
     for i = 0 to m.pool.Count() - 1
         row = m.pool[i]
         index = m.first + i
-        row.group.visible = index < count and y < height
+        ' Up to the highlighted row, however tall the ones above it are.
+        row.group.visible = index < count and (y < height or index <= m.at)
         if row.group.visible
             item = itemNow(m.items[index])
             current.Push(item)
