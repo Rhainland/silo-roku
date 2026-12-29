@@ -931,7 +931,7 @@ their existing HD/FHD assets.
     after a minute; an ended program then shows no time left. The shelf
     disappears when the answer is empty, `403` or `404`. A shelf added above
     the first row shows as soon as it has cards while focus is in the top
-    bar; with focus in the rows, focus and the page stay put.
+    bar and the page is at its top; otherwise focus and the page stay put.
     The shelf uses the On Now card with a single line for the program
     title. The station, favorite, progress, facts and next program remain
     visible while focus moves. The Home hero shows the program rating
@@ -3203,7 +3203,7 @@ the Live TV page to Home.
 When the tab appears or disappears, focus stays on the current card or tab,
 and an open menu stays open and shifts with its tab. Focus moves only if it
 was on the Live tab or in its menu, shifting to the selected tab. When an
-open Home gains its first On Now rows, focus stays on the current card. When
+open Home gains its first On Now rows, focus stays where it is. When
 any read reports that access ended, whoever sent it, the Live TV page and any
 scheduled channel player close (ending their sessions) and Home opens, with
 focus on its content unless focus was in the top bar. If another page covers
@@ -3344,9 +3344,9 @@ program. It uses the summaries the guide page carries (`include=summary`),
 and the schedule's own text on the low memory tier, which reads the guide
 without them. A live program without a summary has its description only in
 `GET /tv/programs/{id}`: the hero reads it after focus rests on the program
-for 0.3 s, and drops the read if focus moves on. The page keeps the last 200
-for the hero and program details, and an empty line holds the place while one
-loads. The picture has rounded corners where the cards' pictures do. A
+for 0.3 s, and drops the read if focus moves on. The page keeps up to 200
+for the hero and program details, then starts over, and an empty line holds
+the place while one loads. The picture has rounded corners where the cards' pictures do. A
 program cell is text only on every channel, as on Apple TV, so the rows match
 and the title has room. Pictures show in the hero, program details and On Now.
 
@@ -3435,7 +3435,8 @@ memory never holds two. A Watch Party's room has its own socket. The connection 
 initial reads. Each time it closes, it reconnects after 1 s, backing off by
 doubling up to 30 s. A borrowed phone profile opens no connection.
 
-Every `tv` frame triggers a new capability read: `tv.guide_changed`,
+Every `tv` frame but `tv.session_ended` triggers a new capability read:
+`tv.guide_changed`,
 `tv.collections_changed`, and the snapshot after each connect (which covers
 changes while disconnected). Any frames arriving during that read queue one
 follow-up read after it finishes. On a Roku without `roWebSocket`, or while the
@@ -3611,8 +3612,8 @@ the rules in `source/tv/live.bs`.
   reach 300 ms after the last. The neighbours come from the profile's full
   lineup, read with `around` as soon as a picture shows and then page by page
   with `offset`, ahead of a held key and across the lineup's ends. From a
-  channel that is not in the lineup, as one the profile hid, Up goes to the
-  lineup's first channel and Down to its last. What was
+  channel that is not in the lineup, as one the profile hid, the next channel
+  is the lineup's first and the previous one its last. What was
   read is kept until the lineup changes, so a press names its channel at once;
   a page that brings nothing new is not asked for again for two seconds. A
   held Up names the channels it passes and tunes nothing until it is released.
@@ -3741,8 +3742,8 @@ the tune's answer.
   45 s late (the device slept) checks the channel again, as the network's
   return does; a program still on air keeps its player and position.
 - A tune that answers 404 shows "This channel isn't available", reads the
-  lineup around the channel again for Up and Down, and asks again when the
-  lineup changes.
+  lineup around the channel again for the next and the previous channel, and
+  asks again when the lineup changes.
 - While a channel tunes, the card shows its tile and name, its current title
   when the guide or On Now has read it, and the same buttons as the cards
   below. The arrow that chose the channel stays selected, else Channels.
@@ -3843,12 +3844,13 @@ the tune's answer.
 **Roku differences**, with their reasons:
 
 - Roku remotes normally send no dedicated channel keys. The players
-  provide station arrows and a shortcut to Channels. Down with controls
-  hidden opens Channels. The Audio, Subtitles and Playback buttons follow
+  provide station arrows and a shortcut to Channels. Down opens Channels, in
+  the scheduled player only with controls hidden. The Audio, Subtitles and Playback buttons follow
   the channel buttons, as on tvOS. When a language's names don't fit the
   row, all three show their picture alone.
-- In the players, Up goes to the next channel, also while the controls show;
-  tvOS's Up goes to the previous channel and its Down to the next. Down opens
+- In the players, Up goes to the next channel, in the live player also while
+  the controls show; tvOS's Up goes to the previous channel and its Down to
+  the next. Down opens
   the channel list on Roku, so only one direction is left for a direct step.
 - The players' guide button is named Full Guide, as in the Live menu; tvOS
   calls it Guide.
