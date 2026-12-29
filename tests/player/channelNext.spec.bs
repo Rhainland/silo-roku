@@ -70,13 +70,13 @@ namespace tests
             m.assertFalse(node.callFunc("probeChannel").card.shown)
         end sub
 
-        @it("starts the program again at the channel's position when its source stops in the middle, waiting longer each time")
+        @it("starts the program again at the channel's position when its source stops in the middle, after the shortest wait each time")
         sub _()
             node = m.playing()
             for each session in ["s-2", "s-3"]
                 node.callFunc("probeVideo", "finished", 900)
                 view = node.callFunc("probeChannel")
-                m.assertEqual([view.status, view.startFailed, view.card.body], ["on_air", "retry", "Trying again shortly."])
+                m.assertEqual([view.status, view.startFailed, view.card.body], ["on_air", "retry", "Trying again…"])
                 node.callFunc("probeDue", "retry")
                 m.playable("prog-1", "movie-7", ["4217"])
                 started = m.starts()
@@ -88,7 +88,37 @@ namespace tests
                 m.assertFalse(node.callFunc("probeChannel").card.shown)
             end for
             m.assertEqual(m.trail(), ["program prog-1", "start", "stop s-1", "program prog-1", "start", "stop s-2", "program prog-1", "start"])
-            m.assertEqual(node.callFunc("probeChannel").failures, 2, "the third try would wait 30 s")
+            m.assertEqual(node.callFunc("probeChannel").failures, 0, "its picture ended the count")
+        end sub
+
+        @it("keeps a wait, and its growth, across short programs the server refuses one after another")
+        sub _()
+            node = m.opened()
+            node.callFunc("probeAdvance", 0)
+            m.onAir("c1", "prog-1", "4217")
+            m.playable("prog-1", "movie-7", ["4217"])
+            m.startFailed("notFound")
+            for each following in [["prog-2", 4900], ["prog-3", 14900]]
+                count = m.starts().Count()
+                node.callFunc("probeTuner", { type: "verify" })
+                m.onAir("c1", following[0], "4217", 1)
+                m.playable(following[0], "movie-7", ["4217"])
+                view = node.callFunc("probeChannel")
+                m.assertEqual([view.card.title, view.card.body], ["Program " + following[0], "Tuning…"], "the card of the program before is gone")
+                node.callFunc("probeAdvance", following[1])
+                m.assertEqual(m.starts().Count(), count, following[0])
+                node.callFunc("probeAdvance", 200)
+                m.assertEqual(m.starts().Count(), count + 1, following[0])
+                m.startFailed("notFound")
+            end for
+            m.assertEqual(node.callFunc("probeChannel").failures, 3)
+            ' Another channel owes nothing for this one.
+            m.lineup(3)
+            node.callFunc("pressKey", "channelup")
+            node.callFunc("probeDue", "zap")
+            m.onAir("c2", "prog-9", "5000", 1)
+            m.playable("prog-9", "movie-9", ["5000"])
+            m.assertEqual(m.starts().Count(), 4)
         end sub
 
         @it("holds the picture when the file ends moments before its slot, then starts the next program once")
@@ -111,7 +141,7 @@ namespace tests
             m.playable("prog-1", "movie-7", ["4217"])
             m.startFailed("error")
             view = node.callFunc("probeChannel")
-            m.assertEqual([view.startFailed, view.card.body], ["retry", "Trying again shortly."])
+            m.assertEqual([view.startFailed, view.card.body], ["retry", "Trying again…"])
             m.assertFalse(view.errorVisible)
             node.callFunc("probeDue", "retry")
             m.assertEqual(m.trail(), ["program prog-1", "start", "program prog-1"], "no session was created, so none is stopped")

@@ -38,20 +38,21 @@ namespace tv.player
     ' ---- The entry
 
     ' A nav.route.PLAYER entry's params for a channel: tv.map's, or what the
-    ' live player hands over (handed).
-    function params(channel as Object) as Object
-        return { channel: { channelId: channel.id, known: channel } }
+    ' live player hands over (handed). airing is the title of what it shows
+    ' now, "" when the page does not know.
+    function params(channel as Object, airing = "" as String) as Object
+        return { channel: { channelId: channel.id, known: channel, airing: airing } }
     end function
 
-    ' The channel a player entry plays, { channelId, known }, known invalid
-    ' for one by its ID alone; invalid for a library title's.
+    ' The channel a player entry plays, { channelId, known, airing }, known
+    ' invalid for one by its ID alone; invalid for a library title's.
     function channelOf(entryParams as Dynamic) as Dynamic
         if not util.isObject(entryParams) or not util.isObject(entryParams.channel) then return invalid
         channelId = util.text(entryParams.channel.channelId)
         if channelId = "" then return invalid
         known = invalid
         if util.isObject(entryParams.channel.known) then known = entryParams.channel.known
-        return { channelId: channelId, known: known }
+        return { channelId: channelId, known: known, airing: util.text(entryParams.channel.airing) }
     end function
 
     ' ---- Between the live and the scheduled player
@@ -155,7 +156,9 @@ namespace tv.player
     ' state: { kind, title, body, waits } with locale keys, or invalid while a
     ' program plays. waits is there, and true, when nothing plays before the
     ' next program does. startFailed is "" for none, "retry" while the same
-    ' play is tried again, or "next" while it waits for the next program.
+    ' play is tried again, "next" while it waits for the next program, or
+    ' "wait" while a program waits out the failure of the one before. A start
+    ' that is tried again failed for the server or the network, not the program.
     function card(shown as Dynamic, startFailed = "" as String) as Dynamic
         if not util.isObject(shown) then return invalid
         status = util.text(shown.status)
@@ -167,7 +170,8 @@ namespace tv.player
             if util.text(shown.reason) = "between" then return { kind: "between", title: "tv.player.nothingPlaying.title", body: "tv.player.nothingPlaying.between", waits: true }
             return { kind: "nothing", title: "tv.player.nothingPlaying.title", body: "tv.player.nothingPlaying.body", waits: true }
         end if
-        if startFailed = "retry" then return { kind: "startFailed", title: "tv.player.startFailed.title", body: "tv.player.startFailed.retrying" }
+        if startFailed = "wait" then return card({ status: "tuning" })
+        if startFailed = "retry" then return card({ status: "error" })
         if startFailed = "next" then return { kind: "startFailed", title: "tv.player.startFailed.title", body: "tv.player.startFailed.nextProgram", waits: true }
         return invalid
     end function

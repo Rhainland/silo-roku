@@ -1616,11 +1616,22 @@ sub watchChannel(channel as Object, direction = 0 as Integer)
     if util.isTrue(channel.live)
         surfWatch(channel)
     else
+        airing = airingTitle(channel.id)
         if surfOpen() then channel = tv.player.handed(channel, direction) else keepListing()
         surfStop()
-        nav.push(nav.route.PLAYER, tv.player.params(channel))
+        nav.push(nav.route.PLAYER, tv.player.params(channel, airing))
     end if
 end sub
+
+' The title a channel shows now, as the page has read it, or "".
+function airingTitle(channelId as String) as String
+    current = guideNow()
+    cell = tv.guide.cellAt(viewCells(channelId), current)
+    at = tv.onNow.indexOf(m.onItems, channelId)
+    if at >= 0 then cell = itemCell(m.onItems[at])
+    if cell = invalid or cell.p = invalid or current < cell.s or cell.e <= current then return ""
+    return util.text(cell.p.title)
+end function
 
 ' ---- The filter
 

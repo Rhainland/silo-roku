@@ -75,7 +75,10 @@ end function
 function probeDue(what as String) as Boolean
     c = m.channel
     if what = "zap" and c.zap <> invalid then c.zap.at = 0#
-    if what = "retry" and c.retryAt <> invalid then c.retryAt = 0#
+    if what = "retry" and c.retryAt <> invalid
+        c.retryAt = 0#
+        c.notBefore = 0#
+    end if
     if what = "walk" and m.walk <> invalid then m.walk.readAfter = 0#
     ' The tuner's settled schedule event, and the reloads frames owe.
     if what = "events"
@@ -175,6 +178,17 @@ function probePoll(_args = invalid as Dynamic) as Boolean
     tvSocketPolled()
     return true
 end function
+
+' What the player last told the Video node.
+function probePlayback(_args = invalid as Dynamic) as Object
+    return { control: m.video.control }
+end function
+
+' The channel has gone on by ms.
+sub probeLater(ms as Integer)
+    tuned = channelLiveTune()
+    tuned.startPositionSeconds = tuned.startPositionSeconds + ms / 1000
+end sub
 
 function probeTick(_args = invalid as Dynamic) as Boolean
     onProgressTimer()

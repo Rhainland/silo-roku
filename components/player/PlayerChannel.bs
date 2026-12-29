@@ -50,8 +50,8 @@ import "pkg:/source/tv/ui.bs"
 ' channel keys still work. A start the server or network failed, or a source
 ' that stopped in the middle of its file, is tried again after 5, 15, 30, then
 ' 60 s; a refusal waits for the next program
-' (tv.player.afterStartFailure). There is no full-screen error in channel
-' mode.
+' (tv.player.afterStartFailure), whose start keeps the same distance. A picture
+' ends the count. There is no full-screen error in channel mode.
 '
 ' Keys. Hidden Down and Left open Channels. Up steps the lineup (Roku
 ' sends an app no channel keys; "channelup" and "channeldown" are handled
@@ -65,6 +65,9 @@ import "pkg:/source/tv/ui.bs"
 ' a title. No seek passes the channel position. A waiting card has the
 ' channel arrows, Full Guide and Channels, which starts selected, or Full
 ' Guide when the next program is a long wait away.
+'
+' A pause outlasts its program: the next one opens paused, and Play joins the
+' channel where it is by then (channelToggled).
 '
 ' Off in channel mode: Up Next and auto-play next, the skip pills and
 ' marker bands, the track preference write, and the notes that tell the
@@ -80,6 +83,8 @@ const CHANNEL_TICK_MS = 5000
 ' A Timer that fires this much later than it was set for slept with the
 ' device: the channel is checked again.
 const CHANNEL_SLEEP_MS = 45000
+' A read of what follows that failed is tried again after this long.
+const NEXT_RETRY_MS = 20000
 
 ' Whether this player plays a TV channel: once its entry's channel began.
 function inChannel() as Boolean
@@ -102,8 +107,10 @@ sub channelBegin(entry as Object)
     tvSocketInit()
     m.channel = {
         channelId: entry.channelId,
-        ' The channel as the lists name it, invalid until something does.
+        ' The channel as the lists name it, invalid until something does, and
+        ' the title it shows as the page before knew it, or "".
         station: entry.known,
+        airing: entry.airing,
         viewer: tvSocketIdentity(),
         baseUrl: "",
         tuner: tv.tuner.create(),
@@ -113,20 +120,26 @@ sub channelBegin(entry as Object)
         playKey: "",
         tuned: invalid,
         pending: invalid,
-        ' Starts of this play that failed, "" or what the card says
-        ' ("retry", "next"), when the last one failed, and when the retry is
-        ' due.
+        ' Starts that failed since the last picture, "" or what the card says
+        ' ("retry", "next", "wait"), when the last one failed, when the retry
+        ' is due, and before when nothing starts, also not the next program.
         failures: 0,
         startFailed: "",
+        notBefore: invalid,
         ' Why the server refused this play, for the viewer, or "".
         reason: "",
         failedAt: 0#,
         ' Until when a play that is ready to start waits for the stop of the
-        ' stream before it, or invalid while none does.
+        ' stream before it, or invalid while none does. In the past for a play
+        ' whose slot is over, which waits for the tune.
         heldUntil: invalid,
         ' The version picked for this play is gone from disk.
         scheduledOnly: false,
         retryAt: invalid,
+        ' The viewer paused the channel, and the play they paused or last chose
+        ' a place in.
+        paused: false,
+        pausedKey: "",
         drawer: invalid,
         ' What the banner's time needs: tv.timezone as { value, source },
         ' the Roku's zone and clock format, and the utc_offsets of the last
@@ -156,6 +169,8 @@ sub channelBegin(entry as Object)
         ' for (tv.map's next), invalid until read. And the server's clock
         ' minus this device's, as that read gave it.
         next: invalid,
+        ' When a read of it that failed is tried again.
+        nextAt: invalid,
         ' The next program's watch details, read ahead (channelPreload).
         preload: invalid,
         clockOffset: 0#,
@@ -348,7 +363,6 @@ sub channelShown(shown as Object)
         if c.pending <> invalid then wanted = c.pending.playKey
         if shown.playKey <> wanted
             c.pending = { playKey: shown.playKey, tuned: shown.tune }
-            c.failures = 0
             c.startFailed = ""
             c.scheduledOnly = false
             c.cardAction = ""
@@ -520,13 +534,27 @@ function channelStopHandle() as Object
 end function
 
 ' Whether a play that is ready to start waits for the stop before it
-' (streamStop.bs). The start's position is worked out after the wait. Another
-' change of channel drops the play that waits, and its own waits for the same
-' stop.
+' (streamStop.bs), for the time a failed start before it left, or, its slot
+' over, for the tune that names what plays now. The start's position is worked
+' out after the wait. Another change of channel drops the play that waits, and
+' its own waits for the same stop.
 function channelHoldsStart() as Boolean
     c = m.channel
-    c.heldUntil = streamStopWait(c.wallMs(), "channelStartHeld")
-    if c.heldUntil = invalid then return false
+    now = c.wallMs()
+    c.heldUntil = streamStopWait(now, "channelStartHeld")
+    if c.heldUntil = invalid and c.notBefore <> invalid and now < c.notBefore
+        c.heldUntil = c.notBefore
+        c.startFailed = "wait"
+        channelChrome()
+    end if
+    if c.heldUntil = invalid
+        if now < tv.tuner.slotBoundaryMs(channelLiveTune())
+            c.notBefore = invalid
+            c.startFailed = ""
+            return false
+        end if
+        c.heldUntil = now
+    end if
     channelSchedule()
     return true
 end function
@@ -672,6 +700,7 @@ sub channelStartFailed(retryable as Boolean, reason = "" as String)
     c.startFailed = "next"
     c.failedAt = c.wallMs()
     c.retryAt = invalid
+    c.notBefore = c.failedAt + tv.player.retryDelayMs(c.failures)
     tuned = channelLiveTune()
     if tuned <> invalid
         decision = tv.player.afterStartFailure(retryable, c.failures, tuned, c.failedAt)
@@ -701,12 +730,58 @@ end sub
 sub channelGoLive()
     limit = channelLimit()
     if limit = invalid then return
+    channelUnpause()
     if m.state.plan <> invalid and util.isNumber(m.state.plan.runtime) and limit >= m.state.plan.runtime
         channelEnded(false)
         return
     end if
     commitSeek(limit, true)
     if m.video.state = "paused" then togglePause()
+end sub
+
+' ---- Pause
+
+' Play or Pause, before the Video node is told: keeps what the viewer wants for
+' the programs that follow. Gives "play" when Play joined the channel where it
+' is now, in a program that came up paused.
+function channelToggled() as String
+    c = m.channel
+    arriving = m.current <> invalid and m.activeLoad <> invalid and m.current.load <> m.activeLoad
+    if m.video.state = "playing" and not (arriving and c.paused)
+        c.paused = true
+        c.pausedKey = c.playKey
+        if arriving then m.pauseLoad = m.current.load
+        return ""
+    end if
+    if not c.paused then return ""
+    channelUnpause()
+    if arriving or m.video.state <> "paused" or c.pausedKey = c.playKey then return ""
+    channelGoLive()
+    return "play"
+end function
+
+' The viewer wants the channel to play: a load on its way opens playing.
+sub channelUnpause()
+    m.channel.paused = false
+    m.pauseLoad = invalid
+end sub
+
+' Whether a load opens paused: as the viewer left the channel.
+function channelPaused() as Boolean
+    return m.channel.paused
+end function
+
+' The viewer chose a place, which Play goes on from. resume: and plays.
+sub channelSought(resume as Boolean)
+    m.channel.pausedKey = m.channel.playKey
+    if resume then channelUnpause()
+end sub
+
+' A load opened paused. A program that came up so says what it is and offers
+' Play.
+sub channelOpenedPaused()
+    c = m.channel
+    if c.pausedKey <> c.playKey and c.drawer = invalid then dispatchControls({ type: "returnButton", button: playback.controls.PLAY_PAUSE })
 end sub
 
 ' ---- Keys
@@ -757,9 +832,11 @@ function channelKey(key as String, press as Boolean) as Boolean
         return true
     end if
     if not idle then return false
-    ' Nothing plays: OK opens the list, Back leaves, and the transport
-    ' keys have nothing to act on.
+    ' Nothing plays: OK opens the list, Back leaves, and Play ends a pause
+    ' the next program would keep. The other transport keys have nothing to
+    ' act on.
     if press and key = "OK" then channelOpenList()
+    if press and key = "play" then channelUnpause()
     if press and key = "back" then exitPlayer()
     return true
 end function
@@ -771,7 +848,7 @@ end sub
 
 function channelWaiting() as Boolean
     c = m.channel
-    return c.shown <> invalid and c.shown.status <> "tuning" and c.shown.status <> "disabled" and tv.player.card(c.shown, c.startFailed) <> invalid
+    return c.shown <> invalid and c.shown.status <> "disabled" and tv.player.card(c.shown, c.startFailed) <> invalid
 end function
 
 sub waitingKey(key as String)
@@ -798,11 +875,13 @@ sub waitingKey(key as String)
     channelChrome()
 end sub
 
-' The card's selected button: where the viewer moved, else Channels, or the
-' guide while the channel waits long for its next program.
+' The card's selected button: where the viewer moved, else the arrow that chose
+' this channel until its picture, Channels, or the guide while the channel waits
+' long for its next program.
 function channelCardAction() as String
     c = m.channel
     if util.contains(tv.player.waitingActions(channelCanStep()), c.cardAction) then return c.cardAction
+    if c.arriving and c.buttonStep <> 0 and channelCanStep() then return tv.player.stepButton(c.buttonStep)
     card = tv.player.card(c.shown, c.startFailed)
     if c.next <> invalid and util.isTrue(card.waits) and c.next.s - channelServerSeconds() > tv.player.LONG_WAIT_SECONDS then return "guide"
     return "channels"
@@ -886,9 +965,12 @@ sub channelTune(channel as Object)
     c.channelId = channel.id
     channelLogoVisit()
     c.station = channel
+    c.airing = ""
     c.arriving = true
     c.pending = invalid
+    channelUnpause()
     c.failures = 0
+    c.notBefore = invalid
     c.startFailed = ""
     c.retryAt = invalid
     c.next = invalid
@@ -1035,6 +1117,10 @@ sub channelChrome()
         message = { shown: true, title: i18n.text(card.title), body: "", next: "" }
         if util.isTrue(card.waits) then message.next = channelUpNext()
         lines = []
+        if card.kind = "tuning" and channelAiring() <> ""
+            lines.Push(message.title)
+            message.title = channelAiring()
+        end if
         if card.kind = "startFailed" and c.reason <> "" then lines.Push(c.reason)
         ' The time says more than "soon".
         if card.body <> "" and (message.next = "" or card.kind <> "between") then lines.Push(i18n.text(card.body))
@@ -1058,6 +1144,7 @@ sub channelChrome()
     ' A play is on air once its first frame showed, until its file ends.
     playing = onAir and m.state <> invalid and m.titlePlayed = true and not m.done and c.startFailed = ""
     c.picture = playing
+    if playing then c.failures = 0
     behind = playing and tv.player.isBehind(position, live, channelNow(live))
     if behind then channelMode(playback.controls.CHANNEL_BEHIND) else channelMode(playback.controls.CHANNEL_LIVE)
     ' tv.last_channel counts from the first frame of a play on the
@@ -1110,6 +1197,15 @@ sub channelChrome()
     end if
 end sub
 
+' The title of what the channel tunes to, as far as is known, or "".
+function channelAiring() as String
+    c = m.channel
+    title = c.airing
+    if c.shown.status = "on_air" then title = util.text(c.shown.tune.program.title)
+    if c.station <> invalid and title = c.station.name then return ""
+    return title
+end function
+
 ' Gives the overlay a model only when it changed: the chrome refreshes
 ' with every position report, and an unchanged model draws nothing.
 sub channelDraw(field as String, model as Object)
@@ -1129,6 +1225,7 @@ sub channelSchedule()
     now = c.wallMs()
     wake = tv.tuner.nextWake(c.tuner, now)
     wake = sooner(wake, c.retryAt)
+    wake = sooner(wake, c.nextAt)
     if c.zap <> invalid and c.zap.channel <> invalid then wake = sooner(wake, c.zap.at)
     if stepWaits() then wake = sooner(wake, m.walk.readAfter)
     wake = sooner(wake, lastChannelDue())
@@ -1180,6 +1277,7 @@ sub onChannelTimer()
         end if
     end if
     if c.heldUntil <> invalid and now >= c.heldUntil then channelStartHeld()
+    if c.nextAt <> invalid and now >= c.nextAt then channelReadNext()
     preloadAt = channelPreloadAt(now)
     if preloadAt <> invalid and now >= preloadAt then channelPreload(now)
     if stepWaits() then walkAim()
@@ -1241,7 +1339,9 @@ end function
 ' not. Its utc_offsets cover the times of both programs.
 sub channelReadNext()
     c = m.channel
-    if c = invalid or c.leaving or (c.playKey = "" and c.shown.status <> "unavailable") then return
+    if c = invalid then return
+    c.nextAt = invalid
+    if c.leaving or (c.playKey = "" and c.shown.status <> "unavailable") then return
     handle = api.newHandle(m.top.owner)
     handle.addFields({ playKey: c.playKey, channelId: c.channelId })
     handle.observeField("status", "onChannelNext")
@@ -1259,6 +1359,10 @@ sub onChannelNext(event as Object)
         ' The profile may no longer have the channel: the tune says so. One
         ' with nothing to play was just asked for.
         if kind = "not_found" and c.playKey <> "" then channelTuner({ type: "schedule", lineupChanged: true })
+        if kind <> "disabled" and kind <> "not_found"
+            c.nextAt = c.wallMs() + NEXT_RETRY_MS
+            channelSchedule()
+        end if
         return
     end if
     c.offsets = tv.time.mergeOffsets([result.body.offsets])
@@ -1330,5 +1434,6 @@ sub channelServerBack()
     c = m.channel
     if c.retryAt = invalid then return
     c.retryAt = sooner(c.retryAt, c.failedAt + tv.player.retryDelayMs(0))
+    c.notBefore = c.retryAt
     channelSchedule()
 end sub

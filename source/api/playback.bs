@@ -41,6 +41,12 @@ namespace api.playback
         return api.send({ playback: "orphanStart", command: command }, handle)
     end function
 
+    ' A reducer "dropStart" command: ApiTask drops the start if it was not
+    ' sent yet, and answers it "unsent".
+    function dropStart(command as Object, handle as Object) as String
+        return api.send({ playback: "dropStart", command: command }, handle)
+    end function
+
     ' The output context after a codec capability or HDMI event: body
     ' { kind, outputContextId } for the reducer's outputContext event.
     function outputContext(handle as Object) as String

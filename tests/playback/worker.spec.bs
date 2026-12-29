@@ -875,6 +875,23 @@ namespace tests
             end for
         end sub
 
+        @it("answers a start its player leaves as unsent, and leaves one in flight alone")
+        sub _()
+            loop = m.signedIn()
+            m.restarted(loop)
+            leave = { fence: m.fence(loop), playback_attempt_id: "attempt-0002" }
+            tests.sessions.send(loop, { requestId: "d1", playback: "dropStart", command: leave })
+            m.assertEqual([loop.delivered.d1.body.kind, loop.delivered.p1.body.kind], ["ok", "unsent"])
+            m.assertEqual(loop.worker.heldStarts, [])
+            loop = m.signedIn()
+            sent = m.started(loop, "p0", invalid, "player-1")
+            leave = { fence: m.fence(loop), playback_attempt_id: loop.worker.starts[0].attemptId }
+            tests.sessions.send(loop, { requestId: "d1", playback: "dropStart", command: leave })
+            m.assertInvalid(loop.delivered.p0)
+            tests.sessions.respond(loop, sent, 201, tests.sessions.fixture("playback_start_opaque_ids"))
+            m.assertEqual(loop.delivered.p0.body.kind, "ok", "its session is the player's to stop")
+        end sub
+
         ' The stop of s-1 and a progress post of s-2 for the title c-1.
         function titleStopJob(loop as Object) as Object
             fence = m.fence(loop, "s-1")

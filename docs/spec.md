@@ -3717,6 +3717,9 @@ the tune's answer.
 - A tune that answers 404 shows "This channel isn't available", reads the
   lineup around the channel again for Up and Down, and asks again when the
   lineup changes.
+- While a channel tunes, the card shows its tile and name, the title it shows
+  now when the guide or On Now has read it, and the same buttons as the cards
+  below. The arrow that chose the channel stays selected, else Channels.
 - `unavailable` identifies the station and tunes again after
   `retry_after_seconds`. Channels starts focused. Left reaches Full Guide,
   then the next and previous station buttons when another station is
@@ -3730,9 +3733,12 @@ the tune's answer.
   program.". If the server answers `no_alternate_version` and every version of
   the title is 4K, the card says it is only available in 4K and 4K transcoding
   is off; otherwise it shows `terminal.message`, as for a title.
-- A start the server or network failed shows the channel's own card and is
+- A start the server or network failed shows "Can't reach the channel" and is
   tried again after 5, 15, 30, then 60 s; a refusal waits for the next
-  program. When the event connection or the network comes back, the wait ends
+  program. The next program's start keeps that distance from the failure too,
+  under the tuning card, so a channel of short programs that all fail does not
+  ask the server faster and faster. A picture or another channel starts the
+  waits over. When the event connection or the network comes back, the wait ends
   5 s after the last try, so a connection that comes and goes causes no
   more than one start in 5 s. There is no full-screen error in channel mode,
   and the channel keys work under every card.
@@ -3754,12 +3760,13 @@ the tune's answer.
 - A new play starts only after the server answers the previous session's stop,
   so an account limited to one stream is not refused on a quick channel change.
   If a start is still in flight when the channel changes, the player waits for
-  it and for the stop of any session it returns. Meanwhile, the player tunes
+  it and for the stop of any session it returns. A start that was not sent yet
+  is dropped, and nothing waits for it. Meanwhile, the player tunes
   and reads the next program, and computes its start position after the wait. A further change
   drops the waiting play at once. A stop that fails, or has no answer within
   15 s, ends the wait: the server then decides whether it admits the stream. A
-  program that ends during the wait is not started; the tune at the slot's end
-  says what plays. The wait outlives the player that sent the stop
+  program that ends during the wait, or while its watch projection is read, is
+  not started; the tune at the slot's end says what plays. The wait outlives the player that sent the stop
   (`components/tv/streamStop.bs`), so it also covers opening a channel right
   after leaving another and switching between a scheduled and a live channel. A
   start that got no clear answer (no response, or a `5xx`) holds up
@@ -3768,8 +3775,11 @@ the tune's answer.
 - Pause and rewind are allowed. No seek passes the channel's position, on any
   path: the one function every seek reaches clamps it (remote, voice, a
   phone, a chapter), and the controls stop a skip or scan there. A viewer
-  more than 20 s behind sees Go to live among the controls. A new program
-  starts playing even for a paused viewer.
+  more than 20 s behind sees Go to live among the controls. A pause lasts
+  across programs, as on Apple TV: the next one opens paused at its first
+  picture with the controls shown, and Play joins the channel where it is by
+  then. Play goes on from a place the viewer chose in that program instead.
+  Play before the picture, Go to live and another channel end the pause.
 - Scheduled files use the library transport. Both players show the
   station, airing time, title and following program when available.
 - The channel list advances on its own: when a visible program ends, its row
@@ -3816,7 +3826,8 @@ the tune's answer.
 - "Next" in the banner, and the program's start and end beside its episode
   line, come from the channel's own On Now item (`GET /tv/on-now?channel_id=`),
   which names the next program also inside a run of short ones, and whose
-  `utc_offsets` cover those times; they show in the zone the guide uses.
+  `utc_offsets` cover those times; they show in the zone the guide uses. A
+  read that fails is tried again after 20 s, as on Apple TV.
 - A session the server ends after a long pause leaves the player for the
   guide with the paused-timeout notice, as for a title.
 - Home station cards and external links open the guide and use its normal
@@ -4769,7 +4780,9 @@ would then appear in URLs that proxies and server logs may record.
   the network task, which replays an uncertain start up to five times to
   find it. Back closes the player at once when its start got no clear answer
   (no response, or a `5xx`), and that start goes the same way; a start that
-  may still be answered is waited for. A session the
+  may still be answered is waited for. A start the network task has not sent
+  yet, because it waits for a stop or for the capabilities, is dropped as soon
+  as the player leaves it, and the player closes or goes on at once. A session the
   server no longer holds (a replan or progress post answers `404`) is stopped
   once, before the new attempt starts: a restarted server still counts its
   stream until that stop arrives, and would refuse the new attempt on an
@@ -4782,8 +4795,7 @@ would then appear in URLs that proxies and server logs may record.
   player gave up for a newer attempt replayed, whatever its answer was, nor
   one that Back let go of once the viewer starts the same title again: a
   session it did create is left to the server's expiry (hardware run 9,
-  T3d). A start whose player closes while the network task is still
-  reading capabilities is never sent.
+  T3d).
 - A title's queued progress and stop jobs from an older session are dropped
   once a newer session of that title has a position queued or a progress
   post accepted, and while one session's job or live progress post for a

@@ -93,6 +93,27 @@ namespace tests
             end for
         end sub
 
+        @it("asks again twenty seconds after a read of what follows failed, and then reads ahead")
+        sub _()
+            node = m.opened()
+            m.endsAt = tv.time.secondsOf(tv.time.wallMs()) + 60
+            m.names("prog-1", "4217", "movie-7", m.endsAt - 1800, m.endsAt)
+            m.watchable("movie-7", ["4217"])
+            m.started("s-1")
+            node.callFunc("probePlaying")
+            m.refuse(m.one("/api/v2/tv/on-now"), 503, "dependency_unavailable")
+            node.callFunc("probeAdvance", 19000)
+            m.assertEqual(m.waiting("/api/v2/tv/on-now").Count(), 0)
+            node.callFunc("probeAdvance", 1500)
+            m.assertEqual(m.waiting("/api/v2/tv/on-now").Count(), 1)
+            node.callFunc("probeAdvance", 20500)
+            m.assertEqual(m.waiting("/api/v2/tv/on-now").Count(), 1, "one at a time")
+            m.onNow()
+            m.assertEqual(node.callFunc("probeChannel").banner.next, "Next: Two")
+            node.callFunc("probeClock", m.endsAt - 6)
+            m.assertEqual(m.reads(), 1)
+        end sub
+
         @it("reads nothing ahead of a gap, or for another account")
         sub _()
             node = m.airing(60)

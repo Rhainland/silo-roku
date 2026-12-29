@@ -1132,6 +1132,8 @@ sub execute(command as Object)
         api.playback.job(command, handle, awaited)
     else if t = "orphanStart"
         api.playback.orphanStart(command, api.newHandle(m.top.owner))
+    else if t = "dropStart"
+        api.playback.dropStart(command, api.newHandle(m.top.owner))
     else if t = "load"
         m.flags.starting = false
         if partyRefusesPlan(command.plan) then return
@@ -1338,6 +1340,7 @@ sub prepare(item as Object)
     end if
     item.proxy = playback.media.isProxy(item.fields.url, base)
     if not item.reopen then log.info(LOG_TAG, "plan", playback.player.planFacts(item.plan, item.proxy))
+    if inChannel() then item.autoplay = not channelPaused()
     if not item.autoplay then m.pauseLoad = item.load
     if not item.reopen then startSidecars(item)
     ' A renewal refreshes the tokens first, unless they already were.
@@ -1640,6 +1643,7 @@ sub onVideoState()
         ' A plan adopted while the viewer had paused opens paused.
         m.pauseLoad = invalid
         m.video.control = "pause"
+        if inChannel() then channelOpenedPaused()
     end if
     ' A party member plays only while the room wants it to.
     partyHoldPause(videoState)
@@ -3093,6 +3097,7 @@ function togglePause() as String
         partyTransport("toggle")
         return ""
     end if
+    if inChannel() and channelToggled() <> "" then return "play"
     if m.current <> invalid and m.activeLoad <> invalid and m.current.load <> m.activeLoad then return ""
     if m.video.state = "playing"
         m.video.control = "pause"
@@ -3832,7 +3837,10 @@ sub commitSeek(position as Dynamic, resume = false as Boolean, pausedRemote = fa
     end if
     ' A channel's seek never passes what the channel has aired, whichever
     ' way it came: the remote, a voice command, a phone, a chapter.
-    if inChannel() then position = channelSeekLimit(position)
+    if inChannel()
+        channelSought(resume)
+        position = channelSeekLimit(position)
+    end if
     ' Playing can resume before Video reports the landing position.
     ' reportVideoPosition clears this flag for the most recent seek.
     m.seekSequence = m.seekSequence + 1
