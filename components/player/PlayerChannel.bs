@@ -144,6 +144,9 @@ sub channelBegin(entry as Object)
         ' that chose it (0 for a step by key).
         arriving: false,
         buttonStep: 0,
+        ' The channels that had a picture here, oldest first, for the live
+        ' player's history.
+        played: [],
         ' The live channel this player leaves for (tv.player.handed), and
         ' whether its Full Guide button closed it.
         handoff: invalid,
@@ -221,8 +224,15 @@ end sub
 ' What the guide goes on with once this player is gone.
 sub leaveWord()
     if not m.global.hasField("tvReturn") then m.global.addFields({ tvReturn: {} })
-    m.global.tvReturn = { key: tv.ui.currentKey(), id: m.channel.channelId, handoff: m.channel.handoff, guide: m.channel.toGuide }
+    c = m.channel
+    m.global.tvReturn = { key: tv.ui.currentKey(), id: c.channelId, listed: channelListed(), played: c.played, handoff: c.handoff, guide: c.toGuide }
 end sub
+
+' Whether the profile's lists hold this channel, as far as is known.
+function channelListed() as Boolean
+    station = m.channel.station
+    return station = invalid or station.listed <> false
+end function
 
 ' A press while this player makes way for the live one is a step there.
 sub channelLastKey(key as String)
@@ -929,7 +939,7 @@ sub channelOpenList()
     dispatchControls({ type: "hide" })
     m.channelOverlay.visible = false
     if c.shown.status = "on_air" then c.drawer.program = c.shown.tune.program
-    c.drawer.callFunc("open", { channel: { id: c.channelId }, owner: m.top.owner })
+    c.drawer.callFunc("open", { channel: { id: c.channelId, listed: channelListed() }, owner: m.top.owner, zone: { setting: c.zoneSetting, device: c.deviceZone } })
 end sub
 
 sub onDrawerSearch()
@@ -1047,7 +1057,10 @@ sub channelChrome()
     ' channel, so a channel whose program never started is not written.
     watched = ""
     if playing then watched = c.channelId
-    if lastChannelShown(watched) then channelSchedule()
+    if lastChannelShown(watched)
+        if c.station <> invalid and (c.played.Count() = 0 or c.played.Peek().id <> watched) then c.played.Push(c.station)
+        channelSchedule()
+    end if
 
     if playing and c.arriving and c.pending = invalid and c.playKey = shown.playKey then channelArrived()
 

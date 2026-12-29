@@ -333,6 +333,7 @@ namespace tests
             m.assertTrue(node.callFunc("probeChannel").leaving)
             m.assertEqual(m.trail().Peek(), "stop s-2")
             m.assertEqual([m.global.tvReturn.id, m.global.tvReturn.guide], ["c2", true])
+            m.assertEqual(m.global.tvReturn.played.Peek().id, "c2")
         end sub
 
         @it("stops the channel for Back, and leaves the page its own view")

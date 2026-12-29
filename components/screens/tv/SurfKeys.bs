@@ -346,6 +346,33 @@ sub openCaptions()
     openSheet("captions", { right: true, title: i18n.text("options.captions"), rows: rows, selected: current, focus: current })
 end sub
 
+' ---- History
+
+' A picture of channel came on, in this player or the scheduled one: the
+' channel before it joins the history, unless the profile's lists leave it out.
+sub livePlayed(channel as Object)
+    before = m.lastPlayed
+    m.lastPlayed = channel
+    if before = invalid or before.id = channel.id then return
+    if before.listed = false or before.id = m.walk.outside then before = channel
+    m.recent = tv.live.recent(m.recent, before, channel.id)
+end sub
+
+' A list was read. In another lineup than before, a channel of the history
+' can be hidden, gone or of another mode.
+sub recentLineup(revision as Dynamic)
+    revision = util.text(revision)
+    if revision = "" or revision = m.recentRevision then return
+    changed = m.recentRevision <> ""
+    m.recentRevision = revision
+    if not changed then return
+    m.recent = []
+    m.lastPlayed = invalid
+    if m.stream = invalid then return
+    if m.stream.playing then m.lastPlayed = m.stream.channel
+    showLiveHud()
+end sub
+
 ' A choice in the history or captions sheet, opened over the player.
 sub onLiveSheet(kind as String, choice as String)
     closeSheet()
@@ -356,7 +383,7 @@ sub onLiveSheet(kind as String, choice as String)
     else if kind = "recent"
         for each channel in m.recent
             if choice = "recent:" + channel.id
-                surfWatch(channel)
+                watchChannel(channel)
                 return
             end if
         end for

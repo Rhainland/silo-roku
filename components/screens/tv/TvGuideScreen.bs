@@ -214,6 +214,7 @@ sub onShow(event as Object)
             tv.ui.setView(chosen)
             api.send(tv.prefs.saveRequest(chosen), api.newHandle(m.top.owner))
         end if
+        keepListing()
         if chosen = ""
             ' The first Live TV page since the app started: this Roku's
             ' view is read from the registry, then the page loads.
@@ -235,15 +236,16 @@ sub onShow(event as Object)
             m.lastChannel = ""
         end if
         shown = m.view
-        if told <> invalid then focusStation(told.id, told.guide)
-        ' A change of view has read the lists already.
+        read = takeListing()
+        if told <> invalid then focusStation(told.id, told.guide, told.listed)
+        ' A change of view or filter has read the lists already.
         if m.view = shown
             drawView()
-            loadLists(false)
+            if not read then loadLists(false)
         end if
     end if
     ' Memory pressure can rebuild a covered guide.
-    if event.first and told <> invalid then focusStation(told.id, told.guide)
+    if event.first and told <> invalid then focusStation(told.id, told.guide, told.listed)
     m.loadedAt = tv.time.wallMs()
     m.snapshots = 0
     target = mainShell.restoreTarget(event.restore, m.shellSelected, m.top.entry.params)
@@ -263,15 +265,20 @@ sub onShow(event as Object)
 end sub
 
 ' What a scheduled channel's player told the page (leaveWord,
-' components/player/PlayerChannel.bs): { id, handoff, guide }. Once;
-' invalid without one.
+' components/player/PlayerChannel.bs): { id, listed, handoff, guide }. Once;
+' invalid without one. What played there joins the history.
 function playerWord(event as Object) as Dynamic
     if not util.isTrue(event.refresh) or not m.global.hasField("tvReturn") or m.global.tvReturn.key <> tv.ui.currentKey() then return invalid
     word = m.global.tvReturn
     m.global.tvReturn = {}
-    id = word.id
-    if util.isObject(word.handoff) then id = word.handoff.id
-    return { id: id, handoff: word.handoff, guide: util.isTrue(word.guide) }
+    if type(word.played) = "roArray"
+        for each channel in word.played
+            livePlayed(channel)
+        end for
+    end if
+    station = word
+    if util.isObject(word.handoff) then station = word.handoff
+    return { id: station.id, listed: station.listed <> false, handoff: word.handoff, guide: util.isTrue(word.guide) }
 end function
 
 sub onHide()
@@ -540,6 +547,13 @@ sub onChannels(event as Object)
     if not result.ok
         kind = tv.api.failureOf(result)
         if kind = "cancelled" then return
+        if kind = "not_found" and m.requestAround <> "" and not viewHeld()
+            ' The list does not hold that channel. The read may have been the
+            ' refresh of the page as well.
+            m.requestAround = ""
+            readStations()
+            return
+        end if
         m.pageAfter = tv.time.wallMs() + tv.repeat.FAILED_READ_MS
         if m.requestAround <> ""
             m.requestAround = ""
@@ -549,7 +563,6 @@ sub onChannels(event as Object)
                 pump()
                 return
             end if
-            if kind = "not_found" then return
         end if
         if kind = "disabled"
             turnedOff()
@@ -668,6 +681,13 @@ sub onOnNow(event as Object)
     if not result.ok
         kind = tv.api.failureOf(result)
         if kind = "cancelled" then return
+        if kind = "not_found" and m.requestAround <> "" and not viewHeld()
+            ' The list does not hold that channel. The read may have been the
+            ' refresh of the page as well.
+            m.requestAround = ""
+            readOnNow(false)
+            return
+        end if
         m.pageAfter = tv.time.wallMs() + tv.repeat.FAILED_READ_MS
         if m.requestAround <> ""
             m.requestAround = ""
@@ -677,7 +697,6 @@ sub onOnNow(event as Object)
                 drawAll()
                 return
             end if
-            if kind = "not_found" then return
         end if
         if kind = "disabled"
             turnedOff()
@@ -1494,7 +1513,7 @@ sub watchChannel(channel as Object, direction = 0 as Integer)
     if util.isTrue(channel.live)
         surfWatch(channel)
     else
-        if surfOpen() then channel = tv.player.handed(channel, direction)
+        if surfOpen() then channel = tv.player.handed(channel, direction) else keepListing()
         surfStop()
         nav.push(nav.route.PLAYER, tv.player.params(channel))
     end if
@@ -1654,6 +1673,7 @@ sub setFilter(filter as Dynamic)
     endSearchCheck(m.searchCheck)
     m.chosenFilter = filter
     tv.ui.setFilter(m.profileKey, filter)
+    keepListing()
     m.focusRow = 0
     m.rowTop = 0
     m.onIndex = 0
@@ -2070,6 +2090,7 @@ end sub
 ' A list, a guide page, or a frame carried the lineup's revision. A
 ' different one means the lists and the guide are stale.
 sub noteRevision(revision as Dynamic)
+    recentLineup(revision)
     if not tv.events.note(m.events, revision) then return
     tv.events.owe(m.events, true, true, tv.time.wallMs())
     scheduleEvents()

@@ -11,6 +11,8 @@ import "pkg:/source/tv/brand.bs"
 import "pkg:/source/tv/icons.bs"
 import "pkg:/source/tv/mark.bs"
 import "pkg:/source/tv/onNow.bs"
+import "pkg:/source/tv/time.bs"
+import "pkg:/source/tv/ui.bs"
 import "pkg:/source/tv/view.bs"
 
 const DRAWER_ROWS = 8
@@ -57,6 +59,7 @@ sub init()
     m.query = ""
     m.failed = false
     m.preferred = ""
+    m.around = []
     m.focus = "row"
     m.spoken = ""
     m.closed = false
@@ -73,9 +76,21 @@ sub init()
     m.clock = 0#
 end sub
 
+' config: { owner, channel, zone }, zone being { setting, device } of
+' tv.time.zone. The list opens with the guide's filter and search, at the
+' channel playing. A channel that is not in it opens it where the guide was.
 sub open(config as Object)
     m.owner = config.owner + ":drawer"
     m.tuned = config.channel.id
+    m.listed = config.channel.listed <> false
+    m.zone = { setting: invalid, device: "" }
+    if config.zone <> invalid then m.zone = config.zone
+    m.offsets = []
+    m.listingKey = tv.ui.currentKey()
+    listing = tv.ui.listing(m.listingKey)
+    m.near = listing.near
+    if listing.filter <> invalid then m.query = util.text(listing.filter.q)
+    m.filter = tv.view.filterOf(tv.view.filterKey(listing.filter))
     m.baseUrl = api.session.current().origin
     m.strings = m.global.strings
     m.keys.setFocus(true)
@@ -84,6 +99,17 @@ sub open(config as Object)
     handle = api.newHandle(m.owner)
     handle.observeField("status", "onCollections")
     api.send(tv.api.collections(), handle)
+end sub
+
+' The filter and search chosen here are the guide's too.
+sub shareListing()
+    chosen = m.filter
+    if m.query <> ""
+        chosen = { q: m.query }
+        if m.filter <> invalid then chosen.Append(m.filter)
+    end if
+    tv.ui.setFilter(m.listingKey, chosen)
+    tv.ui.setListing(m.listingKey, chosen, m.near)
 end sub
 
 ' Something on screen changed, or a read is due. The keyboard or a sheet
@@ -158,15 +184,26 @@ sub readRows(around as Boolean)
     m.offset = 0
     m.total = 0
     m.failed = false
-    m.target = ""
+    m.around = []
     if around
-        m.target = m.preferred
-        if m.target = "" then m.target = m.tuned
+        if m.preferred <> ""
+            m.around.Push(m.preferred)
+        else
+            if m.listed then m.around.Push(m.tuned)
+            if m.near <> "" and m.near <> m.tuned then m.around.Push(m.near)
+        end if
     end if
+    nextTarget()
     m.state.text = i18n.text("tv.guide.spoken.loading")
     if m.query <> "" then m.state.text = i18n.text("search.searching")
     draw()
     requestRows(0)
+end sub
+
+' The next channel to read the list around, "" for its start.
+sub nextTarget()
+    m.target = ""
+    if m.around.Count() > 0 then m.target = m.around.Shift()
 end sub
 
 ' An overlapping page keeps the selected channel in the middle, with a
@@ -197,7 +234,7 @@ sub onRows(event as Object)
             return
         end if
         if m.target <> "" and result.status = 404
-            m.target = ""
+            nextTarget()
             requestRows(0)
             return
         end if
@@ -227,6 +264,7 @@ sub onRows(event as Object)
     m.first = m.first - m.offset
     m.total = result.body.position.total
     m.clock = tv.time.offsetMs(result.body.serverTime, tv.time.wallMs())
+    m.offsets = tv.time.mergeOffsets([result.body.offsets])
     m.at = at
     if m.at < 0 then m.at = 0
     if m.first < 0 or m.at < m.first or m.at >= m.first + DRAWER_ROWS then m.first = m.at - 3
@@ -450,10 +488,11 @@ sub drawRow(row as Object, item as Object, focused as Boolean)
     end if
 end sub
 
-' The Roku's own zone and clock format, and the server's time.
+' The zone the guide's times show in, the Roku's clock format, and the
+' server's time.
 function listClock() as Object
-    if m.clockFormat = invalid then m.clockFormat = { shown: tv.time.zone(invalid, ""), clock24: CreateObject("roDeviceInfo").GetClockFormat() = "24h" }
-    return { shown: m.clockFormat.shown, clock24: m.clockFormat.clock24, now: tv.time.serverSeconds(tv.time.wallMs(), m.clock) }
+    if m.clock24 = invalid then m.clock24 = CreateObject("roDeviceInfo").GetClockFormat() = "24h"
+    return { shown: tv.time.zone(m.zone.setting, m.zone.device, m.offsets), clock24: m.clock24, now: tv.time.serverSeconds(tv.time.wallMs(), m.clock) }
 end function
 
 sub announce(text as String)
@@ -504,7 +543,7 @@ sub onEntry()
     if m.closed or m.keyboard = invalid then return
     m.focus = "row"
     cancelled = m.keyboard.cancelled
-    if cancelled then m.focus = "search"
+    if cancelled then m.focus = "search" else shareListing()
     m.keys.setFocus(true)
     m.modal.removeChild(m.keyboard)
     m.keyboard = invalid
@@ -528,6 +567,7 @@ sub onSelection()
         return
     end if
     m.filter = tv.view.filterOf(key)
+    shareListing()
     m.focus = "row"
     readRows(true)
 end sub
@@ -599,6 +639,7 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
             finish({})
         else if m.focus = "clear"
             m.query = ""
+            shareListing()
             m.focus = "row"
             readRows(false)
         else if m.focus = "search"
