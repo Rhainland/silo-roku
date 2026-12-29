@@ -153,6 +153,18 @@ namespace tests
             m.assertEqual(m.takes("c1"), {})
         end sub
 
+        @it("does not take the answer of a probe that was out when they changed")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            node.callFunc("surfClose")
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
+            m.switchTo("c1")
+            node.callFunc("surfClose")
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.CODEC_CAPABILITY, audio: false, video: true })
+            m.assertFalse(node.callFunc("probeHevc", m.limits()), "nobody listens to it")
+        end sub
+
         @it("reports no stall for that start")
         sub _()
             node = m.asked()

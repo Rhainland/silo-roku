@@ -99,7 +99,11 @@ end sub
 sub onDecoders(event as Object)
     if not util.isTrue(event.video) then return
     m.hevcLadders = {}
+    m.hevcLimits = invalid
     m.hevcScreen = ""
+    ' One that is still asking them can have heard the old ones.
+    if m.hevcProbe <> invalid then m.hevcProbe.unobserveField("result")
+    m.hevcProbe = invalid
     if m.stream <> invalid then hevcScreenChanged()
 end sub
 

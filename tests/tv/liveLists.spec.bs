@@ -248,6 +248,14 @@ namespace tests
             m.returned(node, { id: "c8", gone: ["c9"] })
             m.switchTo("c1")
             m.assertEqual(m.keysOf(m.history(node)), ["recent:c0"])
+            m.leaveList(node)
+            node.callFunc("surfClose")
+            ' The one that plays is no history, also with none before it.
+            m.returned(node, { id: "c8", gone: ["c8"] })
+            m.switchTo("c0")
+            m.ready("c0")
+            node.callFunc("probeVideo", { state: "playing" })
+            m.assertEqual(m.keysOf(m.history(node)), [])
         end sub
 
         @it("tunes a live channel chosen there, without changing the filter")

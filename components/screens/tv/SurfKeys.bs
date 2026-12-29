@@ -536,7 +536,9 @@ end sub
 sub livePlayed(channel as Object)
     before = m.lastPlayed
     m.lastPlayed = channel
-    if before = invalid or before.id = channel.id then return
+    if before <> invalid and before.id = channel.id then return
+    ' With none before it, this one alone leaves the history: it plays.
+    if before = invalid then before = channel
     if before.listed = false or before.id = m.walk.outside then before = channel
     m.recent = tv.live.recent(m.recent, before, channel.id)
     keepRecent()
