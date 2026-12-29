@@ -90,12 +90,18 @@ namespace tv.view
     end function
 
     ' "12 short programs" for the cells from first to before last, a run of
-    ' them counted by its programs.
+    ' them counted by its programs. Time with nothing scheduled or no listings
+    ' is none. Without any program they say what the first of them says.
     function shortPrograms(cells as Object, first as Integer, last as Integer, strings as Object) as String
         count = 0
         for i = first to last - 1
-            if cells[i].run <> invalid then count = count + cells[i].run.count else count = count + 1
+            if cells[i].run <> invalid
+                count = count + cells[i].run.count
+            else if cells[i].p <> invalid and not util.isTrue(cells[i].p.unlisted)
+                count = count + 1
+            end if
         end for
+        if count = 0 then return cellTitle(cells[first], strings)
         return i18n.pluralIn(strings, "tv.guide.shortPrograms", count, { count: count })
     end function
 

@@ -10,6 +10,8 @@ import "pkg:/source/util/i18n.bs"
 import "pkg:/source/util/speech.bs"
 import "pkg:/source/util/values.bs"
 
+' The most of a row that its count or note takes.
+const VALUE_WIDTH = 320
 const LINE_HEIGHT = 34
 const ART_WIDTH = 208
 const ART_HEIGHT = 117
@@ -234,7 +236,7 @@ function newRow(index as Integer, width as Integer) as Object
     detail = group.createChild("Label")
     detail.font = theme.font(theme.textStyle.CARD_META)
     value = group.createChild("Label")
-    value.setFields({ id: "countLabel", font: theme.font(theme.textStyle.SETTINGS_VALUE), horizAlign: "right", vertAlign: "center", width: 180, height: theme.tv.SHEET_ROW_HEIGHT })
+    value.setFields({ id: "countLabel", font: theme.font(theme.textStyle.SETTINGS_VALUE), horizAlign: "right", vertAlign: "center", height: theme.tv.SHEET_ROW_HEIGHT })
     return { group: group, fill: fill, title: title, detail: detail, value: value, width: width, icon: icon, check: check, tile: invalid }
 end function
 
@@ -278,7 +280,11 @@ sub draw()
             ' or the title. The same row may next draw an unselected item.
             rightEdge = node.width - 22
             if node.check.visible then rightEdge = rightEdge - 42
-            node.value.translation = [rightEdge - node.value.width, 0]
+            ' As wide as its words, which are longer in some languages.
+            node.value.setFields({ text: util.text(row.value), width: 0 })
+            valueWidth = Int(node.value.boundingRect().width) + 4
+            if valueWidth > VALUE_WIDTH then valueWidth = VALUE_WIDTH
+            node.value.setFields({ width: valueWidth, translation: [rightEdge - valueWidth, 0] })
             textWidth = rightEdge - inset
             if util.text(row.value) <> "" then textWidth = textWidth - node.value.width - 20
             node.title.setFields({ text: util.text(row.title), width: textWidth })
@@ -289,7 +295,6 @@ sub draw()
                 node.title.setFields({ height: 32, vertAlign: "center", translation: [inset, 6] })
                 node.detail.setFields({ height: 26, vertAlign: "center", translation: [inset, 38] })
             end if
-            node.value.text = util.text(row.value)
             if lit
                 node.fill.setFields({ blendColor: theme.color.FOCUS, opacity: 1 })
                 node.title.color = theme.color.ON_FOCUS

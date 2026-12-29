@@ -1433,6 +1433,11 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         end if
         return shellKey(key, press)
     end if
+    if m.status.isInFocusChain() and key = "up"
+        ' The filter that left the page empty is one press away.
+        focusZone(ZONE_FILTER)
+        return true
+    end if
     if not m.gridFocus.hasFocus() then return shellKey(key, press)
     if onNowView() then handled = cardsKey(key) else handled = gridKey(key)
     if m.gridFocus.hasFocus() then keyRepeatArm(key, m.gridFocus)

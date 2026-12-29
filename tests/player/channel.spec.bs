@@ -35,7 +35,7 @@ namespace tests
             m.onAir("c1", "prog-1", "4217")
             view = node.callFunc("probeChannel")
             m.assertEqual(view.status, "on_air")
-            m.assertFalse(view.card.shown)
+            m.assertEqual([view.card.shown, view.card.body], [true, "Tuning…"], "until the first picture")
             m.assertTrue(view.starting)
             m.assertEqual(m.starts().Count(), 0, "nothing starts before the item is known")
             m.playable("prog-1", "movie-7", ["4217", "9001"])
@@ -273,6 +273,23 @@ namespace tests
             m.assertFalse(node.callFunc("probeChannel").controls)
         end sub
 
+        @it("keeps the tuning card and its buttons until the first picture, and shows none for the next program")
+        sub _()
+            node = m.opened()
+            m.onAir("c1", "prog-1", "4217")
+            m.playable("prog-1", "movie-7", ["4217"])
+            card = node.callFunc("probeChannel").card
+            m.assertEqual([card.shown, card.title, card.body, card.actions.Count() > 0], [true, "Program prog-1", "Tuning…", true])
+            m.started("s-1")
+            m.assertTrue(node.callFunc("probeChannel").card.shown)
+            node.callFunc("probePlaying")
+            m.assertFalse(node.callFunc("probeChannel").card.shown)
+            node.callFunc("probeTuner", { type: "verify" })
+            m.onAir("c1", "prog-2", "4218", 0)
+            m.playable("prog-2", "movie-8", ["4218"])
+            m.assertFalse(node.callFunc("probeChannel").card.shown)
+        end sub
+
         @it("shows no failure for a start its slot ran out for, and starts the next program")
         sub _()
             node = m.opened()
@@ -281,7 +298,8 @@ namespace tests
             within = m.starts()[0].intent.startWithinMs
             m.assertTrue(within > 0 and within <= 60000, FormatJson(within))
             m.startFailed("unsent")
-            m.assertFalse(node.callFunc("probeChannel").card.shown)
+            card = node.callFunc("probeChannel").card
+            m.assertEqual([card.title, card.body], ["Program prog-1", "Tuning…"])
             node.callFunc("probeTuner", { type: "verify" })
             m.onAir("c1", "prog-2", "4218", 0)
             m.playable("prog-2", "movie-8", ["4218"])

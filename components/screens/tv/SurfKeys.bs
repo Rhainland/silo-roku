@@ -90,11 +90,7 @@ function pressLiveButton() as Boolean
     else if button = "retry"
         surfWatch(s.channel)
     else if button = "recent"
-        rows = []
-        for each channel in m.recent
-            rows.Push({ key: "recent:" + channel.id, title: tv.player.channelLabel(channel) })
-        end for
-        openSheet("recent", { right: true, title: i18n.text("menu.history"), rows: rows })
+        openRecent()
     else if button = "close"
         closeLive()
     else
@@ -106,6 +102,14 @@ function pressLiveButton() as Boolean
     end if
     return true
 end function
+
+sub openRecent()
+    rows = []
+    for each channel in m.recent
+        rows.Push({ key: "recent:" + channel.id, title: tv.player.channelLabel(channel) })
+    end for
+    openSheet("recent", { right: true, title: i18n.text("menu.history"), rows: rows })
+end sub
 
 ' Pause and Play. A press counts at once, whatever Video has yet to report.
 sub livePause()
@@ -384,6 +388,8 @@ sub recentLineup(revision as Dynamic)
     m.lastPlayed = invalid
     if m.stream = invalid then return
     if m.stream.playing then m.lastPlayed = m.stream.channel
+    ' An open History would offer what is gone.
+    if m.sheetKind = "recent" then closeSheet()
     showLiveHud()
 end sub
 

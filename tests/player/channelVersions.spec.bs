@@ -52,7 +52,7 @@ namespace tests
         sub _()
             node = m.chosen()
             m.startFailed("notFound")
-            m.assertFalse(node.callFunc("probeChannel").card.shown)
+            m.assertEqual(node.callFunc("probeChannel").card.body, "Tuning…", "no failure")
             m.playable("prog-1", "movie-7", m.versions())
             again = m.starts()[1]
             m.assertEqual(again.intent.fileId, "4k")

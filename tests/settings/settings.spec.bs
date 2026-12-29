@@ -374,5 +374,15 @@ namespace tests
             audio = m.audioControl(35, copy)
             m.assertEqual(audio.options[0], { value: invalid, title: "Idioma original" })
         end sub
+
+        @describe("the arrows beside a list")
+
+        @it("point only where the list goes on")
+        sub _()
+            m.assertEqual(settings.scrollArrows(0, 9, 10), "")
+            m.assertEqual(settings.scrollArrows(0, 6, 10), "↓")
+            m.assertEqual(settings.scrollArrows(2, 8, 10), "↑↓")
+            m.assertEqual(settings.scrollArrows(3, 9, 10), "↑")
+        end sub
     end class
 end namespace

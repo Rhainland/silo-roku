@@ -560,4 +560,13 @@ namespace settings
         end for
         return out
     end function
+
+    ' The arrows beside a list of count rows that shows first to last: where it
+    ' goes on.
+    function scrollArrows(first as Integer, last as Integer, count as Integer) as String
+        arrows = ""
+        if first > 0 then arrows = "↑"
+        if last < count - 1 then arrows = arrows + "↓"
+        return arrows
+    end function
 end namespace

@@ -952,10 +952,7 @@ sub paint()
         m.subtitlesNote.translation = [24, lastBottom + 18]
         m.subtitlesNote.visible = lastBottom + 80 <= PANE_HEIGHT
     end if
-    hint = ""
-    if lastVisible(m.first) < m.rows.Count() - 1 then hint = "↓"
-    if m.first > 0 then hint = "↑↓"
-    m.top.findNode("scrollHint").text = hint
+    m.top.findNode("scrollHint").text = settings.scrollArrows(m.first, lastVisible(m.first), m.rows.Count())
 end sub
 
 sub paintRowData(row as Object, meta as Object, focused as Boolean)

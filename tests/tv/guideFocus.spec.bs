@@ -64,6 +64,21 @@ namespace tests
             m.assertTrue(node.findNode("bar").isInFocusChain())
         end sub
 
+        @it("are above a page that a filter left empty")
+        sub _()
+            node = m.shown(3)
+            node.callFunc("probeFilter", "favorites")
+            for each read in m.waiting("/api/v2/tv/channels")
+                body = m.lineupBody(0)
+                body.position = { offset: 0, total: 0 }
+                tests.scene.answer(read, body)
+            end for
+            m.assertTrue(node.callFunc("probeView").status.visible)
+            m.assertTrue(node.findNode("status").isInFocusChain())
+            node.callFunc("pressKey", "up")
+            m.assertTrue(node.callFunc("probeView").filterFocused)
+        end sub
+
         @it("offer to clear a search first, then the filter it was in")
         sub _()
             node = m.shown(3)

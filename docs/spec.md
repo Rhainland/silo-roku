@@ -3297,6 +3297,7 @@ and a page that could not be read is asked for again after two seconds.
   server fills it with whole days of its own.
 - A channel marked `unplayable` stays in every list, dimmed, with "Can't be
   played". OK still asks the server, whose mark may be out of date.
+- Gaps and time without listings are not counted as short programs.
 - A run of short programs (a `block` cell) reads "12 short programs" with the
   run's own times. OK plays the channel while the run is on.
 
@@ -3325,7 +3326,8 @@ and a page that could not be read is asked for again after two seconds.
   program without one, the card shows a flat tile in the channel's colour.
   Decoding a hash to a texture costs a node and a bitmap a card on the render
   thread for a blur that a ten-foot screen shows for a fraction of a second.
-- Arrows move through the cards. Up from the first row goes to Filter.
+- Arrows move through the cards. Up from the first row, or from a page that a
+  filter or a failed read left empty, goes to Filter.
   OK watches the channel: a card is what the channel shows now. Play opens the
   program's details, as on Apple TV. `*` opens the channel's options, where
   Program details, the favorite toggle and Collections are; a card has no
@@ -3631,7 +3633,9 @@ the rules in `source/tv/live.bs`.
   the same way (`components/tv/channelWalk.bs`). In a lineup with no other
   channel the arrows are left out.
 - **Nothing the viewer paused plays again by itself.** A session that ends
-  during a pause is not started again until Play, however it ended. Neither is
+  during a pause is not started again until Play, however it ended, unless
+  the viewer may no longer watch it (`access_changed`, `profile_changed`,
+  `signed_out`): then the picture goes, and there is no Play. Neither is
   one that Pause meets while the channel is being brought back: what is left
   of the buffer, or the last picture, stays, the tries end, and a session on
   its way is released when its answer comes. The same goes for a paused
@@ -3730,6 +3734,10 @@ the tune's answer.
   seeks back to the channel's position when the version is shorter; a longer one
   plays behind it by the difference.
 
+- A channel just opened or stepped to keeps its card, with its name, the
+  program and the channel buttons, until its first picture, as on Apple TV.
+  The next program on the same channel shows none. While the reason a live
+  channel was refused stands at the top left, the channel's banner waits.
 - One program follows another by one road. The slot's end and the file's end
   lead to the same tune, asked once; an answer for another channel or a play
   that is no longer wanted is dropped; the session playing is stopped, with
@@ -3798,9 +3806,12 @@ the tune's answer.
   stop (`components/tv/streamStop.bs`), so it also covers opening a channel
   right after leaving another and switching between a scheduled channel and
   a live channel. It covers every session the player knew, including a live
-  one held for a refused change, but not a live start without an answer. A
-  title that starts over a channel, as from a phone, waits too, for 2 s at
-  most. A start with no clear answer (no response, or a `5xx`) holds up
+  one held for a refused change. A live start without an answer when its
+  player closes counts too, until it is answered and its session stopped,
+  but not for another live start: the server ends one player's unfinished
+  start for its next. A title that starts over a channel, as from a phone,
+  waits for the channel's stop, or for its start that is still out, for 2 s
+  at most. A start with no clear answer (no response, or a `5xx`) holds up
   nothing: the next program, another channel and Back go ahead at once, and
   the request task replays the start and stops the session it finds.
 - Pause and rewind are allowed. No seek passes the channel's position, on

@@ -155,5 +155,21 @@ namespace tests
             end for
             m.assertEqual(card.getChildCount(), count)
         end sub
+
+        @describe("the note at the end of a sheet's row")
+
+        @it("has the room its words need, which are longer in some languages")
+        sub _()
+            widths = []
+            for each note in ["12", "Nicht abspielbar in Ihrer Region"]
+                sheet = m.top.createChild("TvSheetProbe")
+                sheet.model = { title: "Search", rows: [{ key: "a", title: "A", value: note }] }
+                label = sheet.findNode("countLabel")
+                m.assertEqual(label.text, note)
+                widths.Push(label.width)
+                m.top.removeChild(sheet)
+            end for
+            m.assertTrue(widths[0] < 180 and widths[1] > 180, FormatJson(widths))
+        end sub
     end class
 end namespace

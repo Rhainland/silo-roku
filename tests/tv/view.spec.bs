@@ -85,6 +85,19 @@ namespace tests
             m.assertEqual([tile.kind, tile.title, tile.focused], ["cluster", "5 short programs", true])
         end sub
 
+        @it("counts no gap and no unlisted time among the short programs")
+        sub _()
+            t = tests.tvData.start()
+            gap = { s: t + 60, e: t + 120, p: invalid }
+            unlisted = tests.tvData.program("a", t + 120, t + 180)
+            unlisted.p.unlisted = true
+            cells = [tests.tvData.program("a", t, t + 60), gap, unlisted, tests.tvData.program("a", t + 180, t + 240)]
+            tile = tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: cells }], t, 0, t, m.clock(), m.strings()).rows[0].tiles[0]
+            m.assertEqual([tile.kind, tile.title], ["cluster", "2 short programs"])
+            tile = tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: [gap, unlisted] }], t, 0, t + 60, m.clock(), m.strings()).rows[0].tiles[1]
+            m.assertEqual(tile.title, "Nothing scheduled")
+        end sub
+
         @describe("the program in focus")
 
         @it("names the program with its own times, and says when it is on now or another day")

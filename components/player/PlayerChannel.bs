@@ -158,6 +158,8 @@ sub channelBegin(entry as Object)
         ' OK repeats buttonStep, the step of the on-screen channel button
         ' that chose it (0 for a step by key).
         arriving: false,
+        ' No picture of this channel came yet.
+        unseen: true,
         buttonStep: 0,
         ' The channels that had a picture here, oldest first, for the live
         ' player's history.
@@ -240,6 +242,7 @@ sub channelCameBack(told as Object)
     timer.setFields({ id: "refusedTimer", duration: REFUSED_CARD_SECONDS })
     timer.observeField("fire", "onRefusedTimer")
     timer.control = "start"
+    channelChrome()
     speak(told.title + ". " + told.body)
     for i = 1 to Abs(told.more)
         channelStep(Sgn(told.more), c.buttonStep <> 0)
@@ -249,6 +252,7 @@ end sub
 sub onRefusedTimer()
     card = m.top.findNode("refusedCard")
     if card <> invalid then m.top.findNode("channelLayer").removeChild(card)
+    if m.channel <> invalid and not m.channel.leaving then channelChrome()
 end sub
 
 ' The player is leaving: nothing more is tuned or started.
@@ -898,7 +902,17 @@ end sub
 
 function channelWaiting() as Boolean
     c = m.channel
-    return c.shown <> invalid and c.shown.status <> "disabled" and tv.player.card(c.shown, c.startFailed) <> invalid
+    return c.shown <> invalid and c.shown.status <> "disabled" and channelCard() <> invalid
+end function
+
+' The card for what the channel and its play say now, or invalid. A channel just
+' opened or stepped to tunes until its first picture, as on Apple TV: its
+' name and the buttons stay while the program loads.
+function channelCard() as Dynamic
+    c = m.channel
+    card = tv.player.card(c.shown, c.startFailed)
+    if card = invalid and c.unseen and util.isObject(c.shown) then card = tv.player.card({ status: "tuning" })
+    return card
 end function
 
 sub waitingKey(key as String)
@@ -932,7 +946,7 @@ function channelCardAction() as String
     c = m.channel
     if util.contains(tv.player.waitingActions(channelCanStep()), c.cardAction) then return c.cardAction
     if c.arriving and c.buttonStep <> 0 and channelCanStep() then return tv.player.stepButton(c.buttonStep)
-    card = tv.player.card(c.shown, c.startFailed)
+    card = channelCard()
     if c.next <> invalid and util.isTrue(card.waits) and c.next.s - channelServerSeconds() > tv.player.LONG_WAIT_SECONDS then return "guide"
     return "channels"
 end function
@@ -1035,6 +1049,7 @@ sub channelTune(channel as Object)
     c.station = channel
     c.airing = ""
     c.arriving = true
+    c.unseen = true
     c.pending = invalid
     channelUnpause()
     c.failures = 0
@@ -1137,7 +1152,7 @@ end sub
 ' start failed.
 function channelCardShown() as Boolean
     c = m.channel
-    return c <> invalid and c.zap = invalid and tv.player.card(c.shown, c.startFailed) <> invalid
+    return c <> invalid and c.zap = invalid and channelCard() <> invalid
 end function
 
 ' Whether the channel's own overlay takes the remote: a card, or a start with
@@ -1178,7 +1193,11 @@ sub channelChrome()
     if c = invalid or m.closed then return
     now = c.wallMs()
     shown = c.shown
-    card = tv.player.card(shown, c.startFailed)
+    if c.unseen and util.isObject(shown) and shown.status = "on_air" and c.pending = invalid and c.playKey = shown.playKey and m.state <> invalid and m.titlePlayed = true and not m.done
+        c.unseen = false
+        applyFocus()
+    end if
+    card = channelCard()
     ' A channel being zapped to shows its name alone until it is tuned.
     zapping = c.zap <> invalid
     if zapping then card = invalid
@@ -1255,6 +1274,8 @@ sub channelChrome()
     end if
     ' The card says its own text; the banner under it stays quiet.
     if card <> invalid then banner.spoken = ""
+    ' Why a live channel was refused stands in the banner's place.
+    if m.top.findNode("refusedCard") <> invalid then banner.shown = false
     channelDraw("banner", banner)
     channelLogoDraw()
     if onAir

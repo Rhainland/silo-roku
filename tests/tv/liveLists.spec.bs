@@ -167,6 +167,25 @@ namespace tests
             m.assertEqual(tests.scene.nav().Peek().params.channel.channelId, "c9")
         end sub
 
+        @it("closes when the lineup becomes another one while it is open")
+        sub _()
+            node = m.playing()
+            m.switchTo("c1")
+            m.ready("c1")
+            node.callFunc("probeVideo", { state: "playing" })
+            node.callFunc("probePress", "recent")
+            m.assertNotInvalid(node.callFunc("probeView").sheet)
+            node.callFunc("probeFrame", { kind: "tv.guide_changed", revision: invalid })
+            node.callFunc("probeEvents")
+            lineup = m.liveLineup()
+            lineup.lineup_revision = "rev-2"
+            for each read in m.waiting("/api/v2/tv/channels")
+                if read.request.query.limit = tv.api.ON_NOW_LIMIT then tests.scene.answer(read, lineup)
+            end for
+            m.assertInvalid(node.callFunc("probeView").sheet)
+            m.assertTrue(node.callFunc("surfOpen"))
+        end sub
+
         @it("is empty once the lineup is another one")
         sub _()
             node = m.playing()
