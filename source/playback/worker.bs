@@ -49,7 +49,10 @@ import "pkg:/source/playback/options.bs"
 ' playback lane with no owner, so the player's teardown never cancels them.
 ' A start waits for the plan_summary route events sent before it, at most a
 ' second (api.scheduler's afterSummary), so the server reads the ended
-' plan's headroom before it plans the next one.
+' plan's headroom before it plans the next one. A start that follows a
+' session of the same player (command.ended_session) waits until that
+' session's stop was tried, at most START_HOLD_MS: the server counts the old
+' stream until then, and refuses the new one at the account's limit.
 '
 ' Bodies: a command with bodyText is sent byte for byte under the same
 ' identifiers. Otherwise the body is built here once, from this start's probe
@@ -74,6 +77,7 @@ namespace playback.worker
     const ROUTE_EVENTS_PATH = "/api/v2/playback/route-events"
     const SESSION_PATH = "/api/v2/playback/"
     const REQUEST_TIMEOUT_MS = 15000
+    const START_HOLD_MS = 15000
     ' Capabilities are reused for this long, then revalidated with
     ' If-None-Match (the server sends a strong ETag).
     const CAPABILITIES_TTL_MS = 600000
@@ -91,8 +95,10 @@ namespace playback.worker
     ' requestId (the start in flight, or ""), orphaned, tries, retryAt }.
     ' held: { input, since, at } for each progress operation waiting for
     ' another session's request for its title (postProgress).
+    ' heldStarts: { input, at, until } for each start waiting for the stop of
+    ' its player's session before.
     function create() as Object
-        return { ops: {}, nextId: 0, capabilities: invalid, ladders: {}, jobs: playback.jobs.create(), deferred: invalid, refusedAudio: [], contexts: {}, contextOrder: [], starts: [], held: [] }
+        return { ops: {}, nextId: 0, capabilities: invalid, ladders: {}, jobs: playback.jobs.create(), deferred: invalid, refusedAudio: [], contexts: {}, contextOrder: [], starts: [], held: [], heldStarts: [] }
     end function
 
     ' Whether requestId is a request built here, whose result goes to settled().
@@ -121,7 +127,13 @@ namespace playback.worker
         ' While an identity change waits, the identity that is leaving starts
         ' nothing new; replays of what is in flight still go.
         if (op = "start" or op = "replan") and departing(state, command.fence) and not playback.values.isText(command.bodyText) then return [reply(answer(input, "fenced", 0))]
-        if op = "start" then return startPlayback(state, input, env)
+        if op = "start"
+            if startWaits(state, command)
+                state.heldStarts.Push({ input: input, at: env.now, until: env.now + START_HOLD_MS })
+                return [logged("debug", "start waits for the stop of the session before it", invalid)]
+            end if
+            return startPlayback(state, input, env)
+        end if
         if op = "replan" then return replan(state, input, env)
         if op = "progress" then return postProgress(state, input, env)
         if op = "orphanStart" then return orphanStart(state, input, env)
@@ -142,9 +154,8 @@ namespace playback.worker
         if op.kind = "progress" then playback.jobs.landLive(state.jobs, request.requestId)
         if op.kind = "progress" or op.kind = "replan"
             command = op.input.command
-            ' The reducer gives up a session the server no longer has, and
-            ' never stops it: neither is it stopped here when its player
-            ' leaves (hardware run 8, defect 3).
+            ' The reducer settles a session the server no longer has: it is
+            ' not stopped here when its player leaves (hardware run 8, defect 3).
             if kind = "notFound" or kind = "ended" or kind = "pausedTimeout" then forgetSession(state, util.text(command.session_id))
             ' A post of an identity that has gone retires nothing.
             if op.kind = "progress" and kind = "ok" and isLive(command.fence, env)
@@ -183,6 +194,7 @@ namespace playback.worker
         decisions.Append(releaseStarts(state, liveIdentities(env)))
         decisions.Append(replayOrphans(state, env))
         decisions.Append(releaseHeld(state, env))
+        decisions.Append(releaseHeldStarts(state, env))
         for each identity in liveIdentities(env)
             for each job in playback.jobs.due(state.jobs, env.now, identity)
                 decisions.Push(submit(jobRequest(state, job)))
@@ -201,6 +213,11 @@ namespace playback.worker
         for each entry in state.starts
             if awaitsReplay(entry) and (wake = invalid or entry.retryAt < wake) then wake = entry.retryAt
         end for
+        for each entry in state.heldStarts
+            due = entry.at
+            if startWaits(state, entry.input.command) then due = entry.until
+            if wake = invalid or due < wake then wake = due
+        end for
         ahead = []
         for each entry in state.held
             if waits(state, entry.input.command, ahead)
@@ -217,8 +234,9 @@ namespace playback.worker
     ' dropped, their password and PIN discarded, and answered cancelled. A
     ' sign-out is the one exception: the viewer asked to leave this device's
     ' session, and it runs whatever becomes of the screen that asked. A
-    ' released owner's start still reading capabilities is answered cancelled
-    ' too, and never sent; its other starts pass to this file.
+    ' released owner's start that waits for a stop or still reads capabilities
+    ' is answered cancelled too, and never sent; its other starts pass to this
+    ' file.
     function cancel(state as Object, rule as Object, env as Object) as Object
         key = "requestId"
         reason = "request"
@@ -246,6 +264,7 @@ namespace playback.worker
             if kept.Count() = 0 then state.deferred = invalid
         end if
         if key <> "owner" then return decisions
+        decisions.Append(dropHeldStarts(state, "owner", target, reason))
         for each id in state.ops
             op = state.ops[id]
             if op.kind = "capabilities" and util.text(op.input.owner) = target then decisions.Append(releaseRead(op, reason))
@@ -261,6 +280,50 @@ namespace playback.worker
     end function
 
     ' --- Start ----------------------------------------------------------------
+
+    ' Whether a start waits for the stop of its player's session before. A
+    ' replay never does: its first send has waited.
+    function startWaits(state as Object, command as Object) as Boolean
+        if playback.values.isText(command.bodyText) or not playback.values.isText(command.ended_session) then return false
+        return playback.jobs.stopUntried(state.jobs, command.ended_session)
+    end function
+
+    ' Sends the held starts whose stop was tried or whose time is up, and
+    ' answers fenced those of an identity that has gone or is leaving.
+    function releaseHeldStarts(state as Object, env as Object) as Object
+        decisions = []
+        kept = []
+        for each entry in state.heldStarts
+            command = entry.input.command
+            if not isLive(command.fence, env) or departing(state, command.fence)
+                decisions.Push(reply(answer(entry.input, "fenced", 0)))
+            else if env.now < entry.until and startWaits(state, command)
+                kept.Push(entry)
+            else
+                decisions.Append(startPlayback(state, entry.input, env))
+            end if
+        end for
+        state.heldStarts = kept
+        return decisions
+    end function
+
+    ' Answers cancelled the held starts of an owner or an attempt; they are
+    ' never sent.
+    function dropHeldStarts(state as Object, rule as String, target as String, reason as String) as Object
+        decisions = []
+        kept = []
+        for each entry in state.heldStarts
+            value = util.text(entry.input.owner)
+            if rule = "attempt" then value = util.text(entry.input.command.playback_attempt_id)
+            if value = target
+                decisions.Push(reply(api.response.failure(entry.input, "cancelled", reason)))
+            else
+                kept.Push(entry)
+            end if
+        end for
+        state.heldStarts = kept
+        return decisions
+    end function
 
     ' Capabilities (cached per server and profile), then the probe and the
     ' body. A replay sends the stored text and answers with the context it
@@ -496,7 +559,8 @@ namespace playback.worker
 
     ' The player lets go of a start and may send its next one, which would
     ' settle this one too (trackStart) if it still were that player's. A start
-    ' whose capabilities are still being read has not been sent, and never is.
+    ' that waits for a stop or whose capabilities are still being read has not
+    ' been sent, and never is.
     function orphanStart(state as Object, input as Object, env as Object) as Object
         attemptId = util.text(input.command.playback_attempt_id)
         if attemptId = "" then return [reply(answer(input, "rejected", 0))]
@@ -506,6 +570,7 @@ namespace playback.worker
             entry.owner = ""
             orphan(entry, env)
         end if
+        decisions.Append(dropHeldStarts(state, "attempt", attemptId, "request"))
         for each id in state.ops
             op = state.ops[id]
             if op.kind = "capabilities" and util.isObject(op.input.command) and util.text(op.input.command.playback_attempt_id) = attemptId then decisions.Append(releaseRead(op, "request"))

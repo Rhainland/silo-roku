@@ -815,6 +815,66 @@ namespace tests
             m.assertEqual(tests.sessions.count(loop, "start /api/v2/playback/s-1"), 1, "the stop is not tried again")
         end sub
 
+        ' A player's next start right behind the stop of its session s-1, with
+        ' the capabilities known. Gives the running stop's request ID.
+        function restarted(loop as Object, owner = "player-1" as String) as String
+            tests.sessions.respond(loop, m.started(loop, "p0"), 503)
+            loop.worker.starts = []
+            tests.sessions.send(loop, { requestId: "j1", playback: "job", job: { kind: "stop", id: "s-1:stop", fence: m.fence(loop, "s-1"), sessionId: "s-1", sequence: invalid, uncertain: false, bodyText: "{}" } })
+            command = m.startCommand(loop)
+            command.playback_attempt_id = "attempt-0002"
+            command.ended_session = "s-1"
+            tests.sessions.send(loop, { requestId: "p1", owner: owner, playback: "start", command: command })
+            return tests.sessions.runningId(loop, "/api/v2/playback/s-1")
+        end function
+
+        @it("sends a start only once the stop of the session it replaces was tried, for an account limited to one stream")
+        sub _()
+            for each status in [200, 404, 503]
+                loop = m.signedIn()
+                stopId = m.restarted(loop)
+                tests.sessions.tick(loop, 1000)
+                m.assertInvalid(tests.sessions.runningId(loop, "/api/v2/playback/start"), "the server still counts s-1")
+                tests.sessions.respond(loop, stopId, status, {})
+                m.assertEqual(playback.worker.nextWake(loop.worker), 0, "due at once")
+                tests.sessions.tick(loop)
+                m.assertNotInvalid(tests.sessions.runningId(loop, "/api/v2/playback/start"), "status " + status.ToStr())
+                m.assertInvalid(loop.delivered.p1)
+            end for
+        end sub
+
+        @it("sends the start when the stop takes too long, or when no stop is on its way")
+        sub _()
+            worker = playback.worker.create()
+            fence = { server: "https://silo.example", account: "1", profile: "p-owner" }
+            command = { fence: fence, playback_attempt_id: "a-2", ended_session: "s-1" }
+            m.assertFalse(playback.worker.startWaits(worker, command), "the stop is done")
+            playback.worker.operation(worker, { requestId: "j1", playback: "job", job: m.titleStop(fence, "s-1", 8, 480) }, m.envAt(fence, 0))
+            m.assertTrue(playback.worker.startWaits(worker, command))
+            m.assertEqual(m.submitted(playback.worker.operation(worker, { requestId: "p1", playback: "start", command: command }, m.envAt(fence, 10))), [])
+            m.assertEqual(playback.worker.nextWake(worker), 10 + playback.worker.START_HOLD_MS)
+            m.assertEqual(m.submitted(playback.worker.tick(worker, m.envAt(fence, 5000))), [])
+            sent = m.submitted(playback.worker.tick(worker, m.envAt(fence, 10 + playback.worker.START_HOLD_MS)))
+            m.assertEqual([sent.Count(), sent[0].path], [1, "/api/v2/playback/capabilities"], "a start begins with its capabilities")
+        end sub
+
+        @it("never sends a start that still waits when its player leaves")
+        sub _()
+            loop = m.signedIn()
+            stopId = m.restarted(loop)
+            tests.sessions.cancel(loop, { owner: "player-1" })
+            m.assertEqual(loop.delivered.p1.error.kind, "cancelled")
+            loop2 = m.signedIn()
+            stopId2 = m.restarted(loop2)
+            tests.sessions.send(loop2, { requestId: "o1", playback: "orphanStart", command: { fence: m.fence(loop2), playback_attempt_id: "attempt-0002" } })
+            m.assertEqual(loop2.delivered.p1.error.kind, "cancelled")
+            for each entry in [[loop, stopId], [loop2, stopId2]]
+                tests.sessions.respond(entry[0], entry[1], 200, {})
+                tests.sessions.tick(entry[0], 20000)
+                m.assertInvalid(tests.sessions.runningId(entry[0], "/api/v2/playback/start"))
+            end for
+        end sub
+
         ' The stop of s-1 and a progress post of s-2 for the title c-1.
         function titleStopJob(loop as Object) as Object
             fence = m.fence(loop, "s-1")

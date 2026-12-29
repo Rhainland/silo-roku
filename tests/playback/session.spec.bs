@@ -466,7 +466,7 @@ namespace tests
             m.send(state, env, { type: "tick" })
             cmds = m.progressResult(state, env, "notFound")
             m.assertEqual(m.types(cmds), ["job", "start"], "a restarted server counts the session until its stop")
-            m.assertEqual([cmds[0].job.kind, cmds[0].job.sessionId], ["stop", "s-1"])
+            m.assertEqual([cmds[0].job.kind, cmds[0].job.sessionId, cmds[1].ended_session], ["stop", "s-1", "s-1"], "and the start waits for it")
             m.assertEqual(cmds[1].start_position, tests.dbl(1234.5))
             m.assertEqual(cmds[1].selected_tracks, { audio: { id: "audio-1", index: 1 } })
             m.assertEqual(cmds[1].intent, { file_id: "file-1" })

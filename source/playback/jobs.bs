@@ -161,6 +161,14 @@ namespace playback.jobs
         return dropped
     end function
 
+    ' Whether a stop of sessionId has yet to end its first try.
+    function stopUntried(state as Object, sessionId as String) as Boolean
+        for each item in state.queue
+            if item.sessionId = sessionId and item.kind = "stop" then return item.sending or item.tries = 0
+        end for
+        return false
+    end function
+
     ' The request that waits for the job's first try to end (its waiter), once;
     ' "" for none.
     function takeWaiter(state as Object, id as String) as String

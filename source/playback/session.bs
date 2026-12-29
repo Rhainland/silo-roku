@@ -1576,7 +1576,11 @@ namespace playback.session
             ' Also a session the server answered 404 for: after its restart it
             ' forgets the session but counts its stream until the stop, and
             ' would refuse this start at the account's limit. One that is
-            ' really gone answers the stop 404 too, which ends the job.
+            ' really gone answers the stop 404 too, which ends the job. The
+            ' start names the session, so that it waits for the stop's answer
+            ' (playback.worker).
+            request.Delete("endedSession")
+            if state.attempt <> invalid and playback.values.isText(state.attempt.sessionId) then request.endedSession = state.attempt.sessionId
             retire(state, env, out, true)
             beginAttempt(state, request, env, out)
             return
@@ -1703,6 +1707,7 @@ namespace playback.session
         command = { type: "start", fence: playback.values.copy(state.attempt.fence), playback_attempt_id: id, retry: false, intent: request.intent, quality_preference: state.quality, stereoAacRestart: state.attempt.stereoAacRestart, refreshCapabilities: util.isTrue(request.refreshCapabilities) }
         if util.isNumber(request.startPosition) then command.start_position = playback.values.roundMs(request.startPosition)
         if request.tracks <> invalid then command.selected_tracks = request.tracks
+        if playback.values.isText(request.endedSession) then command.ended_session = request.endedSession
         ' On Auto, the connection's speed reading the player had at the
         ' play (request.estimate); the server fills in its own otherwise.
         if state.quality = "auto" and util.isNumber(request.estimate)

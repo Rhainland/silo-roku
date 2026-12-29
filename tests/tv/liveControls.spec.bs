@@ -67,6 +67,15 @@ namespace tests
             node.callFunc("pressKey", "OK")
             view = node.callFunc("probeLive")
             m.assertEqual([view.open, view.hud.shown, view.hud.selected], [true, true, "pause"])
+            ' Also when another key brings them back after the viewer had moved
+            ' to Full Guide.
+            for i = 1 to 3
+                node.callFunc("pressKey", "right")
+            end for
+            m.assertEqual(node.callFunc("probeLive").hud.selected, "guide")
+            node.callFunc("pressKey", "back")
+            node.callFunc("pressKey", "replay")
+            m.assertEqual(node.callFunc("probeLive").hud.selected, "pause")
         end sub
 
         @it("shows no live mark beside a channel that is not tuned yet")

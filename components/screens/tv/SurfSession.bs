@@ -685,7 +685,7 @@ sub onLiveTimer()
         showLiveHud()
     end if
     if s.show and s.playing and not s.paused and now >= s.hideAt and s.zap = invalid and s.seek = invalid and m.drawer = invalid and not CreateObject("roDeviceInfo").IsAudioGuideEnabled()
-        s.show = false
+        hideLiveControls()
         showLiveHud()
     end if
     ' A step that waits for a connection.
@@ -1086,6 +1086,12 @@ function liveEntry(buttons as Object) as String
     if first = "pause" or first = "retry" then return first
     return "channels"
 end function
+
+' Whatever brings the controls back, a key or a stall, they open anew.
+sub hideLiveControls()
+    m.stream.show = false
+    m.stream.selected = liveEntry(liveButtons())
+end sub
 
 function liveButtons() as Object
     s = m.stream

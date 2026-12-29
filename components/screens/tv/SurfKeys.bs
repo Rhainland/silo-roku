@@ -31,14 +31,13 @@ function surfKey(key as String, press as Boolean) as Boolean
             closeLive()
             return true
         end if
-        s.show = false
+        hideLiveControls()
     else if key = "options"
         openCaptions()
         return true
     else if key = "play"
         if s.failed then surfWatch(s.channel) else livePause()
     else if not s.show
-        s.selected = liveEntry(liveButtons())
         s.show = true
     else if key = "left" or key = "right"
         moveLiveButton(key)
