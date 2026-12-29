@@ -489,6 +489,16 @@ namespace tests
             m.assertEqual(rows.callFunc("focusKey").row, "r20")
         end sub
 
+        @it("leaves a row its library, which Explore all opens titles in")
+        sub _()
+            home = m.opened()
+            tests.scene.answer(tests.scene.last("/api/v2/home/layout"), { sections: [{ id: "one", section_type: "recently_added", title: "one" }] })
+            body = m.section("one")
+            body.library_id = "lib-1"
+            tests.scene.answer(tests.scene.last("/api/v2/home/sections/one/items"), body)
+            m.assertEqual(home.findNode("rows").findNode("list").content.getChild(0).libraryId, "lib-1")
+        end sub
+
         @it("comes in when a row before it leaves room")
         sub _()
             home = m.opened()

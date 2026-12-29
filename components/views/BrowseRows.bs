@@ -838,6 +838,8 @@ sub moveCards(row as Object, from as Object)
     row.removeChildrenIndex(row.getChildCount(), 0)
     row.appendChildren(from.getChildren(-1, 0))
     row.totalCount = from.totalCount
+    ' Explore all opens its titles in the library the row is over.
+    row.libraryId = from.libraryId
     ' The server names some rows after what they drew (Editorial Spotlight),
     ' which a layout header does not say.
     if from.title <> "" then row.title = from.title

@@ -173,7 +173,9 @@ sub onFound(event as Object)
     checkSearch(m.check, util.isTrue(m.found.partial))
     m.answered = true
     m.config.clock.now = tv.time.serverSeconds(tv.time.wallMs(), tv.time.offsetMs(m.found.serverTime, tv.time.wallMs()))
+    before = m.sections
     m.sections = sorted(m.found.items)
+    keepPlaces(before)
     m.found = invalid
     keepZone()
     draw()
@@ -207,6 +209,24 @@ function sorted(items as Object) as Object
     end for
     return out
 end function
+
+' Each row stays on the channel it was on, as the server is asked again while
+' it looks on.
+sub keepPlaces(before as Object)
+    for each old in before
+        if old.at < old.items.Count()
+            id = old.items[old.at].channel.id
+            for each section in m.sections
+                at = -1
+                if section.key = old.key then at = tv.onNow.indexOf(section.items, id)
+                if at >= 0
+                    section.at = at
+                    section.first = old.first
+                end if
+            end for
+        end if
+    end for
+end sub
 
 ' Focus stays where it was as far as that is still there.
 sub keepZone()

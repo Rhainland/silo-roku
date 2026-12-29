@@ -126,6 +126,21 @@ namespace tests
             m.assertEqual([rows[0].ids, rows[1].ids, rows[2].ids], [["n0", "n1"], ["o0"], ["l0"]])
         end sub
 
+        @it("keeps the viewer's card when the server is asked again")
+        sub _()
+            node = m.page()
+            body = m.found(3, 0, 0)
+            body.search_partial = true
+            tests.scene.answer(m.reads().Peek(), body)
+            for i = 1 to 3
+                node.callFunc("pressKey", "right")
+            end for
+            m.assertEqual(m.focusOf(node), "channels 2")
+            node.callFunc("onAgain")
+            tests.scene.answer(m.reads().Peek(), m.found(3, 1, 0))
+            m.assertEqual(m.focusOf(node), "channels 2")
+        end sub
+
         @it("keeps what it found when the rest fails or is of another list")
         sub _()
             for each way in ["fails", "changed"]
