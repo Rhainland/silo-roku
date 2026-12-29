@@ -53,7 +53,8 @@ import "pkg:/source/util/values.bs"
 ' channel's colour until a picture arrives (spec section 5.12).
 '
 ' An on-now item's on is { p, sum } for the program on air (sum invalid
-' without a summary), or invalid with nothing on; next is { s, title } for
+' without a summary), or invalid with nothing on; next is
+' { id, itemId, s, e, title } (itemId "" and e invalid when not sent) for
 ' what follows, or invalid.
 namespace tv.map
     function isKind(kind as String) as Boolean

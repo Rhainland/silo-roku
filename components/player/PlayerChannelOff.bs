@@ -28,6 +28,13 @@ end function
 sub channelPlanLoaded(_plan as Object, _fileId as String)
 end sub
 
+sub channelStopSent(_handle as Object)
+end sub
+
+function channelHoldsStart() as Boolean
+    return false
+end function
+
 sub channelStartFailed(_retryable as Boolean)
 end sub
 

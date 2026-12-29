@@ -3,6 +3,9 @@
     <interface>
         <function name="open" />
         <function name="closeDrawer" />
+        <!-- The program the player shows on the tuned channel (tv.map's), so
+             the channel's row never names an older one. -->
+        <field id="program" type="assocarray" onChange="onProgram" />
         <field id="searching" type="boolean" />
         <field id="tvDisabled" type="boolean" />
         <field id="choice" type="assocarray" alwaysNotify="true" />

@@ -319,6 +319,29 @@ namespace tests
             m.assertTrue(drawer.choice.live)
         end sub
 
+        @it("moves its rows on when a program ends, and the tuned one with the player, before it reads again")
+        sub _()
+            node = m.opened()
+            drawer = node.createChild("TvDrawerProbe")
+            drawer.callFunc("open", { owner: "test", channel: { id: "c1" } })
+            now = tv.time.secondsOf(tv.time.wallMs())
+            ' Read just before c1's and c2's programs ended; what follows c1 is
+            ' not known.
+            tuned = tests.tvData.onNowWire("c1", "2", now - 1800, now - 1)
+            tuned.Delete("next")
+            tests.scene.answer(m.one("/api/v2/tv/on-now"), { items: [tuned, tests.tvData.onNowWire("c2", "3", now - 1800, now - 1)], position: { offset: 0, total: 2 }, server_time: tv.time.formatSeconds(now), lineup_revision: "rev" })
+            rows = drawer.callFunc("probeRows")
+            m.assertEqual([rows[0].title, rows[1].title], ["Show c1", "Later on c2"])
+            drawer.program = { id: "new", title: "New program", sub: "", season: -1, episode: -1, s: now - 1, e: now + 1800 }
+            m.assertEqual(drawer.callFunc("probeRows")[0].title, "New program")
+            ' The program before never comes back over a newer row.
+            drawer.program = { id: "old", title: "Old program", sub: "", season: -1, episode: -1, s: now - 3600, e: now + 1800 }
+            m.assertEqual(drawer.callFunc("probeRows")[0].title, "Show c1")
+            m.assertEqual(m.waiting("/api/v2/tv/on-now").Count(), 0)
+            drawer.callFunc("probeWaited", 20)
+            m.assertEqual(m.waiting("/api/v2/tv/on-now").Count(), 1)
+        end sub
+
         @it("ignores a delayed drawer search and lets the viewer act on the newest result")
         sub _()
             node = m.opened()

@@ -885,6 +885,7 @@ sub onPreferencesTimer()
 end sub
 
 sub beginWaiting()
+    if inChannel() and channelHoldsStart() then return
     intent = m.waiting
     m.waiting = invalid
     m.preferencesTimer.control = "stop"
@@ -949,12 +950,8 @@ sub watchRead(handle as Object)
         return
     end if
     m.watch = result.body
-    if m.preferencesRead
-        begin(intent)
-    else
-        m.waiting = intent
-        m.preferencesTimer.control = "start"
-    end if
+    m.waiting = intent
+    if m.preferencesRead then beginWaiting() else m.preferencesTimer.control = "start"
 end sub
 
 ' Resume starts 7 s before the saved position, Start Over at 0, and a title
@@ -1131,7 +1128,11 @@ sub execute(command as Object)
             m.top.getScene().callFunc("connectionRecovery", Val(command.body.diagnostics.headroom_kbps), Val(command.body.diagnostics.clean_played_ms))
         end if
     else if t = "job"
-        api.playback.job(command, api.newHandle(m.top.owner))
+        handle = api.newHandle(m.top.owner)
+        ' A channel's next start waits for the stop (PlayerChannel.bs).
+        awaited = inChannel() and command.job.kind = "stop"
+        if awaited then channelStopSent(handle)
+        api.playback.job(command, handle, awaited)
     else if t = "orphanStart"
         api.playback.orphanStart(command, api.newHandle(m.top.owner))
     else if t = "load"

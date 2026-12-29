@@ -161,6 +161,16 @@ namespace playback.jobs
         return dropped
     end function
 
+    ' The request that waits for the job's first try to end (its waiter), once;
+    ' "" for none.
+    function takeWaiter(state as Object, id as String) as String
+        index = indexOf(state, id)
+        if index < 0 then return ""
+        waiter = util.text(state.queue[index].waiter)
+        state.queue[index].Delete("waiter")
+        return waiter
+    end function
+
     ' Records a try's result, a playback.results kind. A retryable result
     ' schedules the next try; anything else removes the job. A stop answered
     ' 404 is done (the session had already ended). Returns {id, kind, reason}

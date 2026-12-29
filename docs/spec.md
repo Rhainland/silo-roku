@@ -3627,8 +3627,14 @@ the tune's answer.
   it is at most 30 s old; otherwise the projection is read as always. A channel
   change, the end of playback or a schedule change cancels it, and so does
   memory pressure, which empties that lane.
-- One program follows another only once the session before has sent its
-  stop. A start that got no clear answer (no response, or a `5xx`) holds up
+- One play follows another only once the server has answered the stop of the
+  session before, so an account limited to one stream is not refused on a quick
+  channel change. A start still in flight when the channel changes is waited for,
+  and so is the stop of the session it brings. The next program is tuned and read
+  meanwhile, and its position is worked out after the wait. A further change
+  drops the waiting play at once. A stop that fails, or has no answer within
+  15 s, ends the wait: the server then decides whether it admits the stream. A
+  start that got no clear answer (no response, or a `5xx`) holds up
   nothing: the next program, another channel and Back go ahead at once, and
   the request task replays the start and stops the session it finds.
 - Pause and rewind are allowed. No seek passes the channel's position, on any
@@ -3642,6 +3648,10 @@ the tune's answer.
   includes the playing program’s details under the preview, even while
   browsing a different station. Back from a scheduled preview restores
   playback and focus to Full Guide.
+- The channel list moves on by itself: when a program on screen ends, its row
+  names what follows from the same read, and the channel's own row follows the
+  program the player shows. It is read again then, at most every 20 s, and
+  every 30 s otherwise (`TvDrawer`).
 - Down and Left with controls hidden open Channels. Up and channel keys
   step the lineup after 300 ms. Opening Channels cancels a pending step.
   A selection that needs a live session returns to the guide to start it.

@@ -7,6 +7,20 @@ namespace tests
     ' A channel's player whose starts the spec answers for ApiTask.
     class ChannelSessionSuite extends tests.ChannelPlayerSuite
 
+        ' As the suite before, once the server has answered the stop that the
+        ' next start waits for.
+        override sub watchable(itemId as String, fileIds as Object, items = [] as Object)
+            m.stopped()
+            super.watchable(itemId, fileIds, items)
+        end sub
+
+        ' ApiTask's answer to every stop waiting: it was tried.
+        sub stopped()
+            for each entry in tests.scene.sent()
+                if util.text(entry.request.playback) = "job" and entry.handle.status = "" then tests.scene.deliver(entry.handle, { requestId: "r1", ok: true, status: 200, headers: {}, body: { kind: "ok", status: 200 }, error: invalid }, "ok")
+            end for
+        end sub
+
         ' The start commands the player handed to ApiTask.
         function starts() as Object
             out = []

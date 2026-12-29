@@ -34,9 +34,11 @@ import "pkg:/source/tv/ui.bs"
 ' (the tune names a file, the player needs its watch projection), then the
 ' player's own start (loadWatch, begin). One program follows another by
 ' the same road Up Next takes (m.advance): the session playing stops with
-' its stop job, and only once the reducer is done does the next play
-' start, so two sessions never overlap. Only a start the server gave no
-' clear answer is not waited for: ApiTask finds out what became of it. An
+' its stop job, and only once the reducer is done is the next play read, and
+' only once that stop was answered does it start (channelHoldsStart), so two
+' sessions never overlap, also for an account limited to one stream. Only a
+' start the server gave no clear answer is not waited for: ApiTask finds out
+' what became of it. An
 ' answer for a play that is no longer the wanted one is dropped (the
 ' request's playKey).
 '
@@ -78,6 +80,9 @@ const CHANNEL_TICK_MS = 5000
 ' A Timer that fires this much later than it was set for slept with the
 ' device: the channel is checked again.
 const CHANNEL_SLEEP_MS = 45000
+' A stop is waited for this long, a request's own time: the server then
+' decides whether it admits another stream.
+const CHANNEL_STOP_WAIT_MS = 15000
 
 ' Whether this player plays a TV channel: once its entry's channel began.
 function inChannel() as Boolean
@@ -119,6 +124,11 @@ sub channelBegin(entry as Object)
         ' Why the server refused this play, for the viewer, or "".
         reason: "",
         failedAt: 0#,
+        ' The stop on its way (its request's handle) and until when a start
+        ' waits for it, and whether one does.
+        stopSent: invalid,
+        stopBy: 0#,
+        startHeld: false,
         ' The version picked for this play is gone from disk.
         scheduledOnly: false,
         retryAt: invalid,
@@ -332,6 +342,7 @@ sub channelShown(shown as Object)
             c.bannerUntil = now + tv.player.BANNER_MS
             channelRestart()
         end if
+        if c.drawer <> invalid then c.drawer.program = shown.tune.program
     else
         c.pending = invalid
         c.startFailed = ""
@@ -481,8 +492,35 @@ end sub
 sub channelDropStart()
     dropRequests()
     m.waiting = invalid
+    m.channel.startHeld = false
     m.preferencesTimer.control = "stop"
 end sub
+
+' A session's stop goes to ApiTask, which answers handle once it was tried.
+sub channelStopSent(handle as Object)
+    c = m.channel
+    c.stopSent = handle
+    c.stopBy = c.wallMs() + CHANNEL_STOP_WAIT_MS
+    handle.observeField("status", "onChannelStopped")
+end sub
+
+sub onChannelStopped(event as Object)
+    c = m.channel
+    if c.stopSent = invalid or not c.stopSent.isSameNode(event.getRoSGNode()) then return
+    c.stopSent = invalid
+    if c.startHeld then beginWaiting()
+end sub
+
+' Whether a play that is ready to start waits for the stop before it: a
+' server that still counts that stream would refuse a one-stream account.
+' The start's position is worked out after the wait. Another change of
+' channel drops the play that waits, and its own waits for the same stop.
+function channelHoldsStart() as Boolean
+    c = m.channel
+    c.startHeld = c.stopSent <> invalid and c.wallMs() < c.stopBy
+    if c.startHeld then channelSchedule()
+    return c.startHeld
+end function
 
 ' The program's catalog item, which the player's own start reads next.
 sub onChannelProgram(event as Object)
@@ -955,6 +993,7 @@ sub channelOpenList()
     c.drawer.observeField("tvDisabled", "channelTurnedOff")
     dispatchControls({ type: "hide" })
     m.channelOverlay.visible = false
+    if c.shown.status = "on_air" then c.drawer.program = c.shown.tune.program
     c.drawer.callFunc("open", { channel: { id: c.channelId }, owner: m.top.owner })
 end sub
 
@@ -1156,6 +1195,7 @@ sub channelSchedule()
     if c.bannerUntil <> invalid and c.bannerUntil > now then wake = sooner(wake, c.bannerUntil)
     wake = sooner(wake, tv.events.nextWake(c.events))
     wake = sooner(wake, channelPreloadAt(now))
+    if c.startHeld then wake = sooner(wake, c.stopBy)
     if m.state <> invalid and not m.done then wake = sooner(wake, now + CHANNEL_TICK_MS)
     m.channelTimer.control = "stop"
     c.wakeAt = wake
@@ -1199,6 +1239,7 @@ sub onChannelTimer()
             channelRestart()
         end if
     end if
+    if c.startHeld and now >= c.stopBy then beginWaiting()
     preloadAt = channelPreloadAt(now)
     if preloadAt <> invalid and now >= preloadAt then channelPreload(now)
     if stepWaits() then walkAim()

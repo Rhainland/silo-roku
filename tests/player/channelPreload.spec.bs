@@ -65,6 +65,8 @@ namespace tests
             m.assertEqual(m.trail(), ["start"], "nothing starts before the tune names it")
             node.callFunc("probeClock", m.endsAt + 1)
             m.names("prog-2", "4218", "movie-8", m.endsAt, m.endsAt + 1800)
+            m.assertEqual(m.trail(), ["start", "stop s-1"])
+            m.stopped()
             m.assertEqual(m.trail(), ["start", "stop s-1", "start"])
             m.assertEqual([m.starts()[1].intent.fileId, m.reads()], ["4218", 1])
         end sub
@@ -84,6 +86,7 @@ namespace tests
                 if other = "item" then named.item = "movie-9"
                 if other = "file" then named.file = "4219"
                 m.names(named.program, named.file, named.item, named.s, m.endsAt + 1800)
+                m.stopped()
                 m.assertEqual(m.starts().Count(), 1, other + ": nothing starts from them")
                 waiting = m.waiting("/api/v2/watch/" + named.item)
                 m.assertInvalid(waiting[waiting.Count() - 1].request.lane, other + ": read as always")

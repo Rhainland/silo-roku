@@ -9,6 +9,7 @@
         <function name="probeRows" />
         <function name="probeSearch" />
         <function name="probeState" />
+        <function name="probeWaited" />
         <function name="probeSearchWait" />
         <function name="chooseFilter" />
         <function name="editSearch" />
