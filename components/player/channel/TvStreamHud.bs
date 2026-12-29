@@ -36,6 +36,8 @@ sub init()
     m.bannerBody = m.top.findNode("bannerBody")
     m.bannerBody.setFields({ font: theme.font(theme.textStyle.INFO_LINE), width: BANNER_WIDTH - 2 * BANNER_PADDING })
     m.spoken = ""
+    ' The channel and the distance behind live that were said last.
+    m.said = { spoken: "", lag: "" }
 end sub
 
 sub draw()
@@ -55,12 +57,26 @@ sub draw()
     if util.isTrue(model.muted) then m.title.opacity = theme.tv.MUTED
     m.mark = tv.programMark.draw(m.mark, m.panel, m.title, model.mark)
     m.offset.text = util.text(model.offset)
-    drawButtons(model)
+    ' A button that shows with something said waits for its end. A press of
+    ' the viewer's cuts off whatever is being said.
+    queued = util.isTrue(model.talking)
+    if sayNew("spoken", util.text(model.spoken), util.isTrue(model.stepping)) then queued = true
+    if sayNew("lag", util.text(model.lag), true) then queued = true
+    m.said.lag = util.text(model.lag)
+    drawButtons(model, queued)
 end sub
+
+' Says text unless it was the last of its kind. True when it did.
+function sayNew(kind as String, text as String, flush as Boolean) as Boolean
+    if text = "" or text = m.said[kind] then return false
+    m.said[kind] = text
+    say(text, flush)
+    return true
+end function
 
 ' Play, Try again and Go to live from the left, as they concern the
 ' picture; the rest from the right.
-sub drawButtons(model as Object)
+sub drawButtons(model as Object, queued as Boolean)
     for each key in m.pool
         m.pool[key].group.visible = false
     end for
@@ -75,7 +91,7 @@ sub drawButtons(model as Object)
         else
             trailing.Unshift(button)
         end if
-        if model.selected = button.key then sayButton(button.text)
+        if model.selected = button.key then sayButton(button.text, not queued)
     end for
     x = theme.player.RIGHT
     for each button in trailing
@@ -98,11 +114,15 @@ function buttonNode(button as Object) as Object
     return node
 end function
 
-sub sayButton(text as String)
+sub sayButton(text as String, flush as Boolean)
     if m.spoken = text then return
     m.spoken = text
+    say(text, flush)
+end sub
+
+sub say(text as String, flush as Boolean)
     if m.audioGuide = invalid then m.audioGuide = CreateObject("roAudioGuide")
-    if m.audioGuide <> invalid then m.audioGuide.Say(text, true, true)
+    if m.audioGuide <> invalid then m.audioGuide.Say(text, flush, true)
 end sub
 
 ' The dark panel over a picture that stopped, or in place of one that never

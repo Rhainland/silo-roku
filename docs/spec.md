@@ -3555,8 +3555,11 @@ the rules in `source/tv/live.bs`.
 - **Final answers** are not tried again: a stream limit, a stream the server
   cannot play, a repeating clip, an administrator's stop, a replaced session,
   a change of access, sign-in or profile, and any end this version does not
-  know. The panel gives the reason and Try again. The server's own `detail` is
-  never shown.
+  know. The panel gives the reason, and Try again where another try can help.
+  As on Apple TV there is none, and Channels is selected, for a stream the
+  server cannot play or whose source it refuses, conversion that is turned off,
+  a channel that is gone, and a change of access, sign-in or profile. The
+  server's own `detail` is never shown.
 - **Changing channel** works at any time: while a channel opens, with the
   controls up, and after a failure. The new start is sent at once. The last
   session that was `ready` is named as the one to replace, whether or not its
@@ -3596,7 +3599,8 @@ the rules in `source/tv/live.bs`.
   a connection the change is kept: the controls say "Reconnecting to the
   channel" with the new channel's name, or without one while it is not known,
   and the channel is tuned when the server answers. Scheduled channels step
-  the same way (`components/tv/channelWalk.bs`).
+  the same way (`components/tv/channelWalk.bs`). In a lineup with no other
+  channel the arrows are left out.
 - **Nothing the viewer paused plays again by itself.** A session that ends
   during a pause is not started again until Play, however it ended. Neither is
   one that Pause meets while the channel is being brought back: what is left
@@ -3628,6 +3632,10 @@ the rules in `source/tv/live.bs`.
   returns to Channels. History holds up to seven previous stations
   during the visit. Controls stay visible on pause and with Audio Guide
   enabled.
+- Audio Guide says the channel and its program after a tune, each channel that
+  a step names, and after a rewind the distance behind live that the controls
+  show. Nothing is said twice in a row, and a button that shows by itself waits
+  for the end of what is being said.
 - Rewind, Fast Forward and Replay move ten seconds. Presses add up into one
   seek, sent 0.4 s after the last and kept inside the session's window, and
   the controls show how far behind live it lands. Live is where the load

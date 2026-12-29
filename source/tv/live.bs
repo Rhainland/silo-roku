@@ -54,9 +54,10 @@ namespace tv.live
 
     ' ---- Trouble, refusals and endings (docs/spec.md section 5.12)
     '
-    ' A message is { kind, title, body, retry, waitSeconds } with locale keys
-    ' (body "" for none). retry says the player goes on trying by itself;
-    ' waitSeconds is the least it waits because the server said so.
+    ' A message is { kind, title, body, retry, waitSeconds, again } with locale
+    ' keys (body "" for none). retry says the player goes on trying by itself;
+    ' waitSeconds is the least it waits because the server said so. again says
+    ' that a try of the viewer's can help, once the player has stopped.
 
     ' The server or the network did not answer.
     const KIND_CONNECTION = "connection"
@@ -83,7 +84,13 @@ namespace tv.live
     end function
 
     function message(kind as String, title as String, body as String, retry = false as Boolean, waitSeconds = 0 as Integer) as Object
-        return { kind: kind, title: title, body: body, retry: retry, waitSeconds: waitSeconds }
+        return { kind: kind, title: title, body: body, retry: retry, waitSeconds: waitSeconds, again: true }
+    end function
+
+    function hopeless(title as String, body as String) as Object
+        out = message(KIND_FINAL, title, body)
+        out.again = false
+        return out
     end function
 
     ' What a failed start, read or heartbeat means (api.resultOf's envelope).
@@ -106,7 +113,7 @@ namespace tv.live
             return message(KIND_CHANNEL, "tv.live.refused.unavailable.title", "tv.live.refused.unavailable.body", true, waitSeconds)
         end if
         if problem = "capability_unsupported" or result.status = 501 then return message(KIND_FINAL, "tv.unavailable.title", "tv.unavailable.body")
-        if result.status = 404 then return message(KIND_FINAL, "tv.player.channelGone.title", "tv.player.channelGone.body")
+        if result.status = 404 then return hopeless("tv.player.channelGone.title", "tv.player.channelGone.body")
         ' No answer, a server restarting behind its proxy, a rate limit, or
         ' an installation the server wants read again.
         if result.status = 0 or result.status >= 500 or result.status = 429 or problem = "installation_changed" then return message(KIND_CONNECTION, "tv.live.reconnecting", "", true, waitSeconds)
@@ -120,7 +127,7 @@ namespace tv.live
     end function
 
     function unsupported(body as String) as Object
-        return message(KIND_FINAL, "tv.live.refused.unsupported.title", body)
+        return hopeless("tv.live.refused.unsupported.title", body)
     end function
 
     function failed() as Object
@@ -135,16 +142,11 @@ namespace tv.live
         if reason = "unsupported_source" then return unsupported("tv.live.refused.unsupported.body")
         if reason = "repeating_clip" then return message(KIND_FINAL, "tv.live.refused.repeatingClip.title", "tv.live.ended.repeatingClip")
         if reason = "refused" then return failed()
+        if reason = "access_changed" then return hopeless("tv.live.ended.title", "tv.live.ended.access")
+        if reason = "signed_out" or reason = "profile_changed" then return hopeless("tv.live.ended.title", "tv.live.ended.signedOut")
         body = "tv.live.ended.stopped"
-        if reason = "stopped_by_admin"
-            body = "tv.live.ended.stoppedByAdmin"
-        else if reason = "access_changed"
-            body = "tv.live.ended.access"
-        else if reason = "replaced"
-            body = "tv.live.ended.replaced"
-        else if reason = "signed_out" or reason = "profile_changed"
-            body = "tv.live.ended.signedOut"
-        end if
+        if reason = "stopped_by_admin" then body = "tv.live.ended.stoppedByAdmin"
+        if reason = "replaced" then body = "tv.live.ended.replaced"
         return message(KIND_FINAL, "tv.live.ended.title", body)
     end function
 

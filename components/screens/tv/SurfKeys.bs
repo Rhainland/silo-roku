@@ -36,7 +36,11 @@ function surfKey(key as String, press as Boolean) as Boolean
         openCaptions()
         return true
     else if key = "play"
-        if s.failed then surfWatch(s.channel) else livePause()
+        if not s.failed
+            livePause()
+        else if s.message.again
+            surfWatch(s.channel)
+        end if
     else if not s.show
         s.show = true
     else if key = "left" or key = "right"
@@ -273,6 +277,10 @@ sub liveStep(delta as Integer)
     end if
     s.zap.settled = false
     walkMove(delta)
+    if not walkCanStep()
+        cancelStep()
+        return
+    end if
     m.stepTimer.control = "stop"
     m.stepTimer.control = "start"
 end sub
@@ -295,7 +303,13 @@ sub onLiveStep(event as Object)
     if s = invalid or not tvIdentityCurrent(m.liveFence) then return
     if answer = "disabled"
         turnedOff()
-    else if answer <> "" and s.zap <> invalid
+        return
+    end if
+    if not walkCanStep() then cancelStep()
+    if s.zap = invalid
+        ' The channel buttons go by the lineup.
+        showLiveHud()
+    else if answer <> ""
         if answer = "outside"
             if m.walk.start.id <> s.channel.id
                 ' The refused channel has left the lineup.

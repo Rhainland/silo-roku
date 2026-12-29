@@ -7,10 +7,13 @@
     <interface>
         <!-- { shown, tile, channel, atEdge, progress, range, title, muted,
              mark, following, offset, buttons: [{ key, text, icon }], selected,
-             cover, besideDrawer, banner }: shown is for the controls alone.
+             cover, besideDrawer, banner, spoken, lag, stepping, talking }: shown is for the controls alone.
              muted dims the title ("No listings"); mark follows it (tv.mark). offset is how far behind
              live the presses of Rewind have reached. cover and banner are
-             { title, body } or invalid. -->
+             { title, body } or invalid. The audio guide says spoken, the channel
+             and its program, and lag, the distance a rewind reached, once each.
+             stepping: a held key passes channels. talking: the screen has just
+             said the cover. -->
         <field id="model" type="assocarray" onChange="draw" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/player/channel/TvStreamHud.bs" />

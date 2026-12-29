@@ -1088,8 +1088,10 @@ sub showLiveHud()
     s = m.stream
     if s = invalid then return
     cover = liveCover()
+    talking = false
     if cover <> invalid
-        if s.covered <> cover.title + cover.body then tvSay(cover.title + ". " + cover.body)
+        talking = s.covered <> cover.title + cover.body
+        if talking then tvSay(cover.title + ". " + cover.body)
         s.covered = cover.title + cover.body
     else
         s.covered = ""
@@ -1121,6 +1123,8 @@ sub showLiveHud()
     progress = -1
     if s.span <> invalid and s.zap = invalid then progress = tv.onNow.through(s.span.s, s.span.e, guideNow())
     raiseCaptions()
+    lag = ""
+    if s.seek <> invalid and s.seek.sent then lag = seekText()
     m.hud.model = {
         shown: s.show and m.drawer = invalid,
         tile: tv.brand.tile(station, m.baseUrl),
@@ -1133,6 +1137,10 @@ sub showLiveHud()
         muted: s.unlisted,
         following: following,
         offset: seekText(),
+        spoken: liveSpoken(title, cover <> invalid),
+        lag: lag,
+        stepping: s.zap <> invalid,
+        talking: talking,
         buttons: s.buttons,
         selected: s.selected,
         cover: cover,
@@ -1140,6 +1148,22 @@ sub showLiveHud()
         banner: s.banner
     }
 end sub
+
+' What the audio guide says of the channel: each one that a step names, then
+' the program once it is known, or the channel alone when it has none. "" while
+' there is nothing to say yet, or a panel says why there is no picture.
+function liveSpoken(title as String, covered as Boolean) as String
+    s = m.stream
+    if s.zap <> invalid
+        if m.walk.shown = invalid then return title
+        return tv.player.channelLabel(m.walk.shown)
+    end if
+    if covered then return ""
+    label = tv.player.channelLabel(s.channel)
+    if s.span <> invalid and s.program <> i18n.text("tv.player.live") then return i18n.text("tv.player.nowPlaying", { program: s.program, channel: label })
+    if s.seen then return label
+    return ""
+end function
 
 ' The order of the Apple TV player (docs/spec.md section 5.12).
 ' Roku draws captions over the app, at a place of its own that the controls
@@ -1172,7 +1196,7 @@ function liveButtons() as Object
     s = m.stream
     buttons = []
     if s.failed
-        buttons.Push({ key: "retry", text: i18n.text("common.tryAgain") })
+        if s.message.again then buttons.Push({ key: "retry", text: i18n.text("common.tryAgain") })
     else if s.asleep or (s.shift and s.seen)
         ' Also while a rewind or a stall buffers: livePause holds from there.
         button = { key: "pause", icon: "pause", text: i18n.text("player.audio.pause") }
@@ -1180,8 +1204,10 @@ function liveButtons() as Object
         buttons.Push(button)
         if s.behind then buttons.Push({ key: "live", text: i18n.text("tv.player.goLive") })
     end if
-    buttons.Push({ key: "channelDown", text: i18n.text("tv.player.channelDown") })
-    buttons.Push({ key: "channelUp", text: i18n.text("tv.player.channelUp") })
+    if walkCanStep()
+        buttons.Push({ key: "channelDown", text: i18n.text("tv.player.channelDown") })
+        buttons.Push({ key: "channelUp", text: i18n.text("tv.player.channelUp") })
+    end if
     buttons.Push({ key: "guide", text: i18n.text("tv.view.fullGuide") })
     buttons.Push({ key: "channels", text: i18n.text("tv.player.channels") })
     if m.recent.Count() > 0 then buttons.Push({ key: "recent", text: i18n.text("menu.history") })

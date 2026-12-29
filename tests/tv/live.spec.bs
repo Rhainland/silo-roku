@@ -85,6 +85,24 @@ namespace tests
             end for
         end sub
 
+        @it("offers Try again only where another try can help")
+        sub _()
+            for each code in ["source", "conversion_limit", "conversion_off"]
+                message = tv.live.refusal({ status: 409, error: { problemType: "tv_stream_limit_reached", code: code } })
+                m.assertEqual(message.again, code <> "conversion_off", code)
+            end for
+            for each problem in ["tv_unsupported_source", "tv_source_refused"]
+                m.assertFalse(tv.live.refusal({ status: 422, error: { problemType: problem } }).again, problem)
+            end for
+            m.assertFalse(tv.live.refusal({ status: 404, error: invalid }).again)
+            for each reason in ["access_changed", "signed_out", "profile_changed", "unsupported_source"]
+                m.assertFalse(tv.live.ending(reason).again, reason)
+            end for
+            for each message in [tv.live.failed(), tv.live.gaveUp("connection"), tv.live.gaveUp("channel"), tv.live.ending("stopped_by_admin"), tv.live.ending("replaced"), tv.live.ending("repeating_clip"), tv.live.ending("something_new")]
+                m.assertTrue(message.again, message.title)
+            end for
+        end sub
+
         ' A lineup of the channels named, read whole.
         function lineupOf(ids as Object) as Object
             items = []

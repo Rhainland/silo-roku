@@ -180,7 +180,7 @@ namespace tests
             m.refuseWith(m.startOf("c0"), 409, "tv_stream_limit_reached", "conversion_off")
             m.assertTrue(node.callFunc("probeLive").failed)
             m.assertEqual(m.released(), ["grant-c0"])
-            node.callFunc("pressKey", "OK")
+            m.switchTo("c0")
             m.assertEqual(m.probed().request.body.client_capabilities.video_codecs, ["hevc"])
         end sub
 
