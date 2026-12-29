@@ -550,7 +550,8 @@ sub liveEnded(body as Object, now as Double)
         onLiveTimer()
         return
     end if
-    if s.paused
+    ' Play could bring none of the others back: they are over, paused or not.
+    if s.paused and ending.again
         sleepLive(reason)
         return
     end if

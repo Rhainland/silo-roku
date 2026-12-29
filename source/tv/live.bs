@@ -122,6 +122,8 @@ namespace tv.live
 
     function streamLimit(code as String) as Object
         if code = "conversion_off" then return unsupported("tv.live.refused.limit.conversion_off")
+        ' The server is at its limit here too: it has too much to do.
+        if code = "conversion_too_slow" then code = "conversion_limit"
         if not util.contains(["source", "server", "account", "conversion_limit"], code) then code = "unknown"
         return message(KIND_LIMIT, "tv.live.refused.limit.title", "tv.live.refused.limit." + code)
     end function
@@ -142,6 +144,9 @@ namespace tv.live
         if reason = "unsupported_source" then return unsupported("tv.live.refused.unsupported.body")
         if reason = "repeating_clip" then return message(KIND_FINAL, "tv.live.refused.repeatingClip.title", "tv.live.ended.repeatingClip")
         if reason = "refused" then return failed()
+        ' The source was full, and its connection went to a stream that ranks
+        ' higher. Who took it is not said.
+        if reason = "outranked" then return streamLimit("source")
         if reason = "access_changed" then return hopeless("tv.live.ended.title", "tv.live.ended.access")
         if reason = "signed_out" or reason = "profile_changed" then return hopeless("tv.live.ended.title", "tv.live.ended.signedOut")
         body = "tv.live.ended.stopped"

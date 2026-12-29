@@ -274,10 +274,15 @@ sub channelStopped()
     if m.channel.leaving then leaveWord()
 end sub
 
-' What the guide goes on with once this player is gone.
+' What the guide goes on with once this player is gone. Another viewer's
+' guide goes on with nothing: what played here is this one's alone.
 sub leaveWord()
     if not m.global.hasField("tvReturn") then m.global.addFields({ tvReturn: {} })
     c = m.channel
+    if not tvIdentityCurrent(c.viewer)
+        m.global.tvReturn = {}
+        return
+    end if
     m.global.tvReturn = { key: tv.ui.currentKey(), id: c.channelId, listed: channelListed(), played: c.played, handoff: c.handoff, guide: c.toGuide }
 end sub
 

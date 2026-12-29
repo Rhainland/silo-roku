@@ -115,6 +115,39 @@ namespace tests
             m.assertEqual([view.failed, view.control, m.starts("c0")], [false, "pause", 0])
         end sub
 
+        @it("closes a paused channel the profile may no longer watch, and Play does not start it")
+        sub _()
+            for each reason in ["access_changed", "profile_changed", "signed_out"]
+                node = m.playing()
+                node.callFunc("pressKey", "play")
+                node.callFunc("probeVideo", { state: "paused" })
+                m.ended("grant-c0", reason)
+                view = node.callFunc("probeLive")
+                m.assertEqual([view.failed, view.control, view.hud.cover.title], [true, "stop", "The channel stopped"], reason)
+                node.callFunc("pressKey", "play")
+                node.callFunc("probePass", 1000)
+                m.assertEqual(m.starts("c0"), 0, reason)
+            end for
+        end sub
+
+        @it("says the stream limit was reached when a higher-ranked stream took the connection, and starts nothing")
+        sub _()
+            node = m.playing()
+            m.ended("grant-c0", "outranked")
+            view = node.callFunc("probeVideo", { state: "buffering" })
+            m.assertEqual([view.failed, view.hud.cover.title, m.starts("c0")], [true, "No stream is free", 0])
+            m.assertTrue(Instr(1, view.hud.cover.body, "source is already playing as many channels") > 0, view.hud.cover.body)
+        end sub
+
+        @it("says a channel too heavy to convert has to be converted, not that someone must stop watching")
+        sub _()
+            node = m.chosen()
+            m.refuseWith(m.startOf("c0"), 409, "tv_stream_limit_reached", "conversion_too_slow", 600)
+            view = node.callFunc("probeLive")
+            m.assertTrue(view.failed)
+            m.assertTrue(Instr(1, view.hud.cover.body, "must be converted to play here") > 0, view.hud.cover.body)
+        end sub
+
         @describe("a failure that no other try can help")
 
         @it("has no Try again, selects Channels, and Play does nothing")

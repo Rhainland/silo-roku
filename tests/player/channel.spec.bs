@@ -273,6 +273,19 @@ namespace tests
             m.assertFalse(node.callFunc("probeChannel").controls)
         end sub
 
+        @it("tells the next profile nothing of what this one watched")
+        sub _()
+            for each kept in [true, false]
+                node = m.playing(1800000, { id: "c1", number: "2", name: "Channel c1", listed: true })
+                if not kept then m.top.callFunc("sceneSession", { status: "signed_in", origin: "https://media.example.com", accountId: "a", profile: { id: "p-2", name: "Child" }, accounts: [], servers: [] })
+                node.callFunc("onRelease")
+                word = { key: "" }
+                if m.global.hasField("tvReturn") then word = m.global.tvReturn
+                m.assertEqual(word.key = tv.ui.currentKey(), kept)
+                m.global.tvReturn = {}
+            end for
+        end sub
+
         @it("ignores a tune denial after the account changes under the same profile ID")
         sub _()
             node = m.opened()
