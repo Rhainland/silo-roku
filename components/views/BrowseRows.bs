@@ -401,7 +401,7 @@ sub onLayout(result as Object, content as Dynamic, quiet as Boolean)
     overlayPrefetchRows()
     if m.attached then showContent()
     if m.rows.Count() = 0
-        m.top.state = "empty"
+        if m.rowError <> "" then failRows() else m.top.state = "empty"
         return
     end if
     m.top.state = "ready"

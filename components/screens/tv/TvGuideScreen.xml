@@ -16,6 +16,8 @@
         <function name="surfClose" />
         <!-- onLivePlatform(event): the network came back (SurfSession.bs). -->
         <function name="onLivePlatform" />
+        <!-- onDecoders(event): Roku's decoders changed (SurfHevc.bs). -->
+        <function name="onDecoders" />
         <!-- onTvChange(event): a TV change notification (tvSocket.bs). -->
         <function name="onTvChange" />
     </interface>

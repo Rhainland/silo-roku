@@ -140,7 +140,7 @@ sub surfStart(channel as Object)
         readSkips()
         tuneStream(channel)
         m.liveTimer.control = "start"
-        platform.subscribe(m.top.owner + ":live", [platform.topic.NETWORK, platform.topic.TV_SESSION_ENDED, platform.topic.HDMI, platform.topic.CODEC_CAPABILITY], "onLivePlatform")
+        platform.subscribe(m.top.owner + ":live", [platform.topic.NETWORK, platform.topic.TV_SESSION_ENDED, platform.topic.HDMI], "onLivePlatform")
     else if m.stream.channel.id <> channel.id or m.stream.failed or m.stream.asleep
         unwanted = changeStream(channel)
     end if
@@ -931,12 +931,6 @@ sub onLivePlatform(event as Object)
         return
     end if
     if event.type = platform.topic.HDMI then hevcScreenChanged()
-    if event.type = platform.topic.CODEC_CAPABILITY and util.isTrue(event.video)
-        ' What the decoders said before says nothing any more.
-        m.hevcLadders = {}
-        m.hevcScreen = ""
-        hevcScreenChanged()
-    end if
     if event.type <> platform.topic.NETWORK or not util.isTrue(event.up) then return
     m.walk.readAfter = 0#
     if s.zap <> invalid then walkAim()

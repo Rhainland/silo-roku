@@ -542,6 +542,18 @@ sub livePlayed(channel as Object)
     keepRecent()
 end sub
 
+' Channels the scheduled player found hidden leave the history.
+sub forgetPlayed(ids as Object)
+    if ids.Count() = 0 then return
+    if m.lastPlayed <> invalid and util.contains(ids, m.lastPlayed.id) then m.lastPlayed = invalid
+    kept = []
+    for each channel in m.recent
+        if not util.contains(ids, channel.id) then kept.Push(channel)
+    end for
+    m.recent = kept
+    keepRecent()
+end sub
+
 ' The scheduled player's channel list offers the same history.
 sub keepRecent()
     if not m.global.hasField("tvRecent") then m.global.addFields({ tvRecent: {} })

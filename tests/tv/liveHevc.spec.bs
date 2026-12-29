@@ -139,6 +139,20 @@ namespace tests
             end for
         end sub
 
+        @it("asks them again too when that was while no channel played")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            node.callFunc("surfClose")
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.CODEC_CAPABILITY, audio: false, video: true })
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
+            m.switchTo("c1")
+            m.limited()
+            m.assertEqual(m.starts("c1"), 0, "the old answer says nothing of them")
+            node.callFunc("probeHevc", {})
+            m.assertEqual(m.takes("c1"), {})
+        end sub
+
         @it("reports no stall for that start")
         sub _()
             node = m.asked()

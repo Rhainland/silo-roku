@@ -232,6 +232,24 @@ namespace tests
             m.assertEqual(tests.scene.nav().Peek().params.channel.channelId, "c9")
         end sub
 
+        @it("leaves out a channel that a scheduled player found hidden")
+        sub _()
+            node = m.playing()
+            node.callFunc("probeListKeys")
+            node.callFunc("pressKey", "back")
+            film = { id: "c9", number: "10", name: "Films", live: false, listed: true }
+            other = { id: "c8", number: "9", name: "Shorts", live: false, listed: true }
+            m.returned(node, { id: "c8", played: [film, other] })
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
+            m.switchTo("c1")
+            m.assertEqual(m.keysOf(m.history(node)), ["recent:c9", "recent:c0"])
+            m.leaveList(node)
+            node.callFunc("surfClose")
+            m.returned(node, { id: "c8", gone: ["c9"] })
+            m.switchTo("c1")
+            m.assertEqual(m.keysOf(m.history(node)), ["recent:c0"])
+        end sub
+
         @it("tunes a live channel chosen there, without changing the filter")
         sub _()
             node = m.twoPlayed()

@@ -203,6 +203,7 @@ sub onShow(event as Object)
     told = playerWord(event)
     if event.first
         shellStart()
+        platform.subscribe(m.top.owner, [platform.topic.CODEC_CAPABILITY], "onDecoders")
         m.profileKey = tv.ui.currentKey()
         session = api.session.current()
         if session <> invalid then m.baseUrl = util.text(session.origin)
@@ -292,6 +293,7 @@ function playerWord(event as Object) as Dynamic
     if not util.isTrue(event.refresh) or not m.global.hasField("tvReturn") or m.global.tvReturn.key <> tv.ui.currentKey() then return invalid
     word = m.global.tvReturn
     m.global.tvReturn = {}
+    if type(word.gone) = "roArray" then forgetPlayed(word.gone)
     if type(word.played) = "roArray"
         for each channel in word.played
             livePlayed(channel)

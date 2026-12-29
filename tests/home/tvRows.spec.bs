@@ -533,6 +533,17 @@ namespace tests
             m.assertEqual(home.findNode("rows").state, "error")
         end sub
 
+        @it("leaves Home's own error standing when Live TV goes")
+        sub _()
+            home = m.opened()
+            tests.scene.answer(m.readRows(), { items: [{ id: "f", source: "favorites", available: true, item_limit: 2 }] })
+            tests.scene.answer(tests.scene.last("/api/v2/home/layout"), { sections: [{ id: "one", section_type: "recently_added", title: "one" }] })
+            tests.scene.refuse(tests.scene.last("/api/v2/home/sections/one/items"), 500)
+            m.assertEqual(m.ids(home), ["tv:f"])
+            tv.ui.setAvailable(tv.ui.currentKey(), false, false)
+            m.assertEqual(home.findNode("rows").state, "error")
+        end sub
+
         @it("comes in when a row before it leaves room")
         sub _()
             home = m.opened()

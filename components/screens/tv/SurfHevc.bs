@@ -94,8 +94,16 @@ sub onHevcProbe(event as Object)
     onLiveTimer()
 end sub
 
-' Roku says that the screen or what plays on it changed: what a start says is
-' found out anew.
+' Roku says that its decoders changed, whether a channel plays or not: what
+' they said before says nothing any more.
+sub onDecoders(event as Object)
+    if not util.isTrue(event.video) then return
+    m.hevcLadders = {}
+    m.hevcScreen = ""
+    if m.stream <> invalid then hevcScreenChanged()
+end sub
+
+' The screen or the decoders changed: what a start says is found out anew.
 sub hevcScreenChanged()
     if hevcScreen() = m.hevcScreen or not hevcWanted() then return
     m.stream.askedAt = invalid

@@ -167,6 +167,8 @@ sub channelBegin(entry as Object)
         ' The channels that had a picture here, oldest first, for the live
         ' player's history.
         played: [],
+        ' The IDs of channels hidden meanwhile: no history on the page either.
+        gone: [],
         ' The live channel this player leaves for (tv.player.handed), and
         ' whether its Full Guide button closed it.
         handoff: invalid,
@@ -290,7 +292,7 @@ sub leaveWord()
         m.global.tvReturn = {}
         return
     end if
-    m.global.tvReturn = { key: tv.ui.currentKey(), id: c.channelId, listed: channelListed(), played: c.played, handoff: c.handoff, guide: c.toGuide }
+    m.global.tvReturn = { key: tv.ui.currentKey(), id: c.channelId, listed: channelListed(), played: c.played, gone: c.gone, handoff: c.handoff, guide: c.toGuide }
 end sub
 
 ' Whether the profile's lists hold this channel, as far as is known.
@@ -369,6 +371,7 @@ end sub
 
 ' Takes one channel out of the history.
 sub channelUnlist(id as String)
+    if not util.contains(m.channel.gone, id) then m.channel.gone.Push(id)
     lists = [m.channel.played]
     recent = invalid
     if m.global.hasField("tvRecent") and util.isObject(m.global.tvRecent) and type(m.global.tvRecent.items) = "roArray"
