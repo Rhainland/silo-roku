@@ -106,6 +106,46 @@ namespace tests
             m.assertEqual(m.wire(), [])
         end sub
 
+        @it("leaves at once while its first capabilities are read, and never sends it")
+        sub _()
+            node = m.starting()
+            late = m.running("capabilities")
+            m.assertNotInvalid(late)
+            m.leaves(node)
+            tests.sessions.respond(m.loop, late, 200, tests.sessions.fixture("playback_capability_available"))
+            m.pump()
+            m.assertEqual(m.wire(), [])
+        end sub
+
+        @it("leaves at once while a restart waits for the stop of the session the server lost, and never sends it")
+        sub _()
+            for each inRoom in [false, true]
+                m.beforeEach()
+                params = {}
+                if inRoom then params.party = { roomId: "room-1", revision: 1, fileId: "4217" }
+                node = m.starting(params)
+                m.accepts("s-1")
+                node.callFunc("probeVideo", "playing")
+                node.callFunc("probeTick")
+                m.pump()
+                tests.sessions.respond(m.loop, m.running("s-1/progress"), 404)
+                m.pump()
+                m.assertEqual(m.wire(), ["start", "stop s-1"], "the restart waits")
+                node.callFunc("probeVideo", "stopped")
+                if inRoom
+                    node.callFunc("probeRoomCloses")
+                    m.pump()
+                    m.released(node)
+                else
+                    m.leaves(node)
+                end if
+                m.stops("s-1")
+                tests.sessions.tick(m.loop, 60000)
+                m.pump()
+                m.assertEqual(m.wire(), ["start", "stop s-1"])
+            end for
+        end sub
+
         @it("keeps trying while the viewer waits, and plays")
         sub _()
             node = m.starting()
@@ -164,6 +204,7 @@ namespace tests
         @it("waits for an answer that may still come, and stops the session it brings")
         sub _()
             node = m.starting()
+            m.sendsStart()
             node.callFunc("pressKey", "back")
             m.pump()
             m.assertEqual(tests.scene.nav(), [])

@@ -93,13 +93,17 @@ namespace tests
             return out
         end function
 
+        ' The capabilities a start still reads are answered, so it goes out.
+        sub sendsStart()
+            capabilities = m.running("capabilities")
+            if capabilities = invalid then return
+            tests.sessions.respond(m.loop, capabilities, 200, tests.sessions.fixture("playback_capability_available"))
+            m.pump()
+        end sub
+
         ' The server answers the start running with code and body.
         sub answersStart(code as Integer, body = invalid as Dynamic)
-            capabilities = m.running("capabilities")
-            if capabilities <> invalid
-                tests.sessions.respond(m.loop, capabilities, 200, tests.sessions.fixture("playback_capability_available"))
-                m.pump()
-            end if
+            m.sendsStart()
             tests.sessions.respond(m.loop, m.running("start"), code, body)
             m.pump()
         end sub

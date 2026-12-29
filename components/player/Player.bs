@@ -1132,6 +1132,8 @@ sub execute(command as Object)
         api.playback.job(command, handle, awaited)
     else if t = "orphanStart"
         api.playback.orphanStart(command, api.newHandle(m.top.owner))
+    else if t = "dropStart"
+        api.playback.dropStart(command, api.newHandle(m.top.owner))
     else if t = "load"
         m.flags.starting = false
         if partyRefusesPlan(command.plan) then return

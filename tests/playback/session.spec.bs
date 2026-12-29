@@ -339,13 +339,30 @@ namespace tests
             env = tests.fakeEnv()
             state = m.newSession()
             m.play(state, env, false)
-            m.assertEqual(m.send(state, env, { type: "back" }), [{ type: "exit", reason: "back" }])
+            left = m.send(state, env, { type: "back" })
+            m.assertEqual(m.types(left), ["exit", "dropStart"])
+            m.assertEqual(left[1].playback_attempt_id, state.attempt.id)
             cmds = m.startResult(state, env, "ok", tests.playable("s-1", tests.directPlan("plan-1", "v3:k1")))
             m.assertEqual(m.types(cmds), ["job", "done"])
             job = cmds[0].job
             m.assertEqual(job.kind, "stop")
             m.assertEqual(job.sessionId, "s-1")
             m.assertEqual(ParseJson(job.bodyText), { installation_id: "inst-1", stop_id: "00000000-0000-4000-8000-000000000002" }, "nothing played, so no final sample")
+        end sub
+
+        @it("finishes at once when the start turns out not to have been sent")
+        sub _()
+            env = tests.fakeEnv()
+            state = m.newSession()
+            m.play(state, env, false)
+            m.send(state, env, { type: "back" })
+            m.assertEqual(m.types(m.startResult(state, env, "unsent", invalid)), ["done"])
+            ' Its capabilities could not be read, and it waits to try again.
+            state = m.newSession()
+            m.play(state, env, false)
+            m.startResult(state, env, "retry", invalid)
+            m.assertEqual(m.types(m.send(state, env, { type: "back" })), ["exit", "done"])
+            m.assertEqual(m.wake(state, env, 60000), [])
         end sub
 
         @it("keeps replaying an uncertain start to find the session to stop")
@@ -3904,7 +3921,7 @@ namespace tests
             env = tests.fakeEnv()
             state = m.newSession()
             m.play(state, env, false)
-            m.assertEqual(m.send(state, env, { type: "identityChange" }), [{ type: "exit", reason: "identity_changed" }])
+            m.assertEqual(m.types(m.send(state, env, { type: "identityChange" })), ["exit", "dropStart"])
             m.assertEqual(m.startResult(state, env, "offline", invalid), [{ type: "done" }])
             m.assertEqual(m.wake(state, env, 60000), [])
         end sub

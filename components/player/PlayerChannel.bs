@@ -122,7 +122,8 @@ sub channelBegin(entry as Object)
         reason: "",
         failedAt: 0#,
         ' Until when a play that is ready to start waits for the stop of the
-        ' stream before it, or invalid while none does.
+        ' stream before it, or invalid while none does. In the past for a play
+        ' whose slot is over, which waits for the tune.
         heldUntil: invalid,
         ' The version picked for this play is gone from disk.
         scheduledOnly: false,
@@ -503,13 +504,17 @@ function channelStopHandle() as Object
 end function
 
 ' Whether a play that is ready to start waits for the stop before it
-' (streamStop.bs). The start's position is worked out after the wait. Another
-' change of channel drops the play that waits, and its own waits for the same
-' stop.
+' (streamStop.bs), or, its slot over, for the tune that names what plays now.
+' The start's position is worked out after the wait. Another change of channel
+' drops the play that waits, and its own waits for the same stop.
 function channelHoldsStart() as Boolean
     c = m.channel
-    c.heldUntil = streamStopWait(c.wallMs(), "channelStartHeld")
-    if c.heldUntil = invalid then return false
+    now = c.wallMs()
+    c.heldUntil = streamStopWait(now, "channelStartHeld")
+    if c.heldUntil = invalid
+        if now < tv.tuner.slotBoundaryMs(channelLiveTune()) then return false
+        c.heldUntil = now
+    end if
     channelSchedule()
     return true
 end function

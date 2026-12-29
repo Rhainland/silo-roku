@@ -3719,12 +3719,13 @@ the tune's answer.
 - A new play starts only after the server answers the previous session's stop,
   so an account limited to one stream is not refused on a quick channel change.
   If a start is still in flight when the channel changes, the player waits for
-  it and for the stop of any session it returns. Meanwhile, the player tunes
+  it and for the stop of any session it returns. A start that was not sent yet
+  is dropped, and nothing waits for it. Meanwhile, the player tunes
   and reads the next program, and computes its start position after the wait. A further change
   drops the waiting play at once. A stop that fails, or has no answer within
   15 s, ends the wait: the server then decides whether it admits the stream. A
-  program that ends during the wait is not started; the tune at the slot's end
-  says what plays. The wait outlives the player that sent the stop
+  program that ends during the wait, or while its watch projection is read, is
+  not started; the tune at the slot's end says what plays. The wait outlives the player that sent the stop
   (`components/tv/streamStop.bs`), so it also covers opening a channel right
   after leaving another and switching between a scheduled and a live channel. A
   start that got no clear answer (no response, or a `5xx`) holds up
@@ -4732,7 +4733,9 @@ would then appear in URLs that proxies and server logs may record.
   the network task, which replays an uncertain start up to five times to
   find it. Back closes the player at once when its start got no clear answer
   (no response, or a `5xx`), and that start goes the same way; a start that
-  may still be answered is waited for. A session the
+  may still be answered is waited for. A start the network task has not sent
+  yet, because it waits for a stop or for the capabilities, is dropped as soon
+  as the player leaves it, and the player closes or goes on at once. A session the
   server no longer holds (a replan or progress post answers `404`) is stopped
   once, before the new attempt starts: a restarted server still counts its
   stream until that stop arrives, and would refuse the new attempt on an
@@ -4745,8 +4748,7 @@ would then appear in URLs that proxies and server logs may record.
   player gave up for a newer attempt replayed, whatever its answer was, nor
   one that Back let go of once the viewer starts the same title again: a
   session it did create is left to the server's expiry (hardware run 9,
-  T3d). A start whose player closes while the network task is still
-  reading capabilities is never sent.
+  T3d).
 - A title's queued progress and stop jobs from an older session are dropped
   once a newer session of that title has a position queued or a progress
   post accepted, and while one session's job or live progress post for a

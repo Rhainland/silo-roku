@@ -49,6 +49,84 @@ namespace tests
             return [view.sessionId, view.video, view.card.shown, view.starting, banner]
         end function
 
+        ' The server lost s-1 (404 to its progress), so the player stops it and
+        ' starts again behind that stop, which is not answered yet.
+        function restarting() as Object
+            node = m.playing()
+            node.callFunc("probeTick")
+            m.pump()
+            tests.sessions.respond(m.loop, m.running("s-1/progress"), 404)
+            m.pump()
+            m.assertEqual(m.wire(), ["start", "stop s-1"], "the restart waits for the stop")
+            return node
+        end function
+
+        @describe("with a start that has not been sent")
+
+        @it("drops a restart that waits for its stop once the channel goes on, and starts only the next program")
+        sub _()
+            node = m.restarting()
+            m.nextProgram(node)
+            m.assertEqual(m.waiting("/api/v2/tv/programs/prog-2").Count(), 1, "read at once")
+            m.readNext()
+            m.stops("s-1")
+            m.assertEqual(m.wire(), ["start", "stop s-1", "start"])
+            m.accepts("s-2")
+            m.assertEqual(m.screen(node)[0], "s-2")
+            m.assertEqual(m.server, { "s-1": "ended", "s-2": "on" })
+        end sub
+
+        @it("leaves at once while a restart waits for its stop, and never sends it")
+        sub _()
+            node = m.restarting()
+            node.callFunc("probeVideo", "stopped")
+            node.callFunc("pressKey", "back")
+            m.pump()
+            m.assertEqual(tests.scene.nav().Count(), 1)
+            m.stops("s-1")
+            tests.sessions.tick(m.loop, 60000)
+            m.pump()
+            m.assertEqual(m.wire(), ["start", "stop s-1"])
+        end sub
+
+        @it("drops a start whose first capabilities answer comes after the next program was named")
+        sub _()
+            node = m.starting()
+            late = m.running("capabilities")
+            m.assertNotInvalid(late)
+            m.nextProgram(node)
+            m.assertEqual(m.waiting("/api/v2/tv/programs/prog-2").Count(), 1, "read at once")
+            tests.sessions.respond(m.loop, late, 200, tests.sessions.fixture("playback_capability_available"))
+            m.pump()
+            m.assertEqual(m.wire(), [])
+            m.readNext()
+            m.accepts("s-2")
+            m.assertEqual(m.wire(), ["start"])
+            m.assertEqual(m.screen(node)[0], "s-2")
+        end sub
+
+        @it("starts nothing when a program's details come after its slot, unless the channel says it is still on")
+        sub _()
+            for each named in ["prog-2", "prog-1"]
+                m.beforeEach()
+                node = m.opened("c1")
+                m.lineup(3)
+                m.onAir("c1", "prog-1", "4217", 600, 60000)
+                node.callFunc("probeAdvance", 60500)
+                m.playable("prog-1", "movie-7", ["4217"])
+                m.pump()
+                m.assertInvalid(m.running("capabilities"), "its slot is over")
+                ' The probe's clock is a minute ahead of the one the tune is made with.
+                m.onAir("c1", named, "4217", 1, 600000)
+                m.pump()
+                if named = "prog-2" then m.playable("prog-2", "movie-8", ["4217"])
+                m.pump()
+                m.accepts("s-1")
+                m.assertEqual(m.wire(), ["start"], named)
+                m.assertEqual(m.screen(node)[0], "s-1", named)
+            end for
+        end sub
+
         @describe("with a session playing")
 
         @it("starts the next program only once the old stop was answered, from where the channel is then")
@@ -176,6 +254,7 @@ namespace tests
         @it("waits for an answer that may still come, and stops the session it brings")
         sub _()
             node = m.starting()
+            m.sendsStart()
             m.nextProgram(node)
             m.assertEqual(m.waiting("/api/v2/tv/programs/prog-2").Count(), 0)
             m.accepts("s-1")
@@ -192,6 +271,7 @@ namespace tests
             for each lost in ["before the slot ends", "after it"]
                 m.beforeEach()
                 node = m.starting()
+                m.sendsStart()
                 if lost = "before the slot ends" then m.answersStart(503)
                 m.nextProgram(node)
                 if lost = "after it" then m.answersStart(0)
