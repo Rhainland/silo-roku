@@ -104,11 +104,12 @@ end sub
 
 ' The server sends what the session's start asked for, whatever the screen
 ' does since. A session that asked for more than this one shows gives way to
-' one that does not. A paused one keeps its place.
-sub hevcRefit()
+' one that does not: true then. A paused one keeps its place.
+function hevcRefit() as Boolean
     s = m.stream
+    if m.hevcLimits = invalid then return false
     s.askedAt = invalid
-    if not s.form.hevc or s.paused or s.failed or s.final <> invalid then return
+    if not s.form.hevc or s.paused or s.failed or s.final <> invalid then return false
     fits = m.hevcLimits.Count() > 0
     if fits
         fits = m.hevcLimits.max_width >= s.form.takes.max_width and m.hevcLimits.max_height >= s.form.takes.max_height
@@ -116,14 +117,16 @@ sub hevcRefit()
             if not util.contains(m.hevcLimits.dynamic_ranges, range) then fits = false
         end for
     end if
-    if fits then return
+    if fits then return false
     hevcAnew()
     pictureGone(tv.time.wallMs())
-end sub
+    return true
+end function
 
 ' The next start takes the session's place.
 sub hevcAnew()
     s = m.stream
+    if s.gone <> "" then s.former.Push(s.gone)
     s.gone = s.id
     s.id = ""
     s.loaded = false

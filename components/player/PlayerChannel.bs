@@ -367,6 +367,22 @@ sub channelForget()
     walkKnow(m.channel.channelId)
 end sub
 
+' Takes one channel out of the history.
+sub channelUnlist(id as String)
+    lists = [m.channel.played]
+    recent = invalid
+    if m.global.hasField("tvRecent") and util.isObject(m.global.tvRecent) and type(m.global.tvRecent.items) = "roArray"
+        recent = m.global.tvRecent
+        lists.Push(recent.items)
+    end if
+    for each list in lists
+        for i = list.Count() - 1 to 0 step -1
+            if list[i].id = id then list.Delete(i)
+        end for
+    end for
+    if recent <> invalid then m.global.tvRecent = recent
+end sub
+
 ' A read answered 409 capability_disabled: TV channels were turned off.
 ' The channel stops now with the "off" card, and the Live TV tab goes.
 sub channelTurnedOff()
@@ -1486,8 +1502,11 @@ sub onChannelNext(event as Object)
     end if
     c.offsets = tv.time.mergeOffsets([result.body.offsets])
     c.clockOffset = tv.time.offsetMs(result.body.serverTime, c.wallMs())
-    ' Hidden from the lineup meanwhile, it stays out of the history.
-    if result.body.items.Count() > 0 and c.station <> invalid then c.station.listed = result.body.items[0].channel.listed
+    if result.body.items.Count() > 0 and c.station <> invalid
+        c.station.listed = result.body.items[0].channel.listed
+        ' Hidden from the lineup meanwhile, it is no history any more.
+        if not channelListed() then channelUnlist(c.channelId)
+    end if
     channelLogoRead(result.body.logo)
     ' A read that finds no program after this one clears what an earlier one
     ' showed.

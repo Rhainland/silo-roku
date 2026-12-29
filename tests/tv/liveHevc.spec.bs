@@ -139,6 +139,31 @@ namespace tests
             end for
         end sub
 
+        @it("looks at the screen of now when a start sent before the change is answered")
+        sub _()
+            node = m.asked()
+            node.callFunc("probeOtherScreen")
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.HDMI, plugged: true })
+            node.callFunc("probeHevc", { max_width: 3840, max_height: 2160, dynamic_ranges: [] })
+            m.ready("c0")
+            node.callFunc("probePass", 1000)
+            body = m.startOf("c0").request.body
+            m.assertEqual([body.replace_session_id, body.client_capabilities.dynamic_ranges], ["grant-c0", []])
+        end sub
+
+        @it("asks the decoders again when Roku says they changed")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            node.callFunc("probeVideo", { state: "playing" })
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.CODEC_CAPABILITY, audio: true, video: false })
+            m.assertFalse(node.callFunc("probeHevc", m.limits()), "sound alone says nothing of them")
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.CODEC_CAPABILITY, audio: false, video: true })
+            m.assertTrue(node.callFunc("probeHevc", {}))
+            node.callFunc("probeHevc", {})
+            m.assertEqual(m.takes(), {})
+        end sub
+
         @it("goes without HEVC to a server that does not know what it says of it")
         sub _()
             m.asked()

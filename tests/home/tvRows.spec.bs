@@ -499,6 +499,40 @@ namespace tests
             m.assertEqual(home.findNode("rows").findNode("list").content.getChild(0).libraryId, "lib-1")
         end sub
 
+        @it("reads the last row again when a shelf above it takes its cards")
+        sub _()
+            home = m.opened()
+            definitions = m.readRows()
+            sections = []
+            for i = 1 to 20
+                sections.Push({ id: "r" + i.ToStr(), section_type: "recently_added", title: "Movies" })
+            end for
+            tests.scene.answer(tests.scene.last("/api/v2/home/layout"), { sections: sections })
+            rows = home.findNode("rows")
+            rows.findNode("list").rowItemFocused = [19, 0]
+            for i = 1 to 6
+                early = tests.scene.last("/api/v2/home/sections/r" + i.ToStr() + "/items")
+                if early <> invalid then tests.scene.answer(early, m.section("r" + i.ToStr()))
+            end for
+            read = tests.scene.last("/api/v2/home/sections/r20/items")
+            tests.scene.answer(read, m.section("r20"))
+            tests.scene.answer(definitions, { items: [{ id: "f", source: "favorites", available: true, item_limit: 2 }] })
+            again = tests.scene.last("/api/v2/home/sections/r20/items")
+            m.assertFalse(again.handle.isSameNode(read.handle))
+            tests.scene.answer(again, m.section("r20"))
+            m.assertEqual(rows.callFunc("focusKey").row, "r20")
+        end sub
+
+        @it("leaves Home's own error standing when it turns out empty")
+        sub _()
+            home = m.opened()
+            tests.scene.answer(m.readRows(), { items: [{ id: "f", source: "favorites", after: "one", available: true, item_limit: 2 }] })
+            tests.scene.answer(tests.scene.last("/api/v2/home/layout"), { sections: [{ id: "one", section_type: "recently_added", title: "one" }] })
+            tests.scene.refuse(tests.scene.last("/api/v2/home/sections/one/items"), 500)
+            tests.scene.answer(tests.scene.last("/api/v2/tv/on-now"), { items: [] })
+            m.assertEqual(home.findNode("rows").state, "error")
+        end sub
+
         @it("comes in when a row before it leaves room")
         sub _()
             home = m.opened()

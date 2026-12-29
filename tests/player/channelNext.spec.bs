@@ -25,7 +25,7 @@ namespace tests
                 tests.scene.answer(read, { items: [item], lineup_revision: "rev" })
             end for
             node.callFunc("remoteCommand", { name: "stop" })
-            m.assertFalse(m.global.tvReturn.listed)
+            m.assertEqual([m.global.tvReturn.listed, m.global.tvReturn.played.Count()], [false, 0])
         end sub
 
         @it("stops the session playing, then starts the next program, once each and in that order")

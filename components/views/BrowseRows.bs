@@ -324,7 +324,8 @@ sub registerRow(row as Object, now as Integer, known = {} as Object)
     row.lowTier = m.lowTier
     row.cardRing = m.lowTier
     row.observeField("artFailed", "onArtFailed")
-    if row.sectionType <> "tvOnNow" and known[row.id] <> invalid
+    ' One that left the list for a shelf and came back has lost its cards.
+    if row.sectionType <> "tvOnNow" and known[row.id] <> invalid and (hasCards(row) or known[row.id].state <> catalog.rowState.LOADED)
         m.rows.Push(known[row.id])
         return
     end if
@@ -378,7 +379,7 @@ sub onLayout(result as Object, content as Dynamic, quiet as Boolean)
     end if
     m.rows = []
     m.later = []
-    m.rowError = ""
+    if not again then m.rowError = ""
     if util.isObject(result.body) and type(result.body.later) = "roArray" then m.later = result.body.later
     outside = []
     if m.source.surface = "home"

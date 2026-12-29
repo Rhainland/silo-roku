@@ -506,6 +506,8 @@ sub liveSession(body as Object, now as Double)
     s.held = invalid
     s.before = invalid
     s.gone = ""
+    ' The screen can have changed since its start was sent.
+    if not s.loaded and hevcRefit() then return
     beat = 15
     if util.isNumber(body.heartbeat_interval_seconds) and body.heartbeat_interval_seconds > 0 then beat = body.heartbeat_interval_seconds
     s.due = now + beat * 1000
@@ -928,7 +930,13 @@ sub onLivePlatform(event as Object)
         liveEndedThere(util.text(event.sessionId), util.text(event.reason))
         return
     end if
-    if event.type = platform.topic.HDMI or event.type = platform.topic.CODEC_CAPABILITY then hevcScreenChanged()
+    if event.type = platform.topic.HDMI then hevcScreenChanged()
+    if event.type = platform.topic.CODEC_CAPABILITY and util.isTrue(event.video)
+        ' What the decoders said before says nothing any more.
+        m.hevcLadders = {}
+        m.hevcScreen = ""
+        hevcScreenChanged()
+    end if
     if event.type <> platform.topic.NETWORK or not util.isTrue(event.up) then return
     m.walk.readAfter = 0#
     if s.zap <> invalid then walkAim()

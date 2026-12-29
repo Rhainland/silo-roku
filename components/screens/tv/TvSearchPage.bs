@@ -61,6 +61,8 @@ sub init()
     ' The search's first page, with the items of those read on from it.
     m.found = invalid
     m.pages = 0
+    ' How often the search began anew because its pages no longer matched.
+    m.restarts = 0
     m.answered = false
     ' The rows found, [{ key, title, items, at, first }], and their nodes.
     m.sections = []
@@ -113,6 +115,7 @@ sub beginSearch()
     endSearchCheck(m.check)
     m.answered = false
     m.failed = false
+    m.restarts = 0
     sendSearch()
     draw()
 end sub
@@ -156,6 +159,13 @@ sub onFound(event as Object)
             m.sections = []
             keepZone()
             draw()
+            return
+        end if
+        if result.status = 400 and m.restarts < 2
+            ' The programs found changed meanwhile: from the first page again,
+            ' while what is shown stays.
+            m.restarts = m.restarts + 1
+            sendSearch()
             return
         end if
         ' What was found so far stands when the rest cannot be read.

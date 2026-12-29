@@ -141,6 +141,17 @@ namespace tests
             m.assertEqual(m.focusOf(node), "channels 2")
         end sub
 
+        @it("begins anew when its programs changed meanwhile, twice at most")
+        sub _()
+            node = m.page()
+            for i = 1 to 3
+                m.assertInvalid(m.reads().Peek().request.query.cursor)
+                tests.scene.answer(m.reads().Peek(), m.firstPage())
+                tests.scene.refuse(m.reads().Peek(), 400)
+            end for
+            m.assertEqual([m.reads().Count(), node.callFunc("probePage").rows[0].ids], [6, ["n0", "n1"]])
+        end sub
+
         @it("keeps what it found when the rest fails or is of another list")
         sub _()
             for each way in ["fails", "changed"]
