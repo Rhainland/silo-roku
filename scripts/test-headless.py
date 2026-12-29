@@ -148,6 +148,9 @@ SHARDS = [
     ("tv-live-hevc", ["tv/liveHevc.spec.bs"]),
     ("tv-live-steps", ["tv/liveSteps.spec.bs"]),
     ("tv-lists", ["tv/keyRepeat.spec.bs", "tv/listing.spec.bs"]),
+    # The Explore all and Home layout specs build a full Home page each, and
+    # tipped the home shard over its heap on CI.
+    ("home-rows", ["home/exploreAll.spec.bs"]),
 ]
 
 

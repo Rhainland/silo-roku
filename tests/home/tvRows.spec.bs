@@ -9,7 +9,7 @@ namespace tests
             tests.scene.reset()
             theme.install()
             m.top.callFunc("sceneSession", { status: "signed_in", origin: "https://media.example.com", accountId: "a", profile: { id: "p-1", name: "Adult" }, accounts: [], servers: [] })
-            m.global.sectionItemLimit = { "origin:https://media.example.com": 100 }
+            m.global.sectionLimits = { "origin:https://media.example.com": { sections: 20, included: 4, row: 20 } }
             node = CreateObject("roSGNode", "HomeScreenProbe")
             node.entry = { id: "home", route: nav.route.HOME, params: {} }
             node.owner = "home-tv"
@@ -27,6 +27,23 @@ namespace tests
                 end if
             end for
         end sub
+
+        ' Home's layout answers with sections, the first rows with their cards.
+        sub layout(body as Object)
+            tests.scene.answer(tests.scene.last("/api/v2/home/layout"), tests.catalogData.homeLayout(body.sections))
+        end sub
+
+        function section(id as String, items = 2 as Integer) as Object
+            return { id: id, section_type: "recently_added", title: id, featured: false, item_limit: 20, total_count: items, items: tests.catalogData.items(items) }
+        end function
+
+        function ids(home as Object) as Object
+            out = []
+            for each row in home.findNode("rows").findNode("list").content.getChildren(-1, 0)
+                out.Push(row.id)
+            end for
+            return out
+        end function
 
         function readRows(waitForZone = false as Boolean) as Dynamic
             tests.scene.answer(tests.scene.last("/api/v2/tv/capabilities"), { state: "available", allowed: true, home_rows: true })
@@ -64,7 +81,7 @@ namespace tests
         @it("keeps the live station and program distinct and clears the station card on reuse")
         sub _()
             home = m.opened()
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), { sections: [] })
+            m.layout({ sections: [] })
             tests.scene.answer(m.readRows(), { items: [{ id: "s", source: "favorites", item_limit: 2, available: true }] })
             body = m.cards()
             body.items[0].now.summary = { media_item_id: "a", title: "First Light", overview: "A story.", content_rating: "PG", genres: ["Drama"], year: 2026 }
@@ -92,7 +109,7 @@ namespace tests
         @it("updates retained On Now times immediately on return without reloading the shelf")
         sub _()
             home = m.opened()
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), { sections: [] })
+            m.layout({ sections: [] })
             tests.scene.answer(m.readRows(), { items: [{ id: "s", source: "favorites", item_limit: 2, available: true }] })
             read = tests.scene.last("/api/v2/tv/on-now")
             tests.scene.answer(read, m.cards())
@@ -115,7 +132,7 @@ namespace tests
         @it("opens a chosen station or shelf once, also when it changes later")
         sub _()
             home = m.opened()
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), { sections: [] })
+            m.layout({ sections: [] })
             tests.scene.answer(m.readRows(), { items: [{ id: "s", source: "favorites", item_limit: 2, available: true }] })
             tests.scene.answer(tests.scene.last("/api/v2/tv/on-now"), m.cards())
             list = home.findNode("list")
@@ -132,7 +149,7 @@ namespace tests
         @it("shows default UTC in the Roku zone for both the hero and the next program")
         sub _()
             home = m.opened()
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), { sections: [] })
+            m.layout({ sections: [] })
             tests.scene.answer(m.readRows(), { items: [{ id: "s", source: "favorites", item_limit: 2, available: true }] })
             read = tests.scene.last("/api/v2/tv/on-now")
             body = m.cards()
@@ -152,7 +169,7 @@ namespace tests
         @it("uses the saved profile zone when its read finishes after the shelf definitions")
         sub _()
             home = m.opened()
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), { sections: [] })
+            m.layout({ sections: [] })
             tests.scene.answer(m.readRows(true), { items: [{ id: "s", source: "favorites", item_limit: 2, available: true }] })
             m.assertInvalid(tests.scene.last("/api/v2/tv/on-now"))
             read = tests.scene.last(tv.api.settingsRequest().path)
@@ -172,7 +189,7 @@ namespace tests
         @it("keeps Home available in the Roku zone when the effective settings read fails")
         sub _()
             home = m.opened()
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), { sections: [] })
+            m.layout({ sections: [] })
             definitions = m.readRows(true)
             tests.scene.fail(tests.scene.last(tv.api.settingsRequest().path))
             tests.scene.answer(definitions, { items: [{ id: "s", source: "favorites", item_limit: 2, available: true }] })
@@ -190,7 +207,7 @@ namespace tests
         @it("retries the TV definitions on Refresh after an empty catalog and a network error")
         sub _()
             home = m.opened()
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), { sections: [] })
+            m.layout({ sections: [] })
             first = m.readRows()
             tests.scene.fail(first)
             rows = home.findNode("rows")
@@ -199,7 +216,7 @@ namespace tests
             status.activated = true
             retry = tests.scene.last("/api/v2/tv/home-rows")
             m.assertFalse(retry.handle.isSameNode(first.handle))
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), { sections: [] })
+            m.layout({ sections: [] })
             tests.scene.answer(retry, { items: [{ id: "s", source: "favorites", item_limit: 2, available: true }] })
             tests.scene.answer(tests.scene.last(tv.api.settingsRequest().path), { items: [] })
             tests.scene.answer(tests.scene.last("/api/v2/tv/on-now"), m.cards())
@@ -210,7 +227,7 @@ namespace tests
         @it("adds a late favorite shelf at the top and opens the tuned station and filtered lineup")
         sub _()
             home = m.opened()
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), tests.catalogData.fixture("list_home_sections_ok"))
+            m.layout(tests.catalogData.fixture("list_home_sections_ok"))
             request = m.readRows()
             m.assertNotInvalid(request)
             if request = invalid then return
@@ -257,7 +274,7 @@ namespace tests
                     { id: "d", source: "group", group: "Studios", available: false }
                 ]
             })
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), sections)
+            m.layout(sections)
             list = home.findNode("rows").findNode("list")
             m.assertEqual(list.content.getChildCount(), 2)
             m.assertEqual(list.content.getChild(1).title, "News")
@@ -275,7 +292,7 @@ namespace tests
             rows.owner = "home-tv"
             m.top.appendChild(rows)
             rows.callFunc("load", { surface: "home", lowTier: false, tvOwner: { server: "https://media.example.com", account: "a", profile: "p-1" } })
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), tests.catalogData.fixture("list_home_sections_ok"))
+            m.layout(tests.catalogData.fixture("list_home_sections_ok"))
             rows.callFunc("setTvRows", [{ key: "tv:s", title: "On Now", after: "", filter: { favoritesOnly: true }, limit: 2, zoneSetting: invalid }])
             path = "/api/v2/tv/on-now"
             tests.scene.answer(tests.scene.last(path), m.cards())
@@ -308,9 +325,9 @@ namespace tests
             tests.scene.answer(m.readRows(), { items: [{ id: "f", source: "favorites", available: true, item_limit: 1 }] })
             sections = []
             for i = 1 to 20
-                sections.Push({ id: "catalog-" + i.ToStr(), section_type: "recently_added", title: "Movies", total_count: 1, items: [] })
+                sections.Push({ id: "catalog-" + i.ToStr(), section_type: "recently_added", title: "Movies" })
             end for
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), { sections: sections })
+            tests.scene.answer(tests.scene.last("/api/v2/home/layout"), { sections: sections })
             list = home.findNode("rows").findNode("list")
             m.assertEqual(list.content.getChildCount(), 20)
             m.assertEqual(list.content.getChild(19).id, "catalog-19")
@@ -318,6 +335,34 @@ namespace tests
             m.assertEqual(list.content.getChildCount(), 20)
             m.assertEqual(list.content.getChild(0).id, "catalog-1")
             m.assertEqual(list.content.getChild(list.content.getChildCount() - 1).id, "catalog-20")
+        end sub
+
+        @it("keeps a shelf's place after a row that turned out empty, whichever answer comes first")
+        sub _()
+            for each late in [false, true]
+                home = m.opened()
+                definitions = m.readRows()
+                shelves = { items: [{ id: "f", source: "favorites", after: "two", available: true, item_limit: 2 }] }
+                if not late then tests.scene.answer(definitions, shelves)
+                m.layout({ sections: [m.section("one"), m.section("two", 0), m.section("three")] })
+                if late then tests.scene.answer(definitions, shelves)
+                m.assertEqual([m.ids(home)[0], m.ids(home).Peek(), m.ids(home).Count()], ["one", "three", 3])
+                home.callFunc("onHide", invalid)
+                m.top.removeChild(home)
+            end for
+        end sub
+
+        @it("keeps its cards while Home is read again")
+        sub _()
+            home = m.opened()
+            tests.scene.answer(m.readRows(), { items: [{ id: "f", source: "favorites", available: true, item_limit: 2 }] })
+            m.layout({ sections: [m.section("one")] })
+            tests.scene.answer(tests.scene.last("/api/v2/tv/on-now"), m.cards())
+            home.findNode("rows").callFunc("refresh")
+            m.layout({ sections: [m.section("one"), m.section("two")] })
+            content = home.findNode("rows").findNode("list").content
+            m.assertEqual(content.getChildCount(), 3)
+            m.assertEqual([content.getChild(0).sectionType, content.getChild(0).getChild(0).caption], ["tvOnNow", "First Light"])
         end sub
 
         @it("does not fetch a shelf when the server omits discovery support")
@@ -331,7 +376,7 @@ namespace tests
         sub _()
             home = m.opened()
             tests.scene.answer(m.readRows(), { items: [{ id: "g", source: "group", group: "World & News", item_limit: 1, available: true }] })
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), { sections: [] })
+            m.layout({ sections: [] })
             request = tests.scene.last("/api/v2/tv/on-now")
             m.assertEqual(request.request.query.group, "World & News")
             m.assertEqual(request.request.query.limit, 1)
@@ -359,7 +404,7 @@ namespace tests
                     { id: "b", source: "collection", collection_id: "sports", available: true, item_limit: 4 }
                 ]
             })
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), tests.catalogData.fixture("list_home_sections_ok"))
+            m.layout(tests.catalogData.fixture("list_home_sections_ok"))
             list = home.findNode("rows").findNode("list")
             m.assertEqual(list.content.getChildCount(), 3)
             pending = []
@@ -377,7 +422,7 @@ namespace tests
         sub _()
             home = m.opened()
             tests.scene.answer(m.readRows(), { items: [{ id: "s", source: "favorites", item_limit: 4, available: true }] })
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), tests.catalogData.fixture("list_home_sections_ok"))
+            m.layout(tests.catalogData.fixture("list_home_sections_ok"))
             read = tests.scene.last("/api/v2/tv/on-now")
             m.assertEqual(read.request.fence.account, "a")
             m.top.callFunc("sceneSession", { status: "signed_in", origin: "https://media.example.com", accountId: "b", profile: { id: "p-1", name: "Adult" } })
@@ -389,7 +434,7 @@ namespace tests
         @it("drops a row definition reply after Home is hidden")
         sub _()
             home = m.opened()
-            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), tests.catalogData.fixture("list_home_sections_ok"))
+            m.layout(tests.catalogData.fixture("list_home_sections_ok"))
             definitions = m.readRows()
             home.callFunc("onHide", invalid)
             tests.scene.answer(definitions, { items: [{ id: "f", source: "favorites", available: true, item_limit: 8 }] })
