@@ -334,6 +334,7 @@ sub channelShown(shown as Object)
             c.failures = 0
             c.startFailed = ""
             c.scheduledOnly = false
+            c.cardAction = ""
             c.next = invalid
             c.retryAt = invalid
             c.bannerUntil = now + tv.player.BANNER_MS

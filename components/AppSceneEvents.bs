@@ -161,7 +161,7 @@ sub onEventsTv(event as Object)
     result = api.resultOf(e.tvRead)
     e.tvRead = invalid
     key = tv.ui.sessionKey(m.apiSession)
-    tv.ui.remember(key, result, e.tvAsked)
+    tv.ui.remember(key, result, e.tvAsked, true)
     if e.tvAgain then eventsReadTv()
     if tv.ui.resolved(key) and not tv.ui.available(key) then eventsLeaveTv()
 end sub

@@ -617,7 +617,13 @@ sub showPlaybackRows()
 end sub
 
 function hasReset() as Boolean
-    return settings.playbackOverrides(m.controls, m.values).Count() > 0 or m.logoHdr <> tv.prefs.LOGO_HDR_DEFAULT
+    return settings.playbackOverrides(m.controls, m.values).Count() > 0 or ownLogoHdr()
+end function
+
+' Whether the logo brightness row shows, with this Roku's own choice.
+function ownLogoHdr() as Boolean
+    logos = m.tvValues[settings.ON_SCREEN_LOGOS_KEY]
+    return logos <> invalid and util.isTrue(logos.value) and m.logoHdr <> tv.prefs.LOGO_HDR_DEFAULT
 end function
 
 ' Which TV rows the values call for. The brightness needs the logos on.
@@ -1311,7 +1317,7 @@ sub onResetPlaybackChoice()
     confirmed = m.dialog.choice = "confirm"
     closeDialog()
     if not confirmed or m.failed or m.busy or m.values = invalid then return
-    if m.logoHdr <> tv.prefs.LOGO_HDR_DEFAULT then send(tv.prefs.logoHdrRequest(tv.ui.currentKey(), tv.prefs.LOGO_HDR_DEFAULT), "onLogoHdrSaved")
+    if ownLogoHdr() then send(tv.prefs.logoHdrRequest(tv.ui.currentKey(), tv.prefs.LOGO_HDR_DEFAULT), "onLogoHdrSaved")
     requests = settings.resetPlaybackRequests(m.controls, m.values)
     if requests.Count() = 0 then return
     steps = []
