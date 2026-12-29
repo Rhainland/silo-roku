@@ -3,10 +3,12 @@ import "pkg:/components/tv/lastChannel.bs"
 import "pkg:/components/tv/streamStop.bs"
 import "pkg:/source/nav/client.bs"
 import "pkg:/source/platform/client.bs"
+import "pkg:/source/playback/preferences.bs"
 import "pkg:/source/platform/topics.bs"
 import "pkg:/source/tv/guide.bs"
 import "pkg:/source/tv/live.bs"
 import "pkg:/source/tv/mark.bs"
+import "pkg:/source/tv/onNow.bs"
 import "pkg:/source/tv/player.bs"
 
 ' The live player's session on the guide (docs/spec.md section 5.12; the
@@ -24,6 +26,8 @@ import "pkg:/source/tv/player.bs"
 '                home. Its session is kept alive until the new one is ready.
 '   before       the scheduled channel the player opened from, which a refused
 '                change goes back to until a live one was ready. Invalid for none
+'   former       the session before, ready to be ended by the server, "" for none
+'   strayUntil   until then a stream limit can be the scheduled player's
 '   cleared      the streams from before the player opened have stopped. Its own
 '                stops hold up none of its starts
 '   ownUntil     until then a session that ends as replaced was ended by the
@@ -57,7 +61,14 @@ import "pkg:/source/tv/player.bs"
 ' generation changes with the channel, and when a pause gives a session up,
 ' so a late answer is never taken for the current one.
 
-const BANNER_MS = 9000
+const BANNER_MS = 8000
+' An answer lost on a weak connection is asked for again after this long, well
+' before the time any other request gets, and so often before the player says
+' that something is wrong. Every request here can be repeated: a start keeps its
+' attempt.
+const ANSWER_MS = 4000
+const START_ANSWER_MS = 8000
+const QUIET_LOSSES = 2
 ' How long Up and Down go on from a channel that refused to play.
 const REFUSED_MS = 60000
 ' How long a change of channel can end a session as replaced: starts that
@@ -107,6 +118,7 @@ sub surfStart(channel as Object)
     if m.stream = invalid
         m.liveFence = tvSocketIdentity()
         if m.liveFence = invalid then return
+        if m.installation = "" then m.installation = knownInstallation()
         keepListing()
         ' No automatic speed test runs while the live player is open.
         m.top.getScene().callFunc("connectionMedia", true)
@@ -120,8 +132,12 @@ sub surfStart(channel as Object)
         m.liveVideo.observeField("state", "onLiveState")
         m.hud = m.surfLayer.createChild("TvStreamHud")
         ' From a scheduled channel the button that was pressed there stays.
-        m.stream = { selected: tv.player.stepButton(channel.step), held: invalid, before: channel.before, cleared: false, starts: {}, out: [], ownUntil: 0#, captionsRaised: false, gone: "" }
+        m.stream = { selected: tv.player.stepButton(channel.step), open: tv.player.stepButton(channel.step) <> "", lastButton: "", picking: invalid, held: invalid, before: channel.before, cleared: false, starts: {}, out: [], ownUntil: 0#, captionsRaised: false, gone: "", former: "", strayUntil: 0# }
+        ' The scheduled player left while its own start was out: that stream
+        ' still counts until it is stopped.
+        if util.isTrue(channel.unfinished) then m.stream.strayUntil = tv.time.wallMs() + OVERTAKE_MS
         m.liveBitrate = invalid
+        readSkips()
         tuneStream(channel)
         m.liveTimer.control = "start"
         platform.subscribe(m.top.owner + ":live", [platform.topic.NETWORK, platform.topic.TV_SESSION_ENDED], "onLivePlatform")
@@ -135,7 +151,7 @@ sub surfStart(channel as Object)
     ' A press on a channel button leaves the selection there, for the next.
     if not util.contains(["channelDown", "channelUp"], util.text(s.selected)) then s.selected = "channels"
     s.show = true
-    s.hideAt = tv.time.wallMs() + 4000
+    s.hideAt = tv.time.wallMs() + SHOWN_MS
     m.hud.setFocus(true)
     releasePictures()
     showLiveHud()
@@ -145,6 +161,20 @@ sub surfStart(channel as Object)
     if unwanted <> "" then stopGrant(unwanted)
 end sub
 
+' How far the profile's Skip back and Skip forward go.
+sub readSkips()
+    handle = api.newHandle(m.top.owner)
+    handle.observeField("status", "onSkips")
+    api.send(playback.preferences.request(), handle)
+end sub
+
+sub onSkips(event as Object)
+    result = api.resultOf(event.getRoSGNode())
+    if not result.ok or not tvIdentityCurrent(m.liveFence) then return
+    m.skips = playback.preferences.parse(result.body)
+    showLiveHud()
+end sub
+
 ' Everything the player knows of one channel starts over with it.
 sub tuneStream(channel as Object)
     ' An attempt stands until its answer: out, or lost on the way.
@@ -152,6 +182,7 @@ sub tuneStream(channel as Object)
     ownChange(OVERTAKE_MS)
     releaseGone(m.stream)
     lastChannelShown("")
+    endPick()
     m.stream.Append({
         channel: channel,
         generation: CreateObject("roDeviceInfo").GetRandomUUID(),
@@ -160,6 +191,7 @@ sub tuneStream(channel as Object)
         form: { hevc: false, pictured: false, leftOut: false },
         askedAt: invalid,
         openedAt: invalid,
+        lost: 0,
         due: 0#,
         beatAt: 0#,
         shift: false,
@@ -194,14 +226,12 @@ sub tuneStream(channel as Object)
         end: invalid,
         rewindFrom: invalid,
         seek: invalid,
-        program: "",
-        mark: invalid,
-        unlisted: false,
-        range: "",
-        span: invalid,
-        following: "",
+        rewind: invalid,
+        item: itemOnPage(channel.id),
+        drawn: "",
         readAt: 0#
     })
+    readProgram()
 end sub
 
 ' For ms from now, a session that ends as replaced is this player's doing.
@@ -278,6 +308,7 @@ sub surfStop()
     m.black = invalid
     if s.held <> invalid and s.held.id <> "" then stopGrant(s.held.id)
     if s.id <> "" then stopGrant(s.id)
+    if s.former <> "" then stopGrant(s.former)
     releaseGone(s)
     for each start in s.out
         if start.status = "" then streamStopAwait(start.requestId, tv.time.wallMs())
@@ -319,6 +350,8 @@ function liveHandle(request as Object, operation as String) as Object
         s.out = waiting
     end if
     handle.observeField("status", "onLiveAnswer")
+    request.timeoutMs = ANSWER_MS
+    if operation = "start" then request.timeoutMs = START_ANSWER_MS
     request.fence = m.liveFence
     api.send(request, handle)
     return handle
@@ -327,6 +360,7 @@ end function
 ' Whether a start of an earlier choice is still out, and may hold a stream.
 function strayStart() as Boolean
     s = m.stream
+    if tv.time.wallMs() < s.strayUntil then return true
     others = s.starts.Count()
     if s.starts.DoesExist(s.generation) then others = others - 1
     return others > 0
@@ -385,10 +419,12 @@ sub liveAnswered(handle as Object)
         return
     end if
     now = tv.time.wallMs()
+    if result.ok then s.lost = 0
     if not result.ok
         liveRefused(handle.operation, result, now)
     else if handle.operation = "installation"
         m.installation = util.text(body.installation_id)
+        keepInstallation()
         if m.installation = "" then liveFailed(tv.live.failed()) else onLiveTimer()
     else if not util.isObject(body) or util.text(body.id) = "" or body.channel_id <> s.channel.id
         liveFailed(tv.live.failed())
@@ -396,6 +432,18 @@ sub liveAnswered(handle as Object)
         liveSession(body, now)
     end if
 end sub
+
+' The server's installation ID, for the next live player of this session: it
+' changes only when the server says so (installation_changed).
+sub keepInstallation()
+    if not m.global.hasField("tvInstallation") then m.global.addFields({ tvInstallation: {} })
+    m.global.tvInstallation = { key: m.profileKey, id: m.installation }
+end sub
+
+function knownInstallation() as String
+    if not m.global.hasField("tvInstallation") or m.global.tvInstallation.key <> m.profileKey then return ""
+    return util.text(m.global.tvInstallation.id)
+end function
 
 sub startAnswered(handle as Object)
     starts = m.stream.starts
@@ -439,6 +487,8 @@ sub liveSession(body as Object, now as Double)
     s.openedAt = invalid
     s.returning = false
     s.home = true
+    ' The server ends it once Video comes for the new one, not before.
+    if s.held <> invalid and s.held.id <> "" then s.former = s.held.id
     s.held = invalid
     s.before = invalid
     s.gone = ""
@@ -493,6 +543,12 @@ end sub
 
 sub liveRefused(operation as String, result as Object, now as Double)
     s = m.stream
+    if result.status = 0 and util.isObject(result.error) and util.text(result.error.kind) = "timeout" and s.lost < QUIET_LOSSES
+        s.lost = s.lost + 1
+        s.due = now
+        onLiveTimer()
+        return
+    end if
     if tv.api.failureOf(result) = "disabled"
         turnedOff()
         return
@@ -512,7 +568,10 @@ sub liveRefused(operation as String, result as Object, now as Double)
     ' No answer, or a proxy's: the same start is asked for again. Any answer
     ' of the server ends it.
     if result.status > 0 and (result.status < 500 or problem <> "") then s.attempt = invalid
-    if problem = "installation_changed" then m.installation = ""
+    if problem = "installation_changed"
+        m.installation = ""
+        keepInstallation()
+    end if
     liveRefusal(tv.live.refusal(result), operation = "start", now)
 end sub
 
@@ -520,7 +579,7 @@ end sub
 ' or a request that got no answer.
 sub liveRefusal(refusal as Object, starting as Boolean, now as Double)
     s = m.stream
-    if refusal.kind = tv.live.KIND_LIMIT and strayStart()
+    if refusal.kind = tv.live.KIND_LIMIT and not util.isTrue(refusal.tooSlow) and strayStart()
         ' A server that finishes a start before it reads the next one: the
         ' stream may be the one this player let go, and is released when its
         ' answer comes.
@@ -627,9 +686,10 @@ sub sleepLive(reason as String)
         paused: true,
         behind: true,
         asleep: true,
-        sleptFor: reason,
-        show: true
+        sleptFor: reason
     })
+    endPick()
+    openLiveControls()
     showLiveHud()
 end sub
 
@@ -687,7 +747,7 @@ sub returnToHeld(why as Object, now as Double)
     s.banner = switchFailed(asked, why)
     s.banner.until = now + BANNER_MS
     s.show = true
-    s.hideAt = now + BANNER_MS
+    s.hideAt = now + SHOWN_MS
     m.top.ready = true
     tvSay(s.banner.title + ". " + s.banner.body)
     showLiveHud()
@@ -707,10 +767,7 @@ sub liveTrouble(cause as Object, now as Double)
     s.trouble.tries = s.trouble.tries + 1
     ' A start that gets no answer is not a slow channel.
     s.openedAt = invalid
-    if not s.playing
-        s.show = true
-        m.top.ready = true
-    end if
+    if not s.playing then m.top.ready = true
     showLiveHud()
 end sub
 
@@ -732,7 +789,11 @@ sub liveFailed(message as Object)
     s.loaded = false
     s.tail = false
     s.playing = false
+    ' Its buttons come by themselves, in the middle of going through the
+    ' channels, which then goes on.
+    endPick()
     s.show = true
+    s.open = false
     s.selected = "retry"
     m.top.ready = true
     m.liveVideo.control = "stop"
@@ -750,9 +811,13 @@ sub onLiveTimer()
         s.banner = invalid
         showLiveHud()
     end if
-    if s.show and s.playing and not s.paused and now >= s.hideAt and s.zap = invalid and s.seek = invalid and m.drawer = invalid and not CreateObject("roDeviceInfo").IsAudioGuideEnabled()
+    if s.show and s.playing and not s.paused and now >= s.hideAt and s.zap = invalid and s.seek = invalid and s.picking = invalid and m.drawer = invalid and not CreateObject("roDeviceInfo").IsAudioGuideEnabled()
         hideLiveControls()
         showLiveHud()
+    else if s.show and m.drawer = invalid
+        ' The clock moves the program, the bar and the time behind live.
+        readProgram()
+        if hudClock() <> s.drawn then showLiveHud()
     end if
     ' A step that waits for a connection.
     if s.zap <> invalid and m.walk.failed then walkAim()
@@ -894,7 +959,7 @@ sub onLiveState()
         livePlayed(s.channel)
         if not s.playing
             lastChannelShown(s.channel.id)
-            s.hideAt = now + 4000
+            s.hideAt = now + SHOWN_MS
         end if
         if not s.seen then walkKnow(s.channel.id)
         s.playing = true
@@ -902,6 +967,7 @@ sub onLiveState()
         s.resumePaused = false
         s.seen = true
         s.shown = true
+        s.former = ""
         if s.loaded then s.form.pictured = true
         s.moving = false
         s.resumed = false
@@ -911,7 +977,7 @@ sub onLiveState()
         s.paused = true
         s.behind = true
         s.wentBack = true
-        s.show = true
+        openLiveControls()
         if not s.loaded
             sleepLive("")
             return
@@ -925,7 +991,6 @@ sub onLiveState()
         end if
         if state <> "buffering"
             s.tail = false
-            s.show = true
             if s.loaded
                 if not hevcFailed() then playerFailed(now)
                 return
@@ -1028,6 +1093,15 @@ end sub
 
 ' ---- The listing
 
+' What the page's cards already say of the channel, or invalid.
+function itemOnPage(id as String) as Dynamic
+    at = tv.onNow.indexOf(m.onItems, id)
+    if at < 0 then return invalid
+    return m.onItems[at]
+end function
+
+' The channel's own item says what is on now. A row of the guide would show
+' several short programs as one.
 sub readLiveListing(now as Double)
     s = m.stream
     if now < s.readAt then return
@@ -1035,7 +1109,10 @@ sub readLiveListing(now as Double)
     handle = api.newHandle(m.top.owner)
     handle.addFields({ station: s.channel.id })
     handle.observeField("status", "onLiveListing")
-    api.send(tv.api.guidePage({ channelId: s.channel.id, start: guideNow(), end: guideNow() + 7200 }), handle)
+    request = tv.api.onNowChannel(s.channel.id)
+    ' The banner waits for it.
+    request.lane = "interactive"
+    api.send(request, handle)
 end sub
 
 sub onLiveListing(event as Object)
@@ -1048,34 +1125,42 @@ sub onLiveListing(event as Object)
         if tv.api.failureOf(result) = "disabled" then turnedOff()
         return
     end if
-    if handle.station <> s.channel.id or result.body.rows.Count() = 0 then return
-    pair = tv.guide.nowAndNext(result.body.rows[0].cells, guideNow())
-    s.program = ""
-    s.mark = invalid
-    s.unlisted = false
-    s.range = ""
-    s.span = invalid
-    s.following = ""
-    if pair.now <> invalid and not tv.guide.isEmpty(pair.now)
-        s.unlisted = tv.view.isUnlisted(pair.now)
-        s.program = tv.view.cellTitle(pair.now, m.strings)
-        if s.program = s.channel.name then s.program = i18n.text("tv.player.live")
-        if not s.unlisted
-            ' Never "Live": the player's own mark says that of the picture,
-            ' and a broadcast watched from behind is not live to its viewer.
-            s.mark = tv.mark.of(pair.now.p, false, m.strings)
-            s.span = tv.view.cellSpan(pair.now)
-            s.range = tv.time.playerRange(m.shown, s.span.s, s.span.e, m.clock24, m.strings)
-        end if
-    end if
-    if not s.unlisted and pair.next <> invalid and pair.next.p <> invalid and pair.next.p.title <> s.channel.name then s.following = i18n.text("tv.player.next", { program: pair.next.p.title })
+    if handle.station <> s.channel.id or result.body.items.Count() = 0 then return
+    s.item = result.body.items[0]
+    readProgram()
     showLiveHud()
+end sub
+
+' The program on now and the one after it, as the item has them by the clock.
+sub readProgram()
+    s = m.stream
+    s.Append({ program: "", mark: invalid, unlisted: false, range: "", span: invalid, following: "" })
+    if s.item = invalid then return
+    current = tv.onNow.advance(s.item, guideNow())
+    if current.on <> invalid
+        program = current.on.p
+        s.unlisted = util.isTrue(program.unlisted)
+        if s.unlisted
+            s.program = i18n.text("tv.guide.noListings")
+            return
+        end if
+        s.program = util.text(program.title)
+        if current.on.sum <> invalid and util.text(current.on.sum.heading) <> "" then s.program = current.on.sum.heading
+        ' The channel's name stands above it already.
+        if s.program = s.channel.name then s.program = ""
+        ' Never "Live": the player's own mark says that of the picture, and a
+        ' broadcast watched from behind is not live to its viewer.
+        s.mark = tv.mark.of(program, false, m.strings)
+        s.span = { s: program.s, e: program.e }
+        s.range = tv.time.playerRange(m.shown, program.s, program.e, m.clock24, m.strings)
+    end if
+    if current.next <> invalid and current.next.title <> s.channel.name then s.following = i18n.text("tv.player.next", { program: current.next.title })
 end sub
 
 ' ---- What shows
 
-' What covers the picture: "" while there is one, or while a channel opens
-' without trouble.
+' What stands in the picture's place: "" while there is one, or while a rewind
+' looks for it.
 function liveCoverKey(now as Double) as String
     s = m.stream
     if s.failed then return "failed"
@@ -1085,7 +1170,8 @@ function liveCoverKey(now as Double) as String
         return "reconnecting"
     end if
     if s.waiting then return "reconnecting"
-    if s.seen and not s.moving and now - s.darkAt >= QUIET_MS then return "reconnecting"
+    if not s.seen then return "tuning"
+    if not s.moving and now - s.darkAt >= QUIET_MS then return "reconnecting"
     return ""
 end function
 
@@ -1093,15 +1179,31 @@ function liveCover() as Dynamic
     s = m.stream
     s.coverKey = liveCoverKey(tv.time.wallMs())
     message = invalid
-    if s.coverKey = "failed"
+    shade = 1.0
+    busy = true
+    if s.zap <> invalid and not s.failed
+        ' The presses have gone past the channels whose names are known.
+        if m.walk.target = invalid and (m.walk.failed or util.isTrue(s.zap.settled))
+            message = { title: "tv.player.tuning", body: "" }
+            if m.walk.failed then message.title = "tv.live.reconnecting"
+        else if not s.playing
+            message = { title: "tv.player.tuning", body: "" }
+        end if
+        if s.playing then shade = 0
+    else if s.coverKey = "failed"
+        busy = false
         message = s.message
+    else if s.coverKey = "tuning"
+        message = { title: "tv.player.tuning", body: "" }
     else if s.coverKey = "waiting"
         message = tv.live.ending("upstream_lost")
     else if s.coverKey = "reconnecting"
         message = { title: "tv.live.reconnecting", body: "" }
+        ' The last frame of a stream that stopped does not pass for a playing one.
+        if s.shown then shade = 0.6
     end if
     if message = invalid then return invalid
-    cover = { title: i18n.text(message.title), body: "" }
+    cover = { title: i18n.text(message.title), body: "", busy: busy, shade: shade }
     if message.body <> "" then cover.body = i18n.text(message.body)
     return cover
 end function
@@ -1112,54 +1214,52 @@ sub showLiveHud()
     cover = liveCover()
     talking = false
     if cover <> invalid
-        talking = s.covered <> cover.title + cover.body
+        ' The channel's name says enough while it opens.
+        talking = s.covered <> cover.title + cover.body and s.coverKey <> "tuning" and s.zap = invalid
         if talking then tvSay(cover.title + ". " + cover.body)
         s.covered = cover.title + cover.body
     else
         s.covered = ""
     end if
     s.buttons = liveButtons()
-    found = false
+    found = s.selected = "rewind" and liveRewind() <> invalid
     for each button in s.buttons
         if s.selected = button.key then found = true
     end for
     if not found then s.selected = liveEntry(s.buttons)
-    title = s.program
     station = s.channel
-    mark = s.mark
-    following = s.following
-    range = s.range
+    program = { title: s.program, range: s.range, mark: s.mark, following: s.following, muted: s.unlisted, progress: -1 }
     if s.zap <> invalid
         ' The last channel the presses reached whose name is known.
-        title = i18n.text("tv.player.tuning")
-        if m.walk.failed and m.walk.target = invalid then title = i18n.text("tv.live.reconnecting")
         if m.walk.shown <> invalid then station = m.walk.shown
-        following = ""
-        range = ""
-    else if cover <> invalid
-        title = ""
-    else if not s.seen
-        title = i18n.text("tv.player.tuning")
+        program = { title: "", range: "", mark: invalid, following: "", muted: false, progress: -1 }
     end if
-    if s.zap <> invalid or cover <> invalid or not s.seen then mark = invalid
-    progress = -1
-    if s.span <> invalid and s.zap = invalid then progress = tv.onNow.through(s.span.s, s.span.e, guideNow())
+    open = s.failed or s.open
+    bar = invalid
+    if s.open and s.zap = invalid then bar = liveBar()
+    ' The rewind bar stands where the line would.
+    if s.span <> invalid and s.zap = invalid and bar = invalid then program.progress = tv.onNow.through(s.span.s, s.span.e, guideNow())
     raiseCaptions()
     lag = ""
     if s.seek <> invalid and s.seek.sent then lag = seekText()
+    s.drawn = hudClock()
     m.hud.model = {
         shown: s.show and m.drawer = invalid,
+        open: open,
         tile: tv.brand.tile(station, m.baseUrl),
-        channel: tv.player.channelLabel(station),
-        atEdge: s.playing and not s.behind and s.zap = invalid,
-        progress: progress,
-        range: range,
-        title: title,
-        mark: mark,
-        muted: s.unlisted,
-        following: following,
-        offset: seekText(),
-        spoken: liveSpoken(title, cover <> invalid),
+        accent: tv.brand.accent(station),
+        channel: tv.player.displayName(station),
+        atEdge: s.playing and not s.behind and not s.paused and s.zap = invalid,
+        paused: s.paused and s.zap = invalid,
+        progress: program.progress,
+        range: program.range,
+        title: program.title,
+        mark: program.mark,
+        muted: program.muted,
+        following: program.following,
+        offset: lagText(),
+        bar: bar,
+        spoken: liveSpoken(cover <> invalid and s.coverKey <> "tuning"),
         lag: lag,
         stepping: s.zap <> invalid,
         talking: talking,
@@ -1171,23 +1271,48 @@ sub showLiveHud()
     }
 end sub
 
+' What the clock changes of the controls, for a look at whether to draw them.
+function hudClock() as String
+    s = m.stream
+    text = s.program + "|" + lagText()
+    if s.span <> invalid then text = text + "|" + Int(1644 * tv.onNow.through(s.span.s, s.span.e, guideNow())).ToStr()
+    if s.open
+        rewind = liveRewind()
+        if rewind <> invalid then text = text + "|" + Int(1716 * rewind.at).ToStr()
+    end if
+    return text
+end function
+
+' The rewind bar, or invalid while there is nothing to go back through.
+function liveBar() as Dynamic
+    s = m.stream
+    rewind = liveRewind()
+    if rewind = invalid then return invalid
+    bar = { at: rewind.at, focused: s.selected = "rewind", picking: s.picking <> invalid, speed: 0, text: "" }
+    if s.picking <> invalid then bar.speed = s.picking.speed
+    if (s.seek <> invalid and not s.seek.sent) or s.picking <> invalid
+        bar.text = tv.live.behindText(rewind.lag)
+        if bar.text = "" then bar.text = i18n.upper(i18n.text("tv.player.live"))
+    end if
+    return bar
+end function
+
 ' What the audio guide says of the channel: each one that a step names, then
 ' the program once it is known, or the channel alone when it has none. "" while
 ' there is nothing to say yet, or a panel says why there is no picture.
-function liveSpoken(title as String, covered as Boolean) as String
+function liveSpoken(covered as Boolean) as String
     s = m.stream
     if s.zap <> invalid
-        if m.walk.shown = invalid then return title
+        if m.walk.shown = invalid then return i18n.text("tv.player.tuning")
         return tv.player.channelLabel(m.walk.shown)
     end if
     if covered then return ""
     label = tv.player.channelLabel(s.channel)
-    if s.span <> invalid and s.program <> i18n.text("tv.player.live") then return i18n.text("tv.player.nowPlaying", { program: s.program, channel: label })
+    if s.span <> invalid and s.program <> "" then return i18n.text("tv.player.nowPlaying", { program: s.program, channel: label })
     if s.seen then return label
     return ""
 end function
 
-' The order of the Apple TV player (docs/spec.md section 5.12).
 ' Roku draws captions over the app, at a place of its own that the controls
 ' need. While they show, the captions go above them, at their own size.
 sub raiseCaptions()
@@ -1201,30 +1326,36 @@ sub raiseCaptions()
 end sub
 
 ' The button the controls open on, as on Apple TV: Pause, or Channels while
-' there is nothing to pause. Never Full Guide, which closes the channel.
+' nothing plays. Never Full Guide, which closes the channel.
 function liveEntry(buttons as Object) as String
-    first = buttons[0].key
-    if first = "pause" or first = "retry" then return first
+    if buttons[0].key = "retry" then return "retry"
+    if not m.stream.failed and (m.stream.playing or m.stream.asleep or m.stream.seen) then return "pause"
     return "channels"
 end function
 
 ' Whatever brings the controls back, a key or a stall, they open anew.
 sub hideLiveControls()
     m.stream.show = false
-    m.stream.selected = liveEntry(liveButtons())
+    m.stream.open = false
 end sub
 
+' The order of the Apple TV player (docs/spec.md section 5.12). A failed
+' channel has Try again where Pause was. A button that can do nothing now is
+' dimmed and keeps its place, so that the selection stays in a run of presses.
 function liveButtons() as Object
     s = m.stream
     buttons = []
     if s.failed
         if s.message.again then buttons.Push({ key: "retry", text: i18n.text("common.tryAgain") })
-    else if s.asleep or (s.shift and s.seen)
+    else
+        seekable = liveRewind() <> invalid
+        if seekable then buttons.Push({ key: "back", number: m.skips.skipBackSeconds.ToStr(), dim: not s.playing, text: i18n.plural("player.audio.skipBack", m.skips.skipBackSeconds, { seconds: m.skips.skipBackSeconds }) })
         ' Also while a rewind or a stall buffers: livePause holds from there.
-        button = { key: "pause", icon: "pause", text: i18n.text("player.audio.pause") }
-        if s.paused then button = { key: "pause", icon: "play", text: i18n.text("player.audio.play") }
+        button = { key: "pause", icon: "pause", dim: not s.playing and not s.asleep, text: i18n.text("player.audio.pause") }
+        if s.paused then button.Append({ icon: "play", dim: false, text: i18n.text("player.audio.play") })
         buttons.Push(button)
-        if s.behind then buttons.Push({ key: "live", text: i18n.text("tv.player.goLive") })
+        if seekable then buttons.Push({ key: "forward", number: m.skips.skipForwardSeconds.ToStr(), dim: not s.playing or not s.behind, text: i18n.plural("player.audio.skipForward", m.skips.skipForwardSeconds, { seconds: m.skips.skipForwardSeconds }) })
+        if s.behind and (seekable or s.asleep) then buttons.Push({ key: "live", text: i18n.text("tv.player.goLive") })
     end if
     if walkCanStep()
         buttons.Push({ key: "channelDown", text: i18n.text("tv.player.channelDown") })
@@ -1232,7 +1363,12 @@ function liveButtons() as Object
     end if
     buttons.Push({ key: "guide", text: i18n.text("tv.view.fullGuide") })
     buttons.Push({ key: "channels", text: i18n.text("tv.player.channels") })
-    if m.recent.Count() > 0 then buttons.Push({ key: "recent", text: i18n.text("menu.history") })
+    if hasCaptions() then buttons.Push({ key: "captions", text: i18n.text("options.captions") })
     buttons.Push({ key: "close", text: i18n.text("player.audio.close") })
     return buttons
+end function
+
+function hasCaptions() as Boolean
+    tracks = m.liveVideo.availableSubtitleTracks
+    return type(tracks) = "roArray" and tracks.Count() > 0
 end function

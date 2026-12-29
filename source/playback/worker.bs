@@ -603,7 +603,11 @@ namespace playback.worker
         if attemptId = "" then return [reply(answer(input, "rejected", 0))]
         decisions = [reply(answer(input, "queued", 0))]
         entry = startEntry(state, attemptId)
-        if entry <> invalid
+        if entry <> invalid and entry.sessionId <> invalid
+            ' It was answered with a session, which nobody will play.
+            decisions.Append(stopStart(state, entry, env, "its player let go of it"))
+            entry = invalid
+        else if entry <> invalid
             entry.owner = ""
             orphan(entry, env)
         end if

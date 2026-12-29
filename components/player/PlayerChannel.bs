@@ -143,6 +143,7 @@ sub channelBegin(entry as Object)
         paused: false,
         pausedKey: "",
         drawer: invalid,
+        listByButton: false,
         ' What the banner's time needs: tv.timezone as { value, source },
         ' the Roku's zone and clock format, and the utc_offsets of the last
         ' read of "Next".
@@ -301,8 +302,8 @@ sub channelLastKey(key as String)
     handoff = m.channel.handoff
     if handoff = invalid then return
     more = 0
-    if key = "up" or key = "channelup" then more = 1
-    if key = "channeldown" then more = -1
+    if key = "down" or key = "channelup" then more = 1
+    if key = "up" or key = "channeldown" then more = -1
     if key = "OK" then more = handoff.step
     if more = 0 then return
     handoff.more = handoff.more + more
@@ -869,7 +870,7 @@ function channelKey(key as String, press as Boolean) as Boolean
     ' under a card (a start that failed keeps its session until the retry).
     idle = m.state = invalid or not m.titlePlayed or m.done or channelCardShown()
     hidden = channelPictureClear()
-    if (hidden or idle) and (key = "down" or key = "left")
+    if idle and key = "left"
         if press then channelOpenList()
         return true
     end if
@@ -877,10 +878,11 @@ function channelKey(key as String, press as Boolean) as Boolean
         channelStep(c.buttonStep, true)
         return true
     end if
-    if key = "up"
+    ' In the guide's order: Down is the next channel.
+    if key = "up" or key = "down"
         if not idle and not hidden then return false
         if press
-            channelStep(1)
+            keyRepeated(key, 1)
             keyRepeatArm(key, m.top)
         end if
         return true
@@ -895,9 +897,9 @@ function channelKey(key as String, press as Boolean) as Boolean
     return true
 end function
 
-' Only Up repeats: a held Up names one channel after another.
-sub keyRepeated(_key as String, _steps as Integer)
-    channelStep(1)
+' Held, Up and Down name one channel after another.
+sub keyRepeated(key as String, _steps as Integer)
+    if key = "down" then channelStep(1) else channelStep(-1)
 end sub
 
 function channelWaiting() as Boolean
@@ -947,7 +949,7 @@ function channelCardAction() as String
     if util.contains(tv.player.waitingActions(channelCanStep()), c.cardAction) then return c.cardAction
     if c.arriving and c.buttonStep <> 0 and channelCanStep() then return tv.player.stepButton(c.buttonStep)
     card = channelCard()
-    if c.next <> invalid and util.isTrue(card.waits) and c.next.s - channelServerSeconds() > tv.player.LONG_WAIT_SECONDS then return "guide"
+    if card <> invalid and c.next <> invalid and util.isTrue(card.waits) and c.next.s - channelServerSeconds() > tv.player.LONG_WAIT_SECONDS then return "guide"
     return "channels"
 end function
 
@@ -1067,6 +1069,7 @@ end sub
 sub handoffLive(channel as Object, direction = 0 as Integer)
     c = m.channel
     c.handoff = tv.player.handed(channel, direction)
+    c.handoff.unfinished = m.titlePlayed <> true and c.playKey <> ""
     ' A refusal comes back here, unless nothing would play here either.
     card = tv.player.card(c.shown, c.startFailed)
     if card = invalid or util.contains(["tuning", "unreachable"], card.kind) then c.handoff.before = tv.player.handed(channelItself(), 0)
@@ -1106,6 +1109,8 @@ sub channelOpenList()
     c = m.channel
     channelDropStep()
     if c.drawer <> invalid then return
+    ' Closing it returns to the button that opened it, or to the picture.
+    c.listByButton = m.controls.shown
     setVideoBox(tv.player.drawerFrame())
     c.drawer = m.top.findNode("channelLayer").createChild("TvDrawer")
     c.drawer.observeField("choice", "onSurfChoice")
@@ -1114,8 +1119,20 @@ sub channelOpenList()
     dispatchControls({ type: "hide" })
     m.channelOverlay.visible = false
     if c.shown.status = "on_air" then c.drawer.program = c.shown.tune.program
-    c.drawer.callFunc("open", { channel: { id: c.channelId, listed: channelListed() }, owner: m.top.owner, zone: { setting: c.zoneSetting, device: c.deviceZone } })
+    c.drawer.callFunc("open", { recent: channelRecent(), channel: { id: c.channelId, listed: channelListed() }, owner: m.top.owner, zone: { setting: c.zoneSetting, device: c.deviceZone } })
 end sub
+
+' The channels watched before this one, in the live player and here.
+function channelRecent() as Object
+    c = m.channel
+    out = []
+    kept = m.global.tvRecent
+    if util.isObject(kept) and kept.key = tv.ui.currentKey() then out = kept.items
+    for each channel in c.played
+        if channel.id <> c.channelId then out = tv.live.recent(out, channel, c.channelId)
+    end for
+    return out
+end function
 
 sub onDrawerSearch()
     c = m.channel
@@ -1141,7 +1158,7 @@ sub onSurfChoice()
     end if
     if util.text(picked.id) <> ""
         channelTune(picked)
-    else if m.titlePlayed and not m.done and not channelCardShown()
+    else if c.listByButton and m.titlePlayed and not m.done and not channelCardShown()
         dispatchControls({ type: "returnChannels" })
     end if
     applyFocus()
@@ -1200,11 +1217,20 @@ sub channelChrome()
     card = channelCard()
     ' A channel being zapped to shows its name alone until it is tuned.
     zapping = c.zap <> invalid
-    if zapping then card = invalid
+    if zapping
+        card = { kind: "zap", title: "tv.player.tuning", body: "" }
+        if c.zap.channel = invalid and m.walk.failed then card.title = "tv.live.reconnecting"
+    end if
+    station = c.station
+    if zapping
+        ' The last channel the presses reached whose name is known.
+        station = c.zap.channel
+        if station = invalid then station = m.walk.shown
+    end if
     if card = invalid
         channelDraw("card", { shown: false })
     else
-        message = { shown: true, title: i18n.text(card.title), body: "", next: "" }
+        message = { shown: true, busy: util.contains(["tuning", "unreachable", "zap"], card.kind), title: i18n.text(card.title), body: "", next: "" }
         if util.isTrue(card.waits) then message.next = channelUpNext()
         lines = []
         if card.kind = "tuning" and channelAiring() <> ""
@@ -1215,11 +1241,10 @@ sub channelChrome()
         ' The time says more than "soon".
         if card.body <> "" and (message.next = "" or card.kind <> "between") then lines.Push(i18n.text(card.body))
         message.body = lines.Join(Chr(10))
-        if c.arriving or channelWaiting()
-            ' It covers the banner, so it names the channel.
-            message.channel = tv.player.channelLabel(c.station)
-            if c.station <> invalid then message.tile = tv.brand.tile(c.station, c.baseUrl)
-            if channelWaiting()
+        if zapping or c.arriving or channelWaiting()
+            message.channel = tv.player.displayName(station)
+            if station <> invalid then message.tile = tv.brand.tile(station, c.baseUrl)
+            if zapping or channelWaiting()
                 message.actions = tv.player.waitingActions(channelCanStep())
                 message.selected = channelCardAction()
             end if
@@ -1248,12 +1273,6 @@ sub channelChrome()
 
     if playing and c.arriving and c.pending = invalid and c.playKey = shown.playKey then channelArrived()
 
-    station = c.station
-    if zapping
-        ' The last channel the presses reached whose name is known.
-        station = c.zap.channel
-        if station = invalid then station = m.walk.shown
-    end if
     label = tv.player.channelLabel(station)
     banner = { shown: (c.bannerUntil <> invalid and now < c.bannerUntil) or zapping or c.arriving or card <> invalid, channel: label, title: "", detail: "", next: "", live: false, spoken: label }
     if banner.shown and station <> invalid then banner.tile = tv.brand.tile(station, c.baseUrl)
@@ -1277,10 +1296,11 @@ sub channelChrome()
     ' Why a live channel was refused stands in the banner's place.
     if m.top.findNode("refusedCard") <> invalid then banner.shown = false
     channelDraw("banner", banner)
+    if onAir then m.overlay.channelPosition = tv.tuner.livePosition(live, channelNow(live))
     channelLogoDraw()
     if onAir
         ' The station stays identifiable when the brief tuning banner ends.
-        info = { channel: label, atEdge: banner.live, range: banner.time, following: banner.next }
+        info = { channel: tv.player.displayName(station), atEdge: banner.live, range: banner.time, following: banner.next }
         if c.station <> invalid then info.tile = tv.brand.tile(c.station, c.baseUrl)
         if not playback.values.equal(c.info, info)
             c.info = info

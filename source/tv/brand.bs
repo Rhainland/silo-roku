@@ -16,23 +16,24 @@ import "pkg:/source/util/values.bs"
 ' channel with no colour. A name this build does not know reads as none:
 ' the server only ever adds names.
 namespace tv.brand
-    const NEUTRAL_FILL = "0x2E2E33FF"
-    const NEUTRAL_EDGE = "0x5C5C66FF"
+    const NEUTRAL_FILL = "0x2A2D34FF"
+    const NEUTRAL_EDGE = "0x666870FF"
 
-    ' name to [fill, edge]; edge "" for a tile that needs none.
+    ' name to [fill, edge, accent]; edge "" for a tile that needs none, and
+    ' accent the lighter tint of the same hue for thin lines and large letters.
     function table() as Object
         return {
-            red: ["0xDC2626FF", ""],
-            orange: ["0xC2410CFF", ""],
-            amber: ["0xB45309FF", ""],
-            green: ["0x15803DFF", ""],
-            teal: ["0x0F766EFF", ""],
-            cyan: ["0x0E7490FF", ""],
-            blue: ["0x2563EBFF", ""],
-            indigo: ["0x4F46E5FF", "0x818CF8FF"],
-            purple: ["0x7E22CEFF", "0xC084FCFF"],
-            pink: ["0xBE185DFF", ""],
-            slate: ["0x475569FF", "0x94A3B8FF"]
+            red: ["0xDC2626FF", "", "0xF87171FF"],
+            orange: ["0xC2410CFF", "", "0xFB923CFF"],
+            amber: ["0xB45309FF", "", "0xFBBF24FF"],
+            green: ["0x15803DFF", "", "0x4ADE80FF"],
+            teal: ["0x0F766EFF", "", "0x2DD4BFFF"],
+            cyan: ["0x0E7490FF", "", "0x22D3EEFF"],
+            blue: ["0x2563EBFF", "", "0x60A5FAFF"],
+            indigo: ["0x4F46E5FF", "0x818CF8FF", "0x818CF8FF"],
+            purple: ["0x7E22CEFF", "0xC084FCFF", "0xC084FCFF"],
+            pink: ["0xBE185DFF", "", "0xF472B6FF"],
+            slate: ["0x475569FF", "0x94A3B8FF", "0x94A3B8FF"]
         }
     end function
 
@@ -85,15 +86,42 @@ namespace tv.brand
         return { fill: "0x00000000", logo: "" }
     end function
 
-    ' A card's flat placeholder under its picture, and the accent of its
-    ' progress bar: the channel's colour, "" for a channel with none (the
-    ' card then uses the app's own).
+    ' The accent of a channel's colour, for its progress bar; "" for a channel
+    ' with none, whose bar is the app's own red.
     function accent(channel as Dynamic) as String
         if not util.isObject(channel) then return ""
-        drawn = colors(channel.color)
-        if not drawn.named then return ""
-        ' The lighter tint reads on black where the tile's own would not.
-        if drawn.edge <> "" then return drawn.edge
-        return drawn.fill
+        key = known(channel.color)
+        if key = "" then return ""
+        return table()[key][2]
+    end function
+
+    ' The plate in the guide's header: the channel's own colour, else slate.
+    function headerPlate(channel as Dynamic) as Object
+        key = ""
+        if util.isObject(channel) then key = known(channel.color)
+        if key = "" then key = "slate"
+        return { fill: table()[key][0], accent: table()[key][2] }
+    end function
+
+    ' The plate behind a channel's logo or initials, { fill, accent }: the
+    ' channel's colour, or one picked by its name as Apple and the web pick it,
+    ' so that a channel looks the same everywhere. tinted says that the
+    ' channel's logo has the say, as nobody chose a colour (ChannelPlate).
+    function plate(channel as Dynamic) as Object
+        key = ""
+        fromLogo = false
+        if util.isObject(channel) then key = known(channel.color)
+        if key = ""
+            fromLogo = true
+            order = ["red", "orange", "amber", "green", "teal", "cyan", "blue", "indigo", "purple", "pink"]
+            hash = 0&
+            name = ""
+            if util.isObject(channel) then name = util.text(channel.name)
+            for i = 1 to Len(name)
+                hash = (hash * 31& + Asc(Mid(name, i, 1))) mod 4294967296&
+            end for
+            key = order[(hash mod 10).ToStr().ToInt()]
+        end if
+        return { fill: table()[key][0], accent: table()[key][2], tinted: fromLogo }
     end function
 end namespace

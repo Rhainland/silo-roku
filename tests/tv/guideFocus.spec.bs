@@ -11,38 +11,19 @@ namespace tests
     @suite("tv guide focus")
     class TvGuideFocusTests extends tests.TvScreenSuite
 
-        ' The pill in focus: the one filled in the focus colour.
-        function litPill(node as Object) as Integer
-            list = node.findNode("filter").findNode("items").getChildren(-1, 0)
-            for i = 0 to list.Count() - 1
-                if list[i].visible and list[i].getChild(0).opacity = 1 then return i
-            end for
-            return -1
-        end function
-
-        function pillKeys(node as Object) as Object
-            keys = []
-            for each pill in node.callFunc("probeView").pills
-                keys.Push(pill[0])
-            end for
-            return keys
-        end function
-
         @describe("the filter and search buttons")
 
-        @it("take focus back from the keyboard on Search, and start on Filter the next time")
+        @it("take focus back from the search page on Search, and start on the view on screen the next time")
         sub _()
             node = m.shown(3)
             node.findNode("filter").setFocus(true)
-            m.assertEqual(m.litPill(node), 0)
+            m.assertEqual(m.litPill(node), "view:guide")
             node.callFunc("probeType", "new")
-            keyboard = node.findNode("sheetLayer").getChild(1)
-            keyboard.cancelled = true
-            keyboard.closed = true
-            m.assertEqual([node.callFunc("probeView").filterFocused, m.litPill(node)], [true, 1])
+            node.callFunc("probeFound", { kind: "cancel", query: "new", everywhere: false })
+            m.assertEqual([node.callFunc("probeView").filterFocused, m.litPill(node)], [true, "search"])
             node.callFunc("pressKey", "down")
             node.callFunc("pressKey", "up")
-            m.assertEqual([node.callFunc("probeView").filterFocused, m.litPill(node)], [true, 0])
+            m.assertEqual([node.callFunc("probeView").filterFocused, m.litPill(node)], [true, "view:guide"])
         end sub
 
         @it("leave Back to the shell, also on a page opened from Home")
@@ -82,15 +63,15 @@ namespace tests
         @it("offer to clear a search first, then the filter it was in")
         sub _()
             node = m.shown(3)
-            m.assertEqual(m.pillKeys(node), ["filter", "search"])
+            m.assertEqual(m.pillKeys(node), ["view:guide", "view:onNow", "filter", "search"])
             node.callFunc("probeFilter", "favorites")
             node.callFunc("probeSearch", "news")
-            m.assertEqual(node.callFunc("probeView").pills[2], ["clear", "Clear search"])
+            m.assertEqual(node.callFunc("probeView").pills[2], ["clear", "Clear search", "clear", false])
             node.findNode("filter").chosen = "clear"
             view = node.callFunc("probeView")
-            m.assertEqual([view.selected, view.pills[2]], ["favorites", ["clear", "Clear filters"]])
+            m.assertEqual([view.selected, view.pills[2]], ["favorites", ["clear", "Clear filters", "clear", false]])
             node.findNode("filter").chosen = "clear"
-            m.assertEqual([node.callFunc("probeView").selected, m.pillKeys(node)], ["all", ["filter", "search"]])
+            m.assertEqual([node.callFunc("probeView").selected, m.pillKeys(node)], ["all", ["view:guide", "view:onNow", "filter", "search"]])
         end sub
 
         @describe("the Full Guide")
@@ -121,6 +102,8 @@ namespace tests
         @it("opens details with Play and OK for time with nothing scheduled and for a run of short programs")
         sub _()
             node = m.guideOf(["News", "", 12])
+            ' From the channel column into the programs.
+            node.callFunc("pressKey", "right")
             for each title in ["Nothing scheduled", "12 short programs"]
                 node.callFunc("pressKey", "right")
                 for each key in ["play", "OK"]
@@ -138,6 +121,9 @@ namespace tests
         @it("still watches the channel with OK on a run of short programs that is on")
         sub _()
             node = m.guideOf([12])
+            node.callFunc("pressKey", "right")
+            view = node.callFunc("probeView")
+            m.assertEqual([view.column, view.title], [false, "12 short programs"])
             node.callFunc("pressKey", "OK")
             m.assertEqual(tests.scene.nav().Peek().params.channel.channelId, "c0")
         end sub
@@ -145,14 +131,13 @@ namespace tests
         @it("names what is on now on the channel column, also hours from now, and opens it with Play")
         sub _()
             node = m.shown(2)
-            node.callFunc("pressKey", "left")
             m.assertTrue(node.callFunc("probeView").column)
             for i = 1 to 5
                 node.callFunc("pressKey", "fastforward")
                 for each page in m.waiting("/api/v2/tv/guide")
                     tests.scene.answer(page, m.pageBody(page.request, 0, 1))
                 end for
-                m.assertEqual(node.callFunc("probeView").title, "c0 #0", "after " + (2 * i).ToStr() + " hours")
+                m.assertEqual(node.callFunc("probeView").title, "c0 #0", "after " + i.ToStr() + " screens")
             end for
             node.callFunc("pressKey", "down")
             view = node.callFunc("probeView")

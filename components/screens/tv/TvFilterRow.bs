@@ -1,92 +1,114 @@
 import "pkg:/components/theme/browse.bs"
 import "pkg:/components/theme/helpers.bs"
-import "pkg:/components/theme/library.bs"
 import "pkg:/components/theme/tv.bs"
 import "pkg:/source/tv/icons.bs"
 import "pkg:/source/util/i18n.bs"
 import "pkg:/source/util/values.bs"
 
+' Apple TV's controls (TVLiveTVGuideView's liveControls and pill): Guide and On
+' Now share one capsule, then Clear, the filter and Search.
+const ICON_SIZE = 26
+const PADDING = 26
+const ICON_GAP = 10
+const CHEVRON_SIZE = 20
+const SWITCH_GAP = 4
+const REST_FILL = 0.08
+const SELECTED_FILL = 0.22
+const REST_TEXT = 0.75
+const FOCUS_SCALE = 1.05
+
 sub init()
     m.itemLayer = m.top.findNode("items")
     m.measure = m.top.findNode("measure")
-    m.measure.font = theme.font(theme.textStyle.MENU_ROW)
-    ' { key, label, width } per pill; the pool of drawn pills,
-    ' { group, fill, ring, text }; the highlighted pill.
+    m.measure.font = theme.font(theme.textStyle.TAB_LABEL)
+    m.switchFill = m.top.findNode("switchFill")
+    m.switchFill.setFields({ uri: "pkg:/images/ui/tab_fill_$$RES$$.9.png", height: theme.tv.PILL_HEIGHT, blendColor: theme.color.WHITE, opacity: REST_FILL })
+    ' { key, label, width, x, icon, on } per pill; the pool of drawn pills,
+    ' { group, fill, text, icon, chevron }; the highlighted pill.
     m.entries = []
     m.pool = []
     m.at = 0
     m.top.observeField("focusedChild", "onFocusChange")
 end sub
 
-' Measures every pill once; a label's width is its text plus the padding.
+' Measures every pill once. The filter and Search give way when the row is full.
 sub build()
     m.entries = []
     list = m.top.pills
     if type(list) <> "roArray" then list = []
+    total = 0
+    room = 0
     for each pill in list
         m.measure.width = 0
         m.measure.text = util.text(pill[1])
-        icon = util.text(pill[0])
-        if pill.Count() > 2 then icon = pill[2]
-        width = Int(m.measure.boundingRect().width) + 60
-        if pill[0] = "filter" then width = width + 24
-        if pill[0] = "clear" then width = theme.library.PILL_HEIGHT
-        m.entries.Push({ key: util.text(pill[0]), label: util.text(pill[1]), width: width, icon: tv.icons.uri(icon) })
+        width = 2 * PADDING + ICON_SIZE + ICON_GAP + Int(m.measure.boundingRect().width + 0.5) + 2
+        if pill[0] = "filter" then width = width + ICON_GAP + CHEVRON_SIZE
+        m.entries.Push({ key: util.text(pill[0]), label: util.text(pill[1]), width: width, icon: tv.icons.uri(util.text(pill[2])), on: util.isTrue(pill[3]), x: 0 })
+        total = total + width + theme.tv.PILL_GAP
+        if pill[0] = "filter" or pill[0] = "search" then room = room + width
     end for
-    ' Keep Clear visible even when the group name and search term are long.
-    if m.entries.Count() >= 2
-        available = m.top.width - theme.tv.PILL_GAP
-        if m.entries.Count() = 3 then available = available - theme.library.PILL_HEIGHT - theme.tv.PILL_GAP
-        if m.entries[0].width + m.entries[1].width > available
-            firstWidth = available \ 2
-            if m.entries[0].width < firstWidth then firstWidth = m.entries[0].width
-            if m.entries[1].width < available - firstWidth then firstWidth = available - m.entries[1].width
-            m.entries[0].width = firstWidth
-            m.entries[1].width = available - firstWidth
-        end if
+    over = total - theme.tv.PILL_GAP - m.top.width
+    if over > 0 and room > 0
+        for each entry in m.entries
+            if entry.key = "filter" or entry.key = "search" then entry.width = entry.width - Int(over * entry.width / room + 1)
+        end for
     end if
     if m.at > m.entries.Count() - 1 then m.at = m.entries.Count() - 1
     if m.at < 0 then m.at = 0
+    x = 0
+    switchWidth = 0
+    for i = 0 to m.entries.Count() - 1
+        entry = m.entries[i]
+        entry.x = x
+        x = x + entry.width + theme.tv.PILL_GAP
+        if isView(entry)
+            switchWidth = entry.x + entry.width
+            if i + 1 < m.entries.Count() and isView(m.entries[i + 1]) then x = entry.x + entry.width + SWITCH_GAP
+        end if
+    end for
+    m.switchFill.setFields({ width: switchWidth, visible: switchWidth > 0 })
     draw()
 end sub
 
+function isView(entry as Object) as Boolean
+    return Left(entry.key, 5) = "view:"
+end function
+
 sub draw()
     hasFocus = m.top.isInFocusChain()
-    x = 0
     for index = 0 to m.entries.Count() - 1
         entry = m.entries[index]
         if index = m.pool.Count() then m.pool.Push(newPill())
         node = m.pool[index]
         lit = hasFocus and index = m.at
-        picked = entry.key = m.top.selected
-        node.group.visible = true
-        node.group.translation = [x, 0]
-        for each poster in [node.fill, node.ring]
-            poster.width = entry.width
-        end for
-        textWidth = entry.width - 54
+        node.group.setFields({ visible: true, translation: [entry.x, 0], scaleRotateCenter: [entry.width \ 2, theme.tv.PILL_HEIGHT \ 2], scale: [1, 1] })
+        node.fill.width = entry.width
+        textWidth = entry.width - 2 * PADDING - ICON_SIZE - ICON_GAP
         node.chevron.visible = entry.key = "filter"
         if node.chevron.visible
-            node.chevron.translation = [entry.width - 32, (theme.library.PILL_HEIGHT - 20) \ 2]
-            textWidth = textWidth - 24
+            node.chevron.translation = [entry.width - PADDING - CHEVRON_SIZE, (theme.tv.PILL_HEIGHT - CHEVRON_SIZE) \ 2 + 1]
+            textWidth = textWidth - ICON_GAP - CHEVRON_SIZE
         end if
         if textWidth < 0 then textWidth = 0
-        node.text.setFields({ text: entry.label, width: textWidth, opacity: 1, visible: entry.key <> "clear" })
-        glyphX = 14
-        if entry.key = "clear" then glyphX = (entry.width - 24) \ 2
-        node.icon.setFields({ uri: entry.icon, translation: [glyphX, (theme.library.PILL_HEIGHT - 24) \ 2] })
-        node.ring.visible = picked and not lit
-        if lit
-            node.fill.setFields({ visible: true, blendColor: theme.color.FOCUS, opacity: 1 })
-            node.text.color = theme.color.ON_FOCUS
-        else
-            node.fill.setFields({ visible: true, blendColor: theme.color.WHITE, opacity: theme.browse.SELECTED_FILL })
-            node.text.color = theme.color.TEXT
-            if not picked then node.text.opacity = theme.browse.RESTING_OPACITY
+        node.text.setFields({ text: entry.label, width: textWidth })
+        node.icon.uri = entry.icon
+        ink = theme.color.WHITE
+        opacity = REST_TEXT
+        node.fill.setFields({ blendColor: theme.color.WHITE, opacity: REST_FILL })
+        if entry.on
+            opacity = 1
+            node.fill.opacity = SELECTED_FILL
         end if
-        node.icon.blendColor = node.text.color
-        node.chevron.blendColor = node.text.color
-        x = x + entry.width + theme.tv.PILL_GAP
+        if lit
+            ink = theme.color.ON_FOCUS
+            opacity = 1
+            node.fill.opacity = 1
+            node.group.scale = [FOCUS_SCALE, FOCUS_SCALE]
+        end if
+        node.text.setFields({ color: ink, opacity: opacity })
+        for each glyph in [node.icon, node.chevron]
+            glyph.setFields({ blendColor: ink, opacity: opacity })
+        end for
     end for
     for i = m.entries.Count() to m.pool.Count() - 1
         m.pool[i].group.visible = false
@@ -96,19 +118,17 @@ end sub
 function newPill() as Object
     group = m.itemLayer.createChild("Group")
     fill = group.createChild("Poster")
-    fill.setFields({ uri: theme.libraryArt.PILL_FILL, height: theme.library.PILL_HEIGHT })
-    ring = group.createChild("Poster")
-    ring.setFields({ uri: theme.libraryArt.PILL_RING, height: theme.library.PILL_HEIGHT, blendColor: theme.color.WHITE, opacity: theme.browse.SELECTED_BORDER })
+    fill.setFields({ uri: "pkg:/images/ui/tab_fill_$$RES$$.9.png", height: theme.tv.PILL_HEIGHT })
     icon = group.createChild("Poster")
-    icon.setFields({ width: 24, height: 24 })
+    icon.setFields({ width: ICON_SIZE, height: ICON_SIZE, translation: [PADDING, (theme.tv.PILL_HEIGHT - ICON_SIZE) \ 2] })
     chevron = group.createChild("Poster")
-    chevron.setFields({ uri: tv.icons.uri("channelDown"), width: 20, height: 20 })
+    chevron.setFields({ uri: tv.icons.uri("open"), width: CHEVRON_SIZE, height: CHEVRON_SIZE })
     text = group.createChild("Label")
-    text.setFields({ font: theme.font(theme.textStyle.MENU_ROW), height: theme.library.PILL_HEIGHT, translation: [46, 0], vertAlign: "center" })
-    return { group: group, fill: fill, ring: ring, text: text, icon: icon, chevron: chevron }
+    text.setFields({ font: theme.font(theme.textStyle.TAB_LABEL), height: theme.tv.PILL_HEIGHT, translation: [PADDING + ICON_SIZE + ICON_GAP, 0], vertAlign: "center" })
+    return { group: group, fill: fill, text: text, icon: icon, chevron: chevron }
 end function
 
-' Taking focus highlights the pill to return to, else the selected filter.
+' Taking focus highlights the pill to return to, else the view on screen.
 sub onFocusChange()
     if m.top.isInFocusChain()
         start = m.top.returnTo
@@ -128,8 +148,9 @@ sub highlight(index as Integer)
     m.at = index
     draw()
     entry = m.entries[index]
+    m.top.current = entry.key
     spoken = entry.label
-    if entry.key = m.top.selected then spoken = i18n.text("search.filterSelected", { name: entry.label })
+    if entry.on then spoken = i18n.text("search.filterSelected", { name: entry.label })
     if m.audioGuide = invalid then m.audioGuide = CreateObject("roAudioGuide")
     if m.audioGuide <> invalid then m.audioGuide.Say(spoken, true, true)
 end sub

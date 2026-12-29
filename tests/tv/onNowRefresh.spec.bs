@@ -1,4 +1,3 @@
-import "pkg:/components/theme/browse.bs"
 import "pkg:/source/tests/helpers/scene.bs"
 import "pkg:/source/tests/helpers/tvScreen.bs"
 import "pkg:/source/tv/events.bs"
@@ -209,10 +208,11 @@ namespace tests
             m.assertEqual(view.hero.art, "https://media.example.com/api/v2/artwork/movie-1/backdrop.webp?sig=x")
             row = node.findNode("grid").findNode("rows").getChild(0)
             for each part in row.getChild(row.getChildCount() - 1).getChildren(-1, 0)
-                if part.subtype() = "Poster" then m.assertEqual(part.uri, theme.browseArt.SECTION_FILL, "a guide cell is text only")
+                if part.subtype() = "Poster" then m.assertEqual(part.uri, "pkg:/images/player/rounded_10_fill_$$RES$$.9.png", "a guide cell is text only")
             end for
             m.assertEqual(view.hero.badge, "On now")
-            m.assertTrue(Instr(1, view.hero.channel, "1 · Channel c0 · ") = 1, view.hero.channel)
+            m.assertEqual(view.hero.channel, "1 Channel c0")
+            m.assertEqual("On now · " + view.hero.schedule, view.time, "the program's own times")
             m.assertTrue(Instr(1, view.hero.next, "c0 #1") > 0, view.hero.next)
             ' A program without a summary shows the schedule's own text.
             node.callFunc("pressKey", "down")

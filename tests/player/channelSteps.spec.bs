@@ -1,5 +1,5 @@
 import "pkg:/source/platform/topics.bs"
-import "pkg:/source/tests/helpers/channelPlayer.bs"
+import "pkg:/source/tests/helpers/channelSession.bs"
 import "pkg:/source/tests/helpers/scene.bs"
 import "pkg:/source/tv/events.bs"
 import "pkg:/source/tv/time.bs"
@@ -9,7 +9,17 @@ namespace tests
     ' pages to read: the channels around the one playing are read first, and
     ' no press is lost (docs/spec.md section 5.12).
     @suite("stepping from a scheduled channel")
-    class ChannelStepsTests extends tests.ChannelPlayerSuite
+    class ChannelStepsTests extends tests.ChannelSessionSuite
+
+        ' channelId with prog-1 on screen.
+        function playingOn(channelId as String) as Object
+            node = m.opened(channelId)
+            m.onAir(channelId, "prog-1", "4217")
+            m.playable("prog-1", "movie-7", ["4217"])
+            m.started("s-1")
+            node.callFunc("probePlaying")
+            return node
+        end function
 
         @describe("Up and Down")
 
@@ -36,8 +46,8 @@ namespace tests
             tests.scene.answer(read, m.pageAt(88))
             view = node.callFunc("probeChannel")
             m.assertEqual([view.canStep, view.banner.channel], [true, "101 · Channel c100"])
-            node.callFunc("pressKey", "up")
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
+            node.callFunc("pressKey", "down")
             view = node.callFunc("probeChannel")
             m.assertEqual([view.zap, view.banner.channel], ["c102", "103 · Channel c102"])
             m.assertEqual(m.waiting("/api/v2/tv/channels").Count(), 0)
@@ -48,7 +58,7 @@ namespace tests
         sub _()
             node = m.opened("c100")
             m.onAir("c100", "prog-1", "4217")
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             m.assertEqual(m.tuned(node), "c100")
             banner = node.callFunc("probeChannel").banner
             m.assertEqual([banner.shown, banner.title], [true, "Tuning…"])
@@ -72,7 +82,7 @@ namespace tests
             node = m.opened("c100")
             m.onAir("c100", "prog-1", "4217")
             tests.scene.fail(m.one("/api/v2/tv/channels"))
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             node.callFunc("probeDue", "walk")
             tests.scene.fail(m.one("/api/v2/tv/channels"))
             m.assertEqual(m.tuned(node), "c100")
@@ -85,7 +95,7 @@ namespace tests
 
         @it("steps from a channel outside the lineup to its first and its last")
         sub _()
-            for each press in [["up", "c0"], ["channeldown", "c11999"]]
+            for each press in [["down", "c0"], ["channeldown", "c11999"]]
                 node = m.opened("hidden")
                 m.refuse(m.one("/api/v2/tv/channels"), 404, "not_found")
                 node.callFunc("pressKey", press[0])
@@ -104,9 +114,64 @@ namespace tests
             node = m.opened("c0")
             m.lineup(1)
             m.assertFalse(node.callFunc("probeChannel").canStep)
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             m.assertFalse(node.callFunc("probeChannel").banner.title = "Tuning…")
             m.assertEqual(node.callFunc("probeChannel").zap, "")
+        end sub
+
+        @it("shows the card of the channel stepped to over the one that plays, with its buttons")
+        sub _()
+            node = m.playingOn("c1")
+            m.lineup(4)
+            m.assertFalse(node.callFunc("probeChannel").card.shown)
+            node.callFunc("pressKey", "down")
+            card = node.callFunc("probeChannel").card
+            m.assertEqual([card.shown, card.busy, card.title, card.channel, card.tile <> invalid], [true, true, "Tuning…", "3 Channel c2", true])
+            m.assertEqual(card.actions, ["channelDown", "channelUp", "guide", "channels"])
+            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "up")
+            m.assertEqual(node.callFunc("probeChannel").card.channel, "1 Channel c0")
+            m.assertEqual(m.tuned(node), "c0")
+        end sub
+
+        @it("takes that card away when the presses come back to the channel that plays")
+        sub _()
+            node = m.playingOn("c1")
+            m.lineup(4)
+            node.callFunc("pressKey", "down")
+            node.callFunc("pressKey", "up")
+            m.assertEqual(m.tuned(node), "c1")
+            m.assertFalse(node.callFunc("probeChannel").card.shown)
+        end sub
+
+        @it("lists the channels with Left and opens the controls on Pause with Right, once the key is let go")
+        sub _()
+            node = m.playingOn("c1")
+            node.callFunc("probeHold", { key: "left", ticks: 0, released: false })
+            m.assertInvalid(node.callFunc("probeChannel").drawer)
+            node.callFunc("probeRelease", "left")
+            m.assertNotInvalid(node.callFunc("probeChannel").drawer)
+            node = m.playingOn("c1")
+            node.callFunc("pressKey", "right")
+            view = node.callFunc("probeChannel")
+            m.assertInvalid(view.drawer)
+            m.assertEqual([view.controls, view.control], [true, "playPause"])
+            m.assertEqual(view.channelId, "c1")
+        end sub
+
+        @it("offers the live player's history in its list, with the channels watched here")
+        sub _()
+            if not m.global.hasField("tvRecent") then m.global.addFields({ tvRecent: {} })
+            for each key in ["https://media.example.com|a|p-1", "https://media.example.com|a|p-2"]
+                node = m.opened("c1", { id: "c1", number: "2", name: "Channel c1", listed: true })
+                m.global.tvRecent = { key: key, items: [{ id: "x1", number: "", name: "X1" }, { id: "c1", number: "2", name: "Channel c1" }] }
+                ids = []
+                for each channel in node.callFunc("probeRecent")
+                    ids.Push(channel.id)
+                end for
+                m.assertEqual(util.contains(ids, "x1"), Right(key, 3) = "p-1", "another profile's is not this one's")
+            end for
+            m.global.tvRecent = {}
         end sub
 
         @describe("a phone's Stop while this player makes way for the live one")
@@ -116,11 +181,11 @@ namespace tests
             node = m.opened("c1")
             m.onAir("c1", "prog-1", "4217")
             m.lineup(4, "c2")
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             node.callFunc("probeDue", "zap")
             m.assertEqual(m.global.tvReturn.handoff.id, "c2")
             m.assertTrue(node.callFunc("remoteCommand", { name: "stop" }).ok)
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             word = m.global.tvReturn
             m.assertInvalid(word.handoff)
             m.assertEqual([word.id, word.listed, word.played.Count()], ["c1", true, 0])
@@ -139,7 +204,7 @@ namespace tests
         sub _()
             node = m.opened("c1", { id: "c1", number: "2", name: "Channel c1", step: 1 })
             card = node.callFunc("probeChannel").card
-            m.assertEqual([card.title, card.channel, card.tile <> invalid], ["Tuning…", "2 · Channel c1", true], "the card covers the banner")
+            m.assertEqual([card.title, card.channel, card.tile <> invalid], ["Tuning…", "2 Channel c1", true])
             m.onAir("c1", "prog-1", "4217")
             m.lineup(4)
             ' Slower to load than the banner of a program lasts.
@@ -166,7 +231,7 @@ namespace tests
             m.lineup(4, "c1")
             card = node.findNode("refusedCard")
             m.assertEqual(card.model.banner, { title: "Couldn’t switch to Channel c1", body: "Why." })
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             m.assertEqual(m.tuned(node), "c2")
             node.callFunc("pressKey", "channeldown")
             m.assertEqual(node.callFunc("probeChannel").zap, "c1", "counted from c2 again")
@@ -193,7 +258,7 @@ namespace tests
         sub _()
             node = m.backFrom(0)
             m.refuse(m.one("/api/v2/tv/channels"), 503, "")
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             node.callFunc("probeDue", "walk")
             m.refuse(m.one("/api/v2/tv/channels"), 404, "not_found")
             m.lineup(4)
@@ -201,7 +266,7 @@ namespace tests
             node = m.backFrom(0)
             m.lineup(4, "c1")
             node.callFunc("probeAdvance", 61000)
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             m.assertEqual(node.callFunc("probeChannel").zap, "c1")
         end sub
 
@@ -215,7 +280,7 @@ namespace tests
                     m.refuse(m.one("/api/v2/tv/channels/c0/tune"), 404, "not_found")
                 end if
                 m.lineup(4, "c1")
-                node.callFunc("pressKey", "up")
+                node.callFunc("pressKey", "down")
                 node.callFunc("probeDue", "zap")
                 handoff = m.global.tvReturn.handoff
                 m.assertEqual(handoff.id, "c1")
@@ -229,7 +294,7 @@ namespace tests
         sub _()
             node = m.opened("c1")
             m.lineup(4)
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             m.assertEqual(m.tuned(node), "c2")
             m.onAir("c2", "prog-2", "4218")
             node.callFunc("probeAdvance", 15000)
@@ -237,14 +302,14 @@ namespace tests
             m.assertEqual([banner.shown, banner.channel], [true, "3 · Channel c2"])
         end sub
 
-        @it("names the channels a held Up passes, and tunes the last one only once it is released")
+        @it("names the channels a held Down passes, and tunes the last one only once it is released")
         sub _()
             node = m.opened("c0")
             m.lineup(9)
-            node.callFunc("probeHold", { key: "up", ticks: 3, released: false })
+            node.callFunc("probeHold", { key: "down", ticks: 3, released: false })
             m.assertEqual(node.callFunc("probeChannel").banner.channel, "5 · Channel c4")
             m.assertEqual(m.tuned(node), "c0", "still held")
-            node.callFunc("probeRelease", "up")
+            node.callFunc("probeRelease", "down")
             m.assertFalse(node.callFunc("probeRepeat"))
             m.assertEqual(m.tuned(node), "c4")
         end sub
@@ -253,13 +318,13 @@ namespace tests
         sub _()
             node = m.opened("c0")
             m.lineup(9)
-            node.callFunc("probeHold", { key: "up", ticks: 1, released: false })
+            node.callFunc("probeHold", { key: "down", ticks: 1, released: false })
             m.top.appFocused = false
             node.callFunc("probeRepeat")
             m.top.appFocused = true
             m.assertEqual(m.tuned(node), "c0")
             m.assertEqual(node.callFunc("probeChannel").zap, "")
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             m.assertEqual(m.tuned(node), "c1")
         end sub
 
@@ -269,7 +334,7 @@ namespace tests
                 node = m.opened("c100")
                 tests.scene.answer(m.one("/api/v2/tv/channels"), m.pageAt(88))
                 for i = 1 to 20
-                    node.callFunc("pressKey", "up")
+                    node.callFunc("pressKey", "down")
                     for each read in m.waiting("/api/v2/tv/channels")
                         tests.scene.answer(read, m.pageAt(read.request.query.offset))
                     end for
@@ -289,7 +354,7 @@ namespace tests
                 page.lineup_revision = "rev-2"
                 tests.scene.answer(read, page)
                 m.assertEqual(m.waiting("/api/v2/tv/channels").Count(), 0, ending)
-                node.callFunc("pressKey", "up")
+                node.callFunc("pressKey", "down")
                 m.assertEqual(node.callFunc("probeChannel").zap, "c" + (place + 1).ToStr())
             end for
         end sub

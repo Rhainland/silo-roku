@@ -26,8 +26,8 @@ const LABEL_LEFT = 14
 const LABEL_GAP = 5
 const LABEL_RIGHT = 19
 ' The same on a TV channel: 14 px each side and 7 px between.
-const CHANNEL_LABEL_LEFT = 9
-const CHANNEL_LABEL_GAP = 2
+const CHANNEL_LABEL_LEFT = 12
+const CHANNEL_LABEL_GAP = 6
 const CHANNEL_LABEL_RIGHT = 14
 ' The open menu's button, white 22% (tvOS's isOpen).
 const OPEN_FILL_OPACITY = 0.22
@@ -67,6 +67,7 @@ const NUMBER_SIZE = 12
 ' 35% with a white 22% ring; the series line white 65% and the tag 60%;
 ' marker bands at 34% (45% focused or scrubbing).
 const TRACK_COLOR = "0xFFFFFF3D"
+const UNAIRED_COLOR = "0xFFFFFF1F"
 const TRACK_FOCUSED_COLOR = "0xFFFFFF59"
 const TRACK_SCRUBBING_COLOR = "0xFFFFFF7A"
 const BUTTON_OPACITY = 0.35
@@ -163,11 +164,33 @@ end sub
 
 sub onChannelInfo()
     if not m.top.shown or m.top.channelInfo = invalid then return
-    if m.channelHeading = invalid then m.channelHeading = newChannelHeading(m.controls)
+    if m.channelHeading = invalid
+        m.channelHeading = newChannelHeading(m.controls)
+        ' Small text needs the live player's darker shade.
+        m.top.findNode("gradient").setFields({ uri: ART + "live_shade.png", height: 480, translation: [0, 600] })
+        m.livePoint = m.top.findNode("scrubber").createChild("Rectangle")
+        m.livePoint.setFields({ width: 5, height: 54, color: "0xFF453AFF" })
+        ' What has aired is brighter than the rest of the program.
+        m.aired = m.top.findNode("scrubber").createChild("Rectangle")
+        m.top.findNode("scrubber").insertChild(m.aired, 1)
+        restyleScrubber()
+        updateLivePoint()
+    end if
     m.channelHeading.group.visible = not m.top.scrubbing and not m.top.titleHidden
     drawChannelHeading(m.channelHeading, m.top.channelInfo, playback.controls.menuClearance(m.top.openMenu))
     m.seriesLabel.visible = false
     onTitle()
+end sub
+
+' The mark where the channel is now, which nothing goes past.
+sub updateLivePoint()
+    if m.livePoint = invalid or m.top.runtime <= 0 then return
+    share = m.top.channelPosition / m.top.runtime
+    if share > 1 then share = 1
+    m.livePoint.visible = share >= 0
+    if share < 0 then share = 0
+    m.livePoint.translation = [Int(theme.player.WIDTH * share) - 2, -27]
+    m.aired.width = Int(theme.player.WIDTH * share)
 end sub
 
 function styled(id as String, style as String, color as String) as Object
@@ -211,7 +234,6 @@ sub onTitle()
     if width < 0 then width = 0
     m.titleLabel.width = width
     y = TITLE_Y
-    if m.channelHeading <> invalid then y = 706
     m.titleLabel.translation = [theme.player.LEFT, y]
     m.tagLabel.translation = [theme.player.LEFT + width + TAG_GAP, y]
 end sub
@@ -225,6 +247,7 @@ end sub
 ' The bands for the runtime and markers, one node each, drawn by the first
 ' nodes of a pool that grows as a version needs.
 sub onRuntime()
+    updateLivePoint()
     m.bands = playback.controls.bands(m.top.markers, runtimeOrInvalid())
     while m.bandNodes.Count() < m.bands.Count()
         m.bandNodes.Push(m.bandLayer.createChild("Rectangle"))
@@ -398,6 +421,10 @@ sub restyleScrubber()
     end if
     if scrubbing or focused then alpha = BAND_FOCUSED_ALPHA
     top = -height / 2
+    if m.aired <> invalid
+        m.aired.setFields({ color: m.track.color, height: height, translation: [0, top] })
+        m.track.color = UNAIRED_COLOR
+    end if
     for each node in [m.track, m.played]
         node.height = height
         node.translation = [0, top]

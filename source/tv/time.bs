@@ -205,13 +205,12 @@ namespace tv.time
         return i18n.format(i18n.lookup(strings, "tv.time.range"), { start: clockText(shown, startSeconds, clock24, strings), end: clockText(shown, endSeconds, clock24, strings) })
     end function
 
-    ' The guide's day line: "" while the window starts today, else
-    ' "Tomorrow" or "Monday, June 9" (calendarPage.heading), so a viewer who
-    ' moved past midnight sees which day the times belong to.
+    ' The day beside a time, as on Apple TV: "" today, else "Tue, Dec 29".
     function dayLabel(shown as Object, instant as Integer, currentSeconds as Integer, strings as Object) as String
         day = dayOf(shown, instant)
         today = dayOf(shown, currentSeconds)
         if day = today then return ""
-        return calendarPage.heading(day, today, strings)
+        date = calendarPage.civil(day)
+        return i18n.format(i18n.lookup(strings, "calendar.dayHeading"), { weekday: i18n.lookup(strings, "calendar.weekdayShort." + calendarPage.weekday(day).ToStr()), month: i18n.lookup(strings, "settings.month." + date.month.ToStr()), day: date.day })
     end function
 end namespace

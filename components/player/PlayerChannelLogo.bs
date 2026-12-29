@@ -96,8 +96,8 @@ sub channelLogoDraw()
         l.node.owner = m.top.owner
     end if
     position = m.state.player.position
-    ' The controls, the banner and the lists use the same corners.
-    clear = channelPictureClear() and not m.channel.drawn.banner.shown
+    ' The controls and the lists use the same corners.
+    clear = channelPictureClear()
     canShow = clear and not tv.onScreenLogo.isQuiet(l.logo, position, m.fileMarkers)
     if l.logo.onTune and canShow and l.tuneEndsAt = invalid and l.node.ready and m.video.state = "playing" then l.tuneEndsAt = now + l.logo.show * 1000
     up = canShow and ((l.tuneEndsAt <> invalid and now < l.tuneEndsAt) or tv.onScreenLogo.isUp(l.logo, position, m.fileMarkers))

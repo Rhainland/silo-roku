@@ -26,29 +26,31 @@ namespace tests
 
         @describe("tiles")
 
-        @it("draws two hours across the grid's width")
+        @it("draws nine pixels a minute, and half an hour past the time focus stays in")
         sub _()
             t = tests.tvData.start()
             m.assertEqual(tv.grid.xOf(t, t), 0)
-            m.assertEqual(tv.grid.xOf(t + 1800, t), 372)
-            m.assertEqual(tv.grid.xOf(t + 7200, t), 1488)
-            m.assertEqual(tv.grid.xOf(t - 1800, t), -372)
+            m.assertEqual(tv.grid.xOf(t + 60, t), 9)
+            m.assertEqual(tv.grid.xOf(t + 1800, t), 270)
+            m.assertEqual([tv.grid.xOf(t + tv.grid.SPAN_SECONDS, t), tv.grid.SPAN_PX], [1350, 1350])
+            m.assertEqual(tv.grid.xOf(t + tv.grid.DRAWN_SECONDS, t), 1620)
+            m.assertEqual(tv.grid.xOf(t - 1800, t), -270)
         end sub
 
         @it("cuts a row's cells to the view")
         sub _()
             t = tests.tvData.start()
-            ' From half an hour before the view: 60, 30, and 120 minutes.
-            cells = m.cellsOf(t - 1800, [60, 30, 120])
+            ' From half an hour before the view: 60, 30, and 180 minutes.
+            cells = m.cellsOf(t - 1800, [60, 30, 180])
             drawn = tv.grid.tiles(cells, t)
             m.assertEqual(drawn.Count(), 3)
-            m.assertEqual([drawn[0].x, drawn[0].width, drawn[0].first, drawn[0].last], [0, 372, 0, 1])
-            m.assertEqual([drawn[1].x, drawn[1].width], [372, 372])
+            m.assertEqual([drawn[0].x, drawn[0].width, drawn[0].first, drawn[0].last], [0, 270, 0, 1])
+            m.assertEqual([drawn[1].x, drawn[1].width], [270, 270])
             ' The last cell runs past the view and stops at its edge.
-            m.assertEqual([drawn[2].x, drawn[2].width], [744, 744])
+            m.assertEqual([drawn[2].x, drawn[2].width], [540, 1080])
             ' A tile keeps its cell's own times, not the cut ones.
             m.assertEqual(drawn[0].s, t - 1800)
-            m.assertEqual(drawn[2].e, t + 3600 + 7200)
+            m.assertEqual(drawn[2].e, t + 3600 + 10800)
             m.assertFalse(drawn[0].cluster)
         end sub
 
@@ -58,7 +60,7 @@ namespace tests
             m.assertEqual(tv.grid.tiles(invalid, t), [])
             m.assertEqual(tv.grid.tiles([], t), [])
             m.assertEqual(tv.grid.tiles(m.cellsOf(t - 7200, [60]), t), [])
-            m.assertEqual(tv.grid.tiles(m.cellsOf(t + 7200, [60]), t), [])
+            m.assertEqual(tv.grid.tiles(m.cellsOf(t + tv.grid.DRAWN_SECONDS, [60]), t), [])
         end sub
 
         @it("draws short programs side by side as one tile")
@@ -71,7 +73,7 @@ namespace tests
             m.assertTrue(drawn[1].cluster)
             m.assertEqual([drawn[1].first, drawn[1].last], [1, 7])
             m.assertEqual([drawn[1].s, drawn[1].e], [t + 1800, t + 2160])
-            m.assertEqual([drawn[1].x, drawn[1].width], [372, 74])
+            m.assertEqual([drawn[1].x, drawn[1].width], [270, 54])
         end sub
 
         @it("keeps a short program alone as its own narrow tile")
@@ -87,11 +89,11 @@ namespace tests
             t = tests.tvData.start()
             m.assertEqual(tv.grid.NARROW_PX, theme.tv.TILE_TEXT_MIN + 2 * theme.tv.TILE_INSET)
             minutes = []
-            for i = 1 to 12
+            for i = 1 to 18
                 minutes.Append([6, 4])
             end for
             drawn = tv.grid.tiles(m.cellsOf(t, minutes), t)
-            m.assertEqual([drawn.Count(), drawn[0].last, drawn[0].width], [1, 24, tv.grid.SPAN_PX])
+            m.assertEqual([drawn.Count(), drawn[0].last, drawn[0].width], [1, 36, tv.grid.xOf(tv.grid.DRAWN_SECONDS, 0)])
             ' Five minutes are left of the first, a half-hour program.
             drawn = tv.grid.tiles(m.cellsOf(t - 1500, [30, 5, 5, 60]), t)
             m.assertEqual([drawn.Count(), drawn[0].cluster, drawn[1].first, drawn[1].last], [3, false, 1, 3])
@@ -100,11 +102,11 @@ namespace tests
         @it("never draws more than MAX_TILES for a row, however short its programs")
         sub _()
             t = tests.tvData.start()
-            ' Nine-minute programs alternating with one-minute ones: no two
+            ' Twelve-minute programs alternating with one-minute ones: no two
             ' short ones are neighbours, so nothing clusters.
             minutes = []
             for i = 1 to 40
-                minutes.Push(9)
+                minutes.Push(12)
                 minutes.Push(1)
             end for
             cells = m.cellsOf(t, minutes)
@@ -113,7 +115,7 @@ namespace tests
             final = drawn[drawn.Count() - 1]
             m.assertTrue(final.cluster)
             ' The last tile stands for everything left in view.
-            m.assertEqual(final.x + final.width, tv.grid.SPAN_PX)
+            m.assertEqual(final.x + final.width, tv.grid.xOf(tv.grid.DRAWN_SECONDS, 0))
             ' Every cell in view is in exactly one tile.
             covered = 0
             for each tile in drawn
@@ -121,7 +123,7 @@ namespace tests
                 m.assertTrue(tile.last > tile.first)
                 covered = tile.last
             end for
-            m.assertEqual(covered, 24)
+            m.assertEqual(covered, 27)
         end sub
 
         @describe("moving along a row")
@@ -132,9 +134,9 @@ namespace tests
             cells = m.cellsOf(t, [60, 90, 60])
             moved = tv.grid.moveTime(cells, t + 600, t, 1, m.limits())
             m.assertEqual([moved.at, moved.viewStart, moved.moved], [t + 3600, t, true])
-            ' The next one starts at 2:30, past the two hours in view.
+            ' The next one starts at 2:30, just past the two and a half hours that focus stays in.
             moved = tv.grid.moveTime(cells, t + 3600, t, 1, m.limits())
-            m.assertEqual([moved.at, moved.viewStart], [t + 9000, t + 1800 + 1800])
+            m.assertEqual([moved.at, moved.viewStart], [t + 9000, t + 1800])
         end sub
 
         @it("goes Left to the program before, showing a long one's last half hour")
@@ -177,8 +179,8 @@ namespace tests
         sub _()
             edges = m.limits()
             cells = [tests.tvData.unavailable(edges.first, edges.last)]
-            moved = tv.grid.moveTime(cells, edges.last - 600, edges.last - 7200, 1, edges)
-            m.assertEqual([moved.at, moved.viewStart, moved.moved], [edges.last - 600, edges.last - 7200, false])
+            moved = tv.grid.moveTime(cells, edges.last - 600, edges.last - tv.grid.SPAN_SECONDS, 1, edges)
+            m.assertEqual([moved.at, moved.viewStart, moved.moved], [edges.last - 600, edges.last - tv.grid.SPAN_SECONDS, false])
             moved = tv.grid.moveTime(cells, edges.first, edges.first, -1, edges)
             m.assertEqual([moved.at, moved.viewStart, moved.moved], [edges.first, edges.first, false])
         end sub
@@ -187,7 +189,7 @@ namespace tests
         sub _()
             t = tests.tvData.start()
             edges = m.limits()
-            m.assertEqual(tv.grid.viewFor(edges.last - 60, edges.last - 7200 - 3600, edges), edges.last - 7200)
+            m.assertEqual(tv.grid.viewFor(edges.last - 60, edges.last - tv.grid.SPAN_SECONDS - 3600, edges), edges.last - tv.grid.SPAN_SECONDS)
             m.assertEqual(tv.grid.viewFor(edges.first, edges.first + 3600, edges), edges.first)
             m.assertEqual(tv.grid.viewFor(t + 600, t, edges), t)
         end sub
@@ -196,7 +198,7 @@ namespace tests
 
         @it("scrolls no further than it takes to keep the row in view")
         sub _()
-            m.assertEqual([tv.grid.topFor(1, 0, 20), tv.grid.topFor(8, 0, 20), tv.grid.topFor(0, 1, 20)], [0, 1, 0])
+            m.assertEqual([tv.grid.topFor(1, 0, 20), tv.grid.topFor(5, 0, 20), tv.grid.topFor(6, 0, 20), tv.grid.topFor(0, 1, 20)], [0, 0, 1, 0])
         end sub
 
         @it("keeps a key's target inside the list, by rows and by screens")
@@ -212,17 +214,18 @@ namespace tests
         sub _()
             t = tests.tvData.start()
             marks = tv.grid.ruler(t)
-            m.assertEqual(marks.Count(), 4)
+            m.assertEqual(marks.Count(), 6)
             m.assertEqual([marks[0].seconds, marks[0].x], [t, 0])
-            m.assertEqual([marks[3].seconds, marks[3].x], [t + 5400, 1116])
+            m.assertEqual([marks[5].seconds, marks[5].x], [t + 9000, 1350])
         end sub
 
         @it("places the now-line while now is in view")
         sub _()
             t = tests.tvData.start()
-            m.assertEqual(tv.grid.nowX(t + 900, t), 186)
+            m.assertEqual(tv.grid.nowX(t + 900, t), 135)
             m.assertEqual(tv.grid.nowX(t - 1, t), -1)
-            m.assertEqual(tv.grid.nowX(t + 7200, t), -1)
+            m.assertTrue(tv.grid.nowX(t + tv.grid.DRAWN_SECONDS - 60, t) > tv.grid.SPAN_PX)
+            m.assertEqual(tv.grid.nowX(t + tv.grid.DRAWN_SECONDS, t), -1)
         end sub
     end class
 end namespace

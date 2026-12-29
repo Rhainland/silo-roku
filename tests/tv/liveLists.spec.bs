@@ -9,11 +9,43 @@ namespace tests
     @suite("the players and the guide's lists")
     class TvLiveListsTests extends tests.TvLiveSuite
 
-        function button(node as Object, key as String) as Boolean
-            for each item in node.callFunc("probeLive").hud.buttons
-                if item.key = key then return true
+        ' The channels under History in the filter's panel of the player's own
+        ' list, opened with Left. Leaves both open.
+        function history(node as Object) as Object
+            node.callFunc("pressKey", "left")
+            list = node.callFunc("probeList")
+            m.assertNotInvalid(list, "Left lists the channels")
+            out = []
+            for each row in list.callFunc("probeFilters").rows
+                if Left(row.key, 7) = "recent:" then out.Push(row)
             end for
-            return false
+            return out
+        end function
+
+        ' That list closes with nothing chosen.
+        sub leaveList(node as Object)
+            list = node.callFunc("probeList")
+            list.callFunc("probeChoose", "cancel")
+            list.callFunc("pressKey", "back")
+            m.assertInvalid(node.callFunc("probeList"))
+        end sub
+
+        function keysOf(rows as Object) as Object
+            out = []
+            for each row in rows
+                out.Push(row.key)
+            end for
+            return out
+        end function
+
+        ' c0, then c1, played in this player, whose list takes keys.
+        function twoPlayed() as Object
+            node = m.playing()
+            node.callFunc("probeListKeys")
+            m.switchTo("c1")
+            m.ready("c1")
+            node.callFunc("probeVideo", { state: "playing" })
+            return node
         end function
 
         ' The guide as it comes back from a scheduled channel's player.
@@ -61,40 +93,48 @@ namespace tests
             node.callFunc("probeSearch", "news")
             tests.scene.answer(m.waiting("/api/v2/tv/channels").Peek(), m.liveLineup())
             node.callFunc("pressKey", "back")
-            node.callFunc("pressKey", "back")
             node.callFunc("pressKey", "OK")
-            node.callFunc("pressKey", "down")
-            query = m.one("/api/v2/tv/on-now").request.query
+            node.callFunc("pressKey", "left")
+            query = tests.scene.last("/api/v2/tv/on-now").request.query
             m.assertEqual([query.favorites_only, query.q], [true, "news"])
             ' The same list, with keys to press.
             list = node.createChild("TvDrawerProbe")
             list.callFunc("open", { owner: "test", channel: { id: "c0" } })
             m.assertEqual(tests.scene.last("/api/v2/tv/on-now").request.query.q, "news")
-            list.callFunc("chooseFilter", "all")
+            ' A search takes the filter's room until Cancel ends it.
+            m.assertFalse(list.callFunc("chooseFilter", "all"))
+            list.callFunc("editCancel")
+            for each key in ["right", "right", "OK"]
+                list.callFunc("pressKey", key)
+            end for
+            query = tests.scene.last("/api/v2/tv/on-now").request.query
+            m.assertTrue(query.favorites_only)
+            m.assertInvalid(query.q)
+            m.assertTrue(list.callFunc("chooseFilter", "collection:col-1"))
             node.callFunc("surfClose")
             query = m.waiting("/api/v2/tv/channels").Peek().request.query
-            m.assertInvalid(query.favorites_only)
-            m.assertEqual(query.q, "news")
-            m.assertEqual(node.callFunc("probeView").selected, "all")
+            m.assertEqual(query.collection_id, "col-1")
+            m.assertInvalid(query.q)
+            m.assertEqual(node.callFunc("probeView").selected, "collection:col-1")
         end sub
 
         @it("opens where the guide was for a channel that no list holds")
         sub _()
             node = m.deep()
             node.callFunc("surfStart", { id: "hidden", number: "", name: "Hidden", live: true, listed: false })
-            node.callFunc("pressKey", "down")
-            m.assertEqual(m.one("/api/v2/tv/on-now").request.query.around, "c150")
+            node.callFunc("pressKey", "left")
+            m.assertEqual(tests.scene.last("/api/v2/tv/on-now").request.query.around, "c150")
         end sub
 
         @it("opens where the guide was when its filter leaves the channel out")
         sub _()
             node = m.deep()
             node.callFunc("surfStart", { id: "c7", number: "8", name: "Channel c7", live: true, listed: true })
-            node.callFunc("pressKey", "down")
-            read = m.one("/api/v2/tv/on-now")
+            node.callFunc("pressKey", "left")
+            read = tests.scene.last("/api/v2/tv/on-now")
             m.assertEqual(read.request.query.around, "c7")
             m.refuse(read, 404, "not_found")
-            m.assertEqual(m.one("/api/v2/tv/on-now").request.query.around, "c150")
+            m.assertEqual(tests.scene.last("/api/v2/tv/on-now").request.query.around, "c150")
         end sub
 
         @it("gives the time of a match in the zone the guide uses")
@@ -110,7 +150,31 @@ namespace tests
             shown = { kind: "table", name: "Asia/Kathmandu", entries: [{ from: 0, offset: 20700 }] }
             clock24 = CreateObject("roDeviceInfo").GetClockFormat() = "24h"
             expected = "Late Film, " + tv.time.startText(shown, starts, starts - 3600, clock24, i18n.table())
-            m.assertEqual(list.callFunc("probeRows")[0].title, expected)
+            m.assertEqual(list.callFunc("probeRows")[0].found, expected)
+        end sub
+
+        ' The search that the guide and the players share, "" for none.
+        function sharedQuery() as String
+            filter = tv.ui.listing(tv.ui.currentKey()).filter
+            if filter = invalid then return ""
+            return util.text(filter.q)
+        end function
+
+        @it("forgets a search for the guide too when Clear is followed by Back")
+        sub _()
+            node = m.opened()
+            tv.ui.setListing(tv.ui.currentKey(), { q: "news" }, "c0")
+            list = node.createChild("TvDrawerProbe")
+            list.callFunc("open", { owner: "test", channel: { id: "c0" } })
+            tests.scene.answer(tests.scene.last("/api/v2/tv/on-now"), m.onNowBody(0, 2))
+            for each key in ["left", "right", "OK"]
+                list.callFunc("pressKey", key)
+            end for
+            m.assertTrue(list.searching, "Clear leaves the field open")
+            m.assertInvalid(tests.scene.last("/api/v2/tv/on-now").request.query.q)
+            list.callFunc("editCancel")
+            m.assertFalse(list.searching)
+            m.assertEqual(m.sharedQuery(), "", "the list is not searched, so the guide is not either")
         end sub
 
         @describe("the way back to the guide")
@@ -147,34 +211,51 @@ namespace tests
         @it("offers a scheduled channel, which opens its own player")
         sub _()
             node = m.playing()
-            m.assertFalse(m.button(node, "recent"))
-            node.callFunc("pressKey", "back")
+            node.callFunc("probeListKeys")
+            m.assertEqual(m.history(node), [])
+            m.leaveList(node)
             node.callFunc("pressKey", "back")
             film = { id: "c9", number: "10", name: "Films", live: false, listed: true }
             m.returned(node, { id: "c9", played: [film] })
             tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
             m.switchTo("c1")
-            m.assertTrue(m.button(node, "recent"))
-            node.callFunc("probePress", "recent")
-            m.assertEqual(node.callFunc("probeView").sheet.rows[0].title, "1 · Channel c0")
-            node.callFunc("probeChoose", "cancel")
+            rows = m.history(node)
+            m.assertEqual([rows[0].title, rows[0].head, rows[0].divider], ["1 Channel c0", "History", true])
+            m.leaveList(node)
             tests.scene.answer(m.startOf("c1"), m.session("c1", "ready"))
             node.callFunc("probeVideo", { state: "playing" })
-            node.callFunc("probePress", "recent")
-            m.assertEqual(node.callFunc("probeView").sheet.rows[0].title, "10 · Films")
-            node.callFunc("probeChoose", "recent:c9")
+            rows = m.history(node)
+            m.assertEqual([rows[0].title, rows[1].title], ["10 Films", "1 Channel c0"])
+            m.assertInvalid(rows[1].head, "one heading for all")
+            node.callFunc("probeList").callFunc("probeChoose", "recent:c9")
             m.assertFalse(node.callFunc("surfOpen"))
             m.assertEqual(tests.scene.nav().Peek().params.channel.channelId, "c9")
         end sub
 
-        @it("closes when the lineup becomes another one while it is open")
+        @it("tunes a live channel chosen there, without changing the filter")
         sub _()
-            node = m.playing()
-            m.switchTo("c1")
-            m.ready("c1")
-            node.callFunc("probeVideo", { state: "playing" })
-            node.callFunc("probePress", "recent")
-            m.assertNotInvalid(node.callFunc("probeView").sheet)
+            node = m.twoPlayed()
+            m.assertEqual(m.keysOf(m.history(node)), ["recent:c0"], "not the one that plays")
+            node.callFunc("probeList").callFunc("probeChoose", "recent:c0")
+            m.assertInvalid(node.callFunc("probeList"))
+            m.assertEqual([node.callFunc("probeLive").channel, m.startOf("c0").request.body.replace_session_id], ["c0", "grant-c1"])
+            node.callFunc("surfClose")
+            m.assertEqual(node.callFunc("probeView").selected, "all")
+        end sub
+
+        @it("is there for the scheduled player too, for this profile alone")
+        sub _()
+            m.twoPlayed()
+            kept = m.global.tvRecent
+            m.assertEqual([kept.key, kept.items.Count(), kept.items[0].id], [tv.ui.currentKey(), 1, "c0"])
+        end sub
+
+        @it("offers nothing of the old lineup in a list that stayed open while it changed")
+        sub _()
+            node = m.twoPlayed()
+            m.assertEqual(m.keysOf(m.history(node)), ["recent:c0"])
+            list = node.callFunc("probeList")
+            list.callFunc("probeChoose", "cancel")
             node.callFunc("probeFrame", { kind: "tv.guide_changed", revision: invalid })
             node.callFunc("probeEvents")
             lineup = m.liveLineup()
@@ -182,17 +263,18 @@ namespace tests
             for each read in m.waiting("/api/v2/tv/channels")
                 if read.request.query.limit = tv.api.ON_NOW_LIMIT then tests.scene.answer(read, lineup)
             end for
-            m.assertInvalid(node.callFunc("probeView").sheet)
+            m.assertEqual(m.global.tvRecent.items, [])
             m.assertTrue(node.callFunc("surfOpen"))
+            offered = []
+            for each row in list.callFunc("probeFilters").rows
+                if Left(row.key, 7) = "recent:" then offered.Push(row.key)
+            end for
+            m.assertEqual(offered, [], "c0 can be hidden by now")
         end sub
 
         @it("is empty once the lineup is another one")
         sub _()
-            node = m.playing()
-            m.switchTo("c1")
-            m.ready("c1")
-            node.callFunc("probeVideo", { state: "playing" })
-            m.assertTrue(m.button(node, "recent"))
+            node = m.twoPlayed()
             for each revision in ["rev-1", "rev-2"]
                 node.callFunc("probeFrame", { kind: "tv.guide_changed", revision: invalid })
                 node.callFunc("probeEvents")
@@ -201,14 +283,20 @@ namespace tests
                 for each read in m.waiting("/api/v2/tv/channels")
                     if read.request.query.limit = tv.api.ON_NOW_LIMIT then tests.scene.answer(read, lineup)
                 end for
-                m.assertEqual(m.button(node, "recent"), revision = "rev-1", revision)
+                expected = ["recent:c0"]
+                if revision = "rev-2" then expected = []
+                m.assertEqual(m.keysOf(m.history(node)), expected, revision)
+                m.assertEqual(m.global.tvRecent.items.Count(), expected.Count(), revision)
+                m.leaveList(node)
             end for
+            m.assertTrue(node.callFunc("surfOpen"))
         end sub
 
         @it("never offers a channel hidden since it closed, or one that no list held")
         sub _()
             for each hidden in [false, true]
                 node = m.playing()
+                node.callFunc("probeListKeys")
                 node.callFunc("surfClose")
                 tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
                 if hidden
@@ -223,16 +311,9 @@ namespace tests
                 m.switchTo("c1")
                 m.ready("c1")
                 node.callFunc("probeVideo", { state: "playing" })
-                offered = []
-                if m.button(node, "recent")
-                    node.callFunc("probePress", "recent")
-                    for each row in node.callFunc("probeView").sheet.rows
-                        offered.Push(row.key)
-                    end for
-                end if
                 expected = []
                 if hidden then expected = ["recent:c0"]
-                m.assertEqual(offered, expected)
+                m.assertEqual(m.keysOf(m.history(node)), expected)
             end for
         end sub
     end class

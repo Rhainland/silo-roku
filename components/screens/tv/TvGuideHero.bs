@@ -6,38 +6,48 @@ import "pkg:/source/platform/client.bs"
 import "pkg:/source/util/i18n.bs"
 import "pkg:/source/util/values.bs"
 
+' Apple TV's lines: each 4 px under the one before.
+const TITLE_HEIGHT = 53
+const FACT_HEIGHT = 29
 const OVERVIEW_LINE = 28
+const NEXT_HEIGHT = 27
+const GAP = 4
+const LINE_GAP = 14
+const LOGO = 90
 
 sub init()
     width = theme.tv.HERO_ART_WIDTH
     height = theme.tv.HERO_ART_HEIGHT
-    m.tint = m.top.findNode("tint")
-    m.tint.setFields({ uri: theme.browseArt.SECTION_FILL, width: width, height: height })
+    m.plate = m.top.findNode("plate")
+    m.plate.setFields({ uri: "pkg:/images/player/live_hero_plate.png", width: width, height: height })
     m.art = m.top.findNode("art")
     ' The decode size is set before any uri.
     m.art.setFields({ width: width, height: height, loadWidth: width, loadHeight: height })
     ' Rounded where the cards' pictures are (tv.onNowCard).
-    if theme.ambientWash(platform.current().memory.tier = "low") then theme.attachEffect(m.art, theme.roundedEffect([theme.size.CARD_RADIUS]))
-    m.textX = 0
+    if theme.ambientWash(platform.current().memory.tier = "low") then theme.attachEffect(m.art, theme.roundedEffect([22]))
+    m.corners = m.top.findNode("corners")
+    m.corners.setFields({ uri: "pkg:/images/player/frame_22_$$RES$$.9.png", width: width, height: height, blendColor: "0x000000FF" })
     m.fallback = m.top.findNode("fallback")
-    m.fallback.size = 86
+    m.fallback.size = LOGO
     m.badgeFill = m.top.findNode("badgeFill")
-    m.badgeFill.blendColor = theme.tv.MARK_LIVE_FILL
+    m.badgeFill.setFields({ blendColor: theme.tv.NOW_MARK, height: 30, translation: [0, 5] })
     m.badge = m.top.findNode("badge")
-    m.badge.setFields({ font: theme.font(theme.textStyle.MENU_SECTION), color: theme.color.WHITE })
+    m.badge.setFields({ font: theme.font(theme.textStyle.LIVE_NOW_BADGE), color: theme.color.WHITE, height: 30, translation: [0, 5] })
     m.tile = m.top.findNode("tile")
-    m.tile.setFields({ size: theme.tv.HERO_TILE, translation: [m.textX, 0] })
+    m.tile.size = theme.tv.HERO_TILE
     m.channel = m.top.findNode("channel")
-    m.channel.setFields({ font: theme.font(theme.textStyle.INFO_LINE), color: theme.color.TEXT_SECONDARY, height: theme.tv.HERO_TILE, translation: [m.textX + theme.tv.HERO_TILE + 14, 0] })
+    m.channel.setFields({ font: theme.font(theme.textStyle.LIVE_CHANNEL), color: theme.color.WHITE, opacity: 0.8, height: theme.tv.HERO_TILE })
+    m.schedule = m.top.findNode("schedule")
+    m.schedule.setFields({ font: theme.font(theme.textStyle.SETTINGS_VALUE), color: theme.color.WHITE, opacity: 0.8, height: theme.tv.HERO_TILE })
     m.title = m.top.findNode("title")
-    m.title.setFields({ color: theme.color.TEXT, wrap: true, maxLines: 2, lineSpacing: 0, translation: [m.textX, theme.tv.HERO_TILE + 4] })
+    m.title.setFields({ font: theme.font(theme.textStyle.LIVE_TITLE), color: theme.color.WHITE, height: TITLE_HEIGHT, translation: [0, theme.tv.HERO_TILE + GAP] })
     m.facts = m.top.findNode("facts")
-    m.facts.setFields({ font: theme.font(theme.textStyle.INFO_LINE), color: theme.color.TEXT_SECONDARY, height: theme.tv.HERO_LINE_HEIGHT, translation: [m.textX, theme.tv.HERO_TILE + 6 + theme.tv.INFO_TITLE_HEIGHT + 2] })
+    m.facts.setFields({ font: theme.font(theme.textStyle.SETTINGS_VALUE), color: theme.color.WHITE, opacity: 0.75, height: FACT_HEIGHT })
     m.overview = m.top.findNode("overview")
-    m.overview.setFields({ font: theme.font(theme.textStyle.MENU_SECTION), color: theme.color.TEXT_SECONDARY, lineSpacing: 2 })
+    m.overview.setFields({ font: theme.font(theme.textStyle.LIVE_TEXT), color: theme.color.WHITE, opacity: 0.7, lineSpacing: 0 })
     m.mark = invalid
     m.following = m.top.findNode("next")
-    m.following.setFields({ font: theme.font(theme.textStyle.MENU_SECTION), color: theme.color.TEXT_TERTIARY, height: 28, translation: [m.textX, height - 28] })
+    m.following.setFields({ font: theme.font(theme.textStyle.SETTINGS_PROFILE_DETAIL), color: theme.color.WHITE, opacity: 0.7, height: NEXT_HEIGHT })
 end sub
 
 sub draw()
@@ -45,15 +55,11 @@ sub draw()
     if not util.isObject(model) then return
     x = m.top.width - theme.tv.HERO_ART_WIDTH
     room = x - theme.tv.HERO_GAP
-    m.tint.translation = [x, 0]
-    m.fallback.translation = [x + 113, 45]
-    m.art.translation = [x, 0]
-    accent = util.text(model.accent)
-    if accent = ""
-        m.tint.setFields({ blendColor: theme.color.WHITE, opacity: theme.tv.PROGRAM_FILL })
-    else
-        m.tint.setFields({ blendColor: accent, opacity: theme.tv.CARD_TINT })
-    end if
+    for each node in [m.plate, m.art, m.corners]
+        node.translation = [x, 0]
+    end for
+    m.fallback.translation = [x + (theme.tv.HERO_ART_WIDTH - LOGO) \ 2, (theme.tv.HERO_ART_HEIGHT - LOGO) \ 2]
+    m.plate.blendColor = model.plate.fill
     m.fallback.model = model.tile
     art = util.text(model.art)
     if m.art.uri <> art
@@ -66,42 +72,39 @@ sub draw()
     badge = util.text(model.badge)
     m.badge.visible = badge <> ""
     m.badgeFill.visible = m.badge.visible
-    tileX = 0
+    left = 0
     if m.badge.visible
         m.badge.setFields({ text: i18n.upper(badge), width: 0 })
-        badgeWidth = Int(m.badge.boundingRect().width) + 28
+        badgeWidth = Int(m.badge.boundingRect().width) + 24
         if badgeWidth > 286 then badgeWidth = 286
         m.badge.width = badgeWidth
         m.badgeFill.width = badgeWidth
-        tileX = badgeWidth + 14
+        left = badgeWidth + LINE_GAP
     end if
-    m.tile.translation = [tileX, 0]
+    m.tile.translation = [left, 0]
     m.tile.model = model.tile
-    channelX = tileX + theme.tv.HERO_TILE + 14
-    channelWidth = room - channelX
-    m.channel.setFields({ text: util.text(model.channel), translation: [channelX, 0], width: channelWidth })
-    m.title.setFields({ text: util.text(model.title), width: room, font: theme.font(theme.textStyle.ROW_TITLE) })
-    m.title.opacity = 1
+    left = left + theme.tv.HERO_TILE + LINE_GAP
+    ' The time stays whole; a long channel name gives way to it.
+    m.schedule.setFields({ text: util.text(model.schedule), width: 0 })
+    scheduleWidth = 0
+    if m.schedule.text <> "" then scheduleWidth = Int(m.schedule.boundingRect().width) + 2
+    m.channel.setFields({ text: util.text(model.channel), width: 0 })
+    channelWidth = Int(m.channel.boundingRect().width) + 2
+    if channelWidth > room - left - scheduleWidth - LINE_GAP then channelWidth = room - left - scheduleWidth - LINE_GAP
+    if channelWidth < 0 then channelWidth = 0
+    m.channel.setFields({ width: channelWidth, translation: [left, 0] })
+    m.schedule.setFields({ width: scheduleWidth, translation: [left + channelWidth + LINE_GAP, 0] })
+    m.title.setFields({ text: util.text(model.title), width: room, opacity: 1 })
     if util.isTrue(model.muted) then m.title.opacity = theme.tv.MUTED
     m.mark = tv.programMark.draw(m.mark, m.top, m.title, model.mark)
-    if m.title.boundingRect().height > theme.tv.INFO_TITLE_HEIGHT + 4
-        m.title.setFields({ font: theme.font(theme.textStyle.TAB_LABEL), width: room })
-        m.mark = tv.programMark.draw(m.mark, m.top, m.title, model.mark)
-    end if
-    top = theme.tv.HERO_TILE + 4 + Int(m.title.boundingRect().height)
+    top = theme.tv.HERO_TILE + GAP + TITLE_HEIGHT + GAP
     facts = util.text(model.facts)
     m.facts.setFields({ text: facts, width: room, visible: facts <> "", translation: [0, top] })
-    if facts <> "" then top = top + theme.tv.HERO_LINE_HEIGHT
+    if facts <> "" then top = top + FACT_HEIGHT + GAP
     overview = util.text(model.overview)
-    ' Two lines, or one and what follows, where both fit.
-    roomy = top + 2 * OVERVIEW_LINE <= theme.tv.HERO_ART_HEIGHT
     lines = 1
-    if util.text(model.next) = ""
-        if roomy then lines = 2
-    else if not roomy
-        overview = ""
-    end if
+    if util.text(model.next) = "" then lines = 2
     m.overview.setFields({ maxLines: lines, height: lines * OVERVIEW_LINE, text: overview, width: room, translation: [0, top] })
-    if overview <> "" then top = top + OVERVIEW_LINE
+    if overview <> "" then top = top + OVERVIEW_LINE + GAP
     m.following.setFields({ text: util.text(model.next), width: room, translation: [0, top] })
 end sub

@@ -18,7 +18,6 @@
         <function name="onLivePlatform" />
         <!-- onTvChange(event): a TV change notification (tvSocket.bs). -->
         <function name="onTvChange" />
-        <field id="tvSelection" type="string" alwaysNotify="true" onChange="selectTvView" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/screens/tv/TvGuideScreen.bs" />
     <script type="text/brighterscript" uri="pkg:/components/screens/tv/Surf.bs" />
@@ -28,10 +27,10 @@
     <script type="text/brighterscript" uri="pkg:/components/tv/tvSocket.bs" />
     <children>
         <Group id="now" focusable="true">
-            <Poster id="nowFill" width="222" height="46" uri="pkg:/images/player/capsule_46_fill_$$RES$$.9.png" />
-            <Poster id="nowIcon" width="26" height="26" translation="[20,10]" />
-            <Label id="nowLabel" translation="[50,0]" width="128" height="46" horizAlign="center" vertAlign="center" />
-            <Poster id="nowChevron" width="22" height="22" translation="[182,12]" />
+            <Poster id="nowFill" height="42" uri="pkg:/images/player/capsule_42_fill_$$RES$$.9.png" />
+            <Poster id="nowIcon" width="26" height="26" translation="[26,8]" />
+            <Label id="nowLabel" translation="[62,0]" height="42" vertAlign="center" />
+            <Poster id="nowChevron" width="20" height="20" />
         </Group>
         <Label id="zoneLine" horizAlign="right" />
         <TvOnNowGrid id="cards" visible="false" />
@@ -54,6 +53,10 @@
         <Timer id="eventsTimer" repeat="false" />
         <!-- How long focus rests on a live program before the hero reads its
              description (describe). -->
+        <!-- The profile's time zone, after a read of it that failed. -->
+        <Timer id="settingsTimer" duration="5" />
+        <!-- OK held this long opens the menu. -->
+        <Timer id="holdTimer" duration="0.5" />
         <Timer id="descriptionTimer" repeat="false" duration="0.3" />
         <Timer id="tvSocketPoll" />
     </children>

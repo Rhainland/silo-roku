@@ -66,6 +66,11 @@ function probeChannel(_args = invalid as Dynamic) as Object
     }
 end function
 
+' What its channel list gets as the history.
+function probeRecent(_args = invalid as Dynamic) as Object
+    return channelRecent()
+end function
+
 ' The session playing, or "".
 function probeSessionId() as String
     if m.state = invalid or m.state.attempt = invalid then return ""

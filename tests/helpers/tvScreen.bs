@@ -22,7 +22,7 @@ namespace tests
         function opened(view = "guide" as String, restore = invalid as Dynamic, params = {} as Object) as Object
             theme.install()
             tests.scene.reset()
-            for each kept in ["tvGate", "tvFilter", "tvListing", "tvReturn"]
+            for each kept in ["tvGate", "tvFilter", "tvListing", "tvReturn", "tvInstallation"]
                 if m.global.hasField(kept) then m.global[kept] = {}
             end for
             tv.ui.setView(view)
@@ -35,6 +35,24 @@ namespace tests
             node.visible = true
             node.callFunc("onShow", { first: true, restore: restore, refresh: false })
             return node
+        end function
+
+        ' The keys of the page's pills, in order.
+        function pillKeys(node as Object) as Object
+            keys = []
+            for each pill in node.callFunc("probeView").pills
+                keys.Push(pill[0])
+            end for
+            return keys
+        end function
+
+        ' The pill in focus, the one filled in the focus colour: "" for none.
+        function litPill(node as Object) as String
+            list = node.findNode("filter").findNode("items").getChildren(-1, 0)
+            for i = 0 to list.Count() - 1
+                if list[i].visible and list[i].getChild(0).opacity = 1 then return m.pillKeys(node)[i]
+            end for
+            return ""
         end function
 
         ' The requests sent to path that no spec has answered yet, oldest first.

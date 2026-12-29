@@ -80,7 +80,13 @@ namespace tests
             tile.itemContent = card
             tile.rowListHasFocus = true
             tile.focusPercent = 1
-            m.assertEqual(tile.findNode("station").text, "7 · Studio Seven")
+            m.assertEqual(tile.findNode("station").text, "Studio Seven")
+            number = invalid
+            for each part in tile.findNode("stationCard").getChildren(-1, 0)
+                if part.subtype() = "Label" and part.text = "7" then number = part
+            end for
+            m.assertNotInvalid(number)
+            m.assertTrue(number.visible and number.translation[0] < tile.findNode("station").translation[0], "the number comes before the name")
             m.assertTrue(Instr(1, tile.findNode("following").text, "Second Light") > 0)
             m.assertTrue(tile.findNode("stationFocus").visible)
             tile.focusPercent = 0
@@ -100,7 +106,7 @@ namespace tests
             read = tests.scene.last("/api/v2/tv/on-now")
             tests.scene.answer(read, m.cards())
             card = home.findNode("list").content.getChild(0).getChild(0)
-            m.assertEqual(card.stationCard.left, "30 min left")
+            m.assertEqual(card.stationCard.left, "30m left")
             home.callFunc("onHide", invalid)
             ' Advance both ends of the cached slot relative to the device clock.
             now = CreateObject("roDateTime").AsSeconds()
@@ -109,8 +115,8 @@ namespace tests
             drawn.endAt = now + 12 * 60
             card.stationCard = drawn
             home.callFunc("onShow", { first: false, refresh: false, restore: invalid })
-            m.assertEqual(card.stationCard.left, "12 min left")
-            m.assertTrue(Instr(1, card.audioGuideText, "12 min left") > 0)
+            m.assertEqual(card.stationCard.left, "12m left")
+            m.assertTrue(Instr(1, card.audioGuideText, "12m left") > 0)
             m.assertTrue(card.progress >= 0.79 and card.progress < 0.82)
             m.assertTrue(tests.scene.last("/api/v2/tv/on-now").handle.isSameNode(read.handle))
         end sub
@@ -132,7 +138,7 @@ namespace tests
             m.assertEqual(tests.scene.nav().Count(), 2)
         end sub
 
-        @it("shows default UTC in the Roku zone for both the hero and the next program")
+        @it("shows default UTC in the Roku zone for the program and the next one")
         sub _()
             home = m.opened()
             tests.scene.answer(tests.scene.last("/api/v2/home/sections"), { sections: [] })
@@ -148,8 +154,8 @@ namespace tests
             start = tv.time.parseSeconds(body.items[0].now.program.start_at)
             clock24 = CreateObject("roDeviceInfo").GetClockFormat() = "24h"
             strings = i18n.load("en_US")
-            m.assertTrue(Instr(1, card.infoLine, tv.time.rangeText(shown, start, start + 3600, clock24, strings)) > 0, card.infoLine)
-            m.assertTrue(Instr(1, card.synopsis, tv.time.clockText(shown, start + 3600, clock24, strings)) > 0, card.synopsis)
+            m.assertTrue(Instr(1, card.stationCard.range, tv.time.rangeText(shown, start, start + 3600, clock24, strings)) > 0, card.stationCard.range)
+            m.assertTrue(Instr(1, card.stationCard.next, tv.time.clockText(shown, start + 3600, clock24, strings)) > 0, card.stationCard.next)
         end sub
 
         @it("uses the saved profile zone when its read finishes after the shelf definitions")
@@ -168,8 +174,8 @@ namespace tests
             tests.scene.answer(tests.scene.last("/api/v2/tv/on-now"), body)
             card = home.findNode("rows").findNode("list").content.getChild(0).getChild(0)
             m.assertEqual(card.getParent().title, "On Now · Times are in Asia/Kathmandu")
-            m.assertTrue(Instr(1, card.infoLine, ":45") > 0, card.infoLine)
-            m.assertTrue(Instr(1, card.synopsis, ":45") > 0, card.synopsis)
+            m.assertTrue(Instr(1, card.stationCard.range, ":45") > 0, card.stationCard.range)
+            m.assertTrue(Instr(1, card.stationCard.next, ":45") > 0, card.stationCard.next)
         end sub
 
         @it("keeps Home available in the Roku zone when the effective settings read fails")
@@ -187,7 +193,7 @@ namespace tests
             start = tv.time.parseSeconds(body.items[0].now.program.start_at)
             clock24 = CreateObject("roDeviceInfo").GetClockFormat() = "24h"
             expected = tv.time.rangeText(tv.time.zone(invalid, ""), start, start + 3600, clock24, i18n.load("en_US"))
-            m.assertTrue(Instr(1, card.infoLine, expected) > 0, card.infoLine)
+            m.assertTrue(Instr(1, card.stationCard.range, expected) > 0, card.stationCard.range)
         end sub
 
         @it("retries the TV definitions on Refresh after an empty catalog and a network error")

@@ -155,7 +155,11 @@ namespace tv.onNow
         out = {
             key: channel.id,
             tile: tv.brand.tile(channel, baseUrl),
+            plate: tv.brand.plate(channel),
             channel: tv.player.channelLabel(channel),
+            number: util.text(channel.number),
+            name: util.text(channel.name),
+            facts: "",
             favorite: util.isTrue(channel.favorite),
             art: "",
             accent: tv.brand.accent(channel),
@@ -195,6 +199,11 @@ namespace tv.onNow
         out.title = about.title
         out.line = about.line
         out.chips = about.chips
+        facts = []
+        for each part in [about.line, about.rating]
+            if part <> "" then facts.Push(part)
+        end for
+        out.facts = facts.Join(" · ")
         out.Append(artwork(program, item.on.sum, baseUrl))
         named = out.title <> channel.name
         if not named then out.title = i18n.lookup(strings, "tv.player.live")
@@ -202,8 +211,16 @@ namespace tv.onNow
         if mark <> invalid then out.mark = mark
         if not out.found and item.next <> invalid and item.next.title = program.title then out.next = ""
         out.range = tv.time.rangeText(clock.shown, program.s, program.e, clock.clock24, strings)
+        ' A channel that only names itself says when.
+        if out.facts = "" and not named then out.facts = out.range
         updateProgress(out, program.s, program.e, clock.now, strings)
         return out
+    end function
+
+    ' "4m", or "1h 29m" as everywhere.
+    function shortDuration(strings as Object, minutes as Integer) as String
+        if minutes < 60 then return i18n.format(i18n.lookup(strings, "overlays.runtimeMinutes"), { minutes: minutes })
+        return i18n.durationIn(strings, minutes)
     end function
 
     ' When the slot expires, withhold its countdown until the next read. A
@@ -216,7 +233,7 @@ namespace tv.onNow
             if drawn.mark <> invalid and drawn.mark.kind = tv.mark.LIVE then drawn.mark = invalid
         else
             drawn.progress = through(first, last, now)
-            drawn.left = i18n.format(i18n.lookup(strings, "home.timeLeft"), { time: i18n.durationIn(strings, minutesLeft(last, now)) })
+            drawn.left = i18n.format(i18n.lookup(strings, "home.timeLeft"), { time: shortDuration(strings, minutesLeft(last, now)) })
         end if
     end sub
 
@@ -242,7 +259,7 @@ namespace tv.onNow
     ' episode and "Genre · Genre · Year" for a movie; chips the rating and
     ' the runtime.
     function programText(program as Object, sum as Dynamic, strings as Object) as Object
-        if util.isTrue(program.unlisted) then return { title: i18n.lookup(strings, "tv.guide.noListings"), line: "", chips: "" }
+        if util.isTrue(program.unlisted) then return { title: i18n.lookup(strings, "tv.guide.noListings"), line: "", rating: "", chips: "" }
         title = util.text(program.title)
         line = tv.player.programDetail(program, i18n.lookup(strings, "catalog.episodeCaption"))
         chips = []
@@ -273,13 +290,15 @@ namespace tv.onNow
             end if
             if sum.runtime > 0 then chips.Push(i18n.durationIn(strings, sum.runtime))
         end if
+        rating = util.text(program.rating)
+        if sum <> invalid and sum.rating <> "" then rating = sum.rating
         if line = ""
             parts = []
             if type(program.categories) = "roArray" then parts.Append(program.categories)
             if util.isNumber(program.year) then parts.Push(program.year.ToStr())
             line = parts.Join(" · ")
         end if
-        return { title: title, line: line, chips: chips.Join(" · ") }
+        return { title: title, line: line, rating: rating, chips: chips.Join(" · ") }
     end function
 
     ' How far through [first, last) now is, from 0 to 1.

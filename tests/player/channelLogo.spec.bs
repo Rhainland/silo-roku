@@ -71,10 +71,20 @@ namespace tests
             m.assertFalse(m.isUp(node))
             node.callFunc("pressKey", "back")
             m.assertTrue(m.isUp(node))
-            node.callFunc("pressKey", "down")
+            node.callFunc("pressKey", "left")
             m.assertNotInvalid(node.callFunc("probeChannel").drawer)
             node.callFunc("probeAdvance", 1000)
             m.assertFalse(m.isUp(node))
+        end sub
+
+        @it("does not wait for the banner, which is only spoken")
+        sub _()
+            node = m.playing()
+            tests.scene.answer(m.one("/api/v2/tv/on-now"), m.nowBody())
+            m.allow(true)
+            m.logoOf(node).ready = true
+            m.assertTrue(node.callFunc("probeChannel").banner.shown)
+            m.assertTrue(m.upAt(node, 905))
         end sub
 
         @it("keeps clear of the file's markers without offering to skip them")
@@ -126,7 +136,7 @@ namespace tests
             m.assertFalse(m.upAt(node, 110))
             ' Another channel is, and it shows nothing of this one's logo.
             m.lineup(3)
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             node.callFunc("probeDue", "zap")
             m.onAir("c2", "prog-3", "4219", 100)
             m.playable("prog-3", "movie-9", ["4219"])

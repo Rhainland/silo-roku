@@ -25,7 +25,7 @@ namespace tests
             node = m.opened()
             m.refuse(m.one("/api/v2/tv/channels/c1/tune"), 409, "capability_disabled")
             m.assertEqual(node.callFunc("probeChannel").card.title, "Live isn’t available")
-            m.assertFalse(tv.ui.available("https://media.example.com|p-1"))
+            m.assertFalse(tv.ui.available("https://media.example.com|a|p-1"))
         end sub
 
         ' The channel's On Now item with nothing on, and Late Feature starting
@@ -66,7 +66,7 @@ namespace tests
             m.lineup(4)
             tests.scene.answer(m.one("/api/v2/tv/channels/c1/tune"), tests.tvData.offAir(120, tv.time.wallMs()))
             card = node.callFunc("probeChannel").card
-            m.assertEqual([card.channel, card.selected], ["2 · Channel c1", "channels"])
+            m.assertEqual([card.channel, card.selected], ["2 Channel c1", "channels"])
             node.callFunc("pressKey", "OK")
             drawer = node.callFunc("probeChannel").drawer
             m.assertNotInvalid(drawer)
@@ -83,7 +83,7 @@ namespace tests
             node = m.opened("c1", { id: "c1", number: "2", name: "Channel c1" }, "The News")
             m.lineup(4)
             card = node.callFunc("probeChannel").card
-            m.assertEqual([card.channel, card.tile <> invalid, card.title, card.body], ["2 · Channel c1", true, "The News", "Tuning…"])
+            m.assertEqual([card.channel, card.tile <> invalid, card.title, card.body], ["2 Channel c1", true, "The News", "Tuning…"])
             m.assertEqual([card.actions, card.selected], [["channelDown", "channelUp", "guide", "channels"], "channels"])
             for each key in ["left", "left", "OK"]
                 node.callFunc("pressKey", key)
@@ -91,8 +91,8 @@ namespace tests
             m.assertEqual(node.callFunc("probeChannel").zap, "c2")
             node.callFunc("probeDue", "zap")
             card = node.callFunc("probeChannel").card
-            m.assertEqual([card.channel, card.title, card.selected], ["3 · Channel c2", "Tuning…", "channelUp"], "nothing of the channel before")
-            node.callFunc("pressKey", "up")
+            m.assertEqual([card.channel, card.title, card.selected], ["3 Channel c2", "Tuning…", "channelUp"], "nothing of the channel before")
+            node.callFunc("pressKey", "down")
             m.assertEqual(node.callFunc("probeChannel").zap, "c3")
             node = m.opened("c1")
             node.callFunc("pressKey", "left")
@@ -100,12 +100,12 @@ namespace tests
             m.assertEqual([m.global.tvReturn.id, m.global.tvReturn.guide], ["c1", true])
         end sub
 
-        @it("changes the channel with Up and Channel Down, tuning only the last of presses close together")
+        @it("changes the channel with Down and Channel Down, tuning only the last of presses close together")
         sub _()
             node = m.opened("c1")
             m.lineup(4)
-            node.callFunc("pressKey", "up")
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
+            node.callFunc("pressKey", "down")
             view = node.callFunc("probeChannel")
             m.assertEqual(view.zap, "c3")
             m.assertEqual(view.banner.channel, "4 · Channel c3", "the banner names the channel being chosen")
@@ -113,7 +113,7 @@ namespace tests
             node.callFunc("probeDue", "zap")
             m.assertEqual(m.waiting("/api/v2/tv/channels/c3/tune").Count(), 1)
             m.assertEqual(m.waiting("/api/v2/tv/channels/c2/tune").Count(), 0)
-            ' Down wraps from the first channel to the last.
+            ' Channel Down wraps from the first channel to the last.
             node = m.opened("c0")
             m.lineup(4)
             node.callFunc("pressKey", "channeldown")
@@ -288,14 +288,14 @@ namespace tests
         sub _()
             node = m.opened()
             m.lineup(3)
-            node.callFunc("pressKey", "down")
+            node.callFunc("pressKey", "OK")
             drawer = node.callFunc("probeChannel").drawer
             m.assertNotInvalid(drawer)
-            m.assertEqual(node.callFunc("probeChannel").videoWidth, 1040)
+            m.assertEqual(node.callFunc("probeChannel").videoWidth, 1030)
             drawer.searching = true
             m.assertEqual(node.callFunc("probeChannel").videoWidth, 288)
             drawer.searching = false
-            m.assertEqual(node.callFunc("probeChannel").videoWidth, 1040)
+            m.assertEqual(node.callFunc("probeChannel").videoWidth, 1030)
             m.refuse(m.one("/api/v2/tv/channels/c1/tune"), 409, "capability_disabled")
             view = node.callFunc("probeChannel")
             m.assertInvalid(view.drawer)
@@ -314,7 +314,7 @@ namespace tests
         sub _()
             node = m.opened()
             m.lineup(3)
-            node.callFunc("pressKey", "down")
+            node.callFunc("pressKey", "OK")
             m.refuse(m.one("/api/v2/tv/groups"), 409, "capability_disabled")
             view = node.callFunc("probeChannel")
             m.assertEqual(view.status, "disabled")
@@ -394,7 +394,7 @@ namespace tests
             m.assertEqual(drawer.choice.id, "c1")
         end sub
 
-        @it("clears the drawer search immediately within the chosen collection")
+        @it("clears the drawer search at once within the chosen collection, and leaves the field open for the next")
         sub _()
             node = m.opened()
             drawer = node.createChild("TvDrawerProbe")
@@ -403,7 +403,8 @@ namespace tests
             query = tests.scene.last("/api/v2/tv/on-now").request.query
             m.assertEqual([query.collection_id, query.offset], ["sports", 0])
             m.assertInvalid(query.q)
-            m.assertEqual(drawer.findNode("modal").getChildCount(), 0)
+            m.assertEqual([drawer.findNode("modal").getChildCount(), drawer.searching], [1, true])
+            m.assertEqual(drawer.findNode("modal").getChild(0).query, "")
         end sub
 
         @it("refreshes the lineup when the first snapshot beats the initial read")

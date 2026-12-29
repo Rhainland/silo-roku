@@ -397,10 +397,10 @@ function shellTabParams(params as Object) as Object
     return libraryTab.routeParams(kind, library, libraryTab.reopenMode(modes, shellChoiceKey(kind)))
 end function
 
-' Whether a bar item has a menu: Live TV, the avatar, For You, or a library
+' Whether a bar item has a menu: the avatar, For You, or a library
 ' tab with libraries.
 function shellHasMenu(item as String) as Boolean
-    if item = mainShell.barItem.LIVE_TV or item = mainShell.barItem.AVATAR or item = mainShell.barItem.FOR_YOU then return true
+    if item = mainShell.barItem.AVATAR or item = mainShell.barItem.FOR_YOU then return true
     if item <> mainShell.barItem.MOVIES and item <> mainShell.barItem.SERIES then return false
     return shellTabLibraries(item).Count() > 0
 end function
@@ -437,45 +437,10 @@ sub shellPreviewMenu(item as String)
         shellPreviewAvatarMenu()
     else if item = mainShell.barItem.FOR_YOU
         shellPreviewForYou()
-    else if item = mainShell.barItem.LIVE_TV
-        ' No Live TV page was open since the app started.
-        if tv.ui.view() = "" then shellSend(tv.prefs.loadRequest(), "onShellTvView")
-        m.menu = m.top.createChild("ForYouMenu")
-        m.menu.anchor = m.bar.callFunc("itemCentre", item)
-        m.menu.menu = shellTvModel()
-        m.menu.observeField("chosen", "onShellTvChosen")
-        m.menu.observeField("exit", "onShellLibraryExit")
     else
         shellPreviewLibraries(item)
     end if
     if m.menu <> invalid then m.menuItem = item
-end sub
-
-' Live TV's views, with the one on screen marked, or else the one this Roku
-' remembers, once it is known.
-function shellTvModel() as Object
-    current = tv.ui.view()
-    if m.shellSelected = mainShell.barItem.LIVE_TV and util.text(m.view) <> "" then current = m.view
-    items = [
-        { key: "onNow", label: i18n.text("tv.view.onNow"), icon: tv.icons.uri("onNow"), checked: current = "onNow" },
-        { key: "guide", label: i18n.text("tv.view.fullGuide"), icon: tv.icons.uri("guide"), checked: current = "guide" }
-    ]
-    return { header: i18n.text("tv.title"), items: items }
-end function
-
-sub onShellTvView(event as Object)
-    if tv.ui.view() = "" then tv.ui.setView(tv.prefs.loaded(api.resultOf(event.getRoSGNode())))
-    if m.menu <> invalid and m.menuItem = mainShell.barItem.LIVE_TV then m.menu.menu = shellTvModel()
-end sub
-
-sub onShellTvChosen()
-    view = m.menu.chosen
-    shellCloseMenu(false)
-    if m.shellSelected = mainShell.barItem.LIVE_TV
-        m.top.tvSelection = view
-    else
-        nav.switchTab(nav.route.LIVE_TV, { tvSelection: view })
-    end if
 end sub
 
 ' The tab's libraries, the page's own (or else the tab's default) marked
@@ -714,9 +679,8 @@ function onBack(action as String) as Boolean
         end if
     else if action = nav.action.FOCUS_BAR
         ' As on Android TV, the tab Back reaches does not preview its list.
-        ' Live TV's menu is how its views are reached, so it does.
         shellFocusBar(m.shellSelected)
-        if m.shellSelected <> mainShell.barItem.LIVE_TV then m.shellQuiet = m.shellSelected
+        m.shellQuiet = m.shellSelected
     end if
     return true
 end function

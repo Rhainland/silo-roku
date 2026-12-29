@@ -9,9 +9,12 @@ import "pkg:/source/util/values.bs"
 
 ' Where the programs start: after the channel column.
 const TIME_X = theme.tv.CHANNEL_WIDTH + theme.tv.CHANNEL_GAP
-const MARK_SIZE = 22
+const MARK_SIZE = 20
+const TICK_INSET = 10
+const LABEL_FILL = "pkg:/images/player/rounded_12_fill_$$RES$$.9.png"
+const CELL_FILL = "pkg:/images/player/rounded_10_fill_$$RES$$.9.png"
 ' Where a row's number and name start: after the channel's tile.
-const NAME_X = 2 * theme.tv.CHANNEL_TILE_INSET + theme.tv.CHANNEL_TILE
+const NAME_X = theme.tv.CHANNEL_TILE_INSET + theme.tv.CHANNEL_TILE + 12
 
 sub init()
     m.rulerLayer = m.top.findNode("ruler")
@@ -19,8 +22,9 @@ sub init()
     m.rowLayer.translation = [0, theme.tv.GRID_TOP - theme.tv.RULER_TOP]
     m.nowLine = m.top.findNode("nowLine")
     m.nowDot = m.top.findNode("nowDot")
-    m.nowDot.blendColor = theme.tv.NOW_COLOR
-    m.nowLine.setFields({ color: theme.tv.NOW_COLOR, width: theme.tv.NOW_WIDTH, opacity: 0.82 })
+    m.nowDot.setFields({ uri: "pkg:/images/ui/progress_fill_$$RES$$.9.png", width: 30, height: 7, blendColor: theme.tv.NOW_MARK })
+    m.nowLine.setFields({ color: theme.tv.NOW_MARK, width: theme.tv.NOW_WIDTH, opacity: 0.85 })
+    m.rowLayer.clippingRect = [0, 0, 1920, theme.tv.PAGE_BOTTOM - theme.tv.GRID_TOP]
     ' The ruler's labels; the rows, { group, fill, number, name, star,
     ' layer, tiles: [{ fill, title, detail, mark, style }] }.
     m.marks = []
@@ -51,37 +55,44 @@ sub draw()
     m.nowDot.visible = m.nowLine.visible
     if m.nowLine.visible
         y = theme.tv.GRID_TOP - theme.tv.RULER_TOP
-        height = rows.Count() * (theme.tv.ROW_HEIGHT + theme.tv.ROW_GAP) - theme.tv.ROW_GAP
-        m.nowLine.setFields({ height: height + 4, translation: [TIME_X + nowX - 1, y - 4] })
-        m.nowDot.translation = [TIME_X + nowX - 7, y - 11]
+        height = rows.Count() * theme.tv.ROW_PITCH
+        if height > theme.tv.PAGE_BOTTOM - theme.tv.GRID_TOP then height = theme.tv.PAGE_BOTTOM - theme.tv.GRID_TOP
+        m.nowLine.setFields({ height: height, translation: [TIME_X + nowX - 1, y] })
+        m.nowDot.translation = [TIME_X + nowX - 15, theme.tv.RULER_HEIGHT - 7]
     end if
 end sub
 
 sub drawRuler(marks as Dynamic)
     if type(marks) <> "roArray" then marks = []
     while m.marks.Count() < marks.Count()
+        line = m.rulerLayer.createChild("Rectangle")
+        line.setFields({ width: 1, height: theme.tv.RULER_HEIGHT, color: "0xFFFFFF29" })
         label = m.rulerLayer.createChild("Label")
-        label.setFields({ font: theme.font(theme.textStyle.MENU_SECTION), color: theme.color.TEXT_SECONDARY, height: theme.tv.RULER_HEIGHT, vertAlign: "center", width: 360 })
-        m.marks.Push(label)
+        label.setFields({ font: theme.font(theme.textStyle.CARD_TITLE), color: theme.color.WHITE, opacity: 0.75, height: theme.tv.RULER_HEIGHT, vertAlign: "center", width: 256 })
+        m.marks.Push({ label: label, line: line })
     end while
     for i = 0 to m.marks.Count() - 1
-        label = m.marks[i]
-        label.visible = i < marks.Count()
-        if label.visible then label.setFields({ text: util.text(marks[i].label), translation: [TIME_X + marks[i].x + theme.tv.TILE_INSET, 0] })
+        mark = m.marks[i]
+        mark.label.visible = i < marks.Count()
+        mark.line.visible = mark.label.visible
+        if mark.label.visible
+            mark.line.translation = [TIME_X + marks[i].x, 0]
+            mark.label.setFields({ text: util.text(marks[i].label), translation: [TIME_X + marks[i].x + TICK_INSET, 0] })
+        end if
     end for
 end sub
 
 function newRow(index as Integer) as Object
     group = m.rowLayer.createChild("Group")
-    group.translation = [0, index * (theme.tv.ROW_HEIGHT + theme.tv.ROW_GAP)]
+    group.translation = [0, index * theme.tv.ROW_PITCH + (theme.tv.ROW_PITCH - theme.tv.ROW_HEIGHT) \ 2]
     fill = group.createChild("Poster")
-    fill.setFields({ uri: theme.browseArt.SECTION_FILL, width: theme.tv.CHANNEL_WIDTH, height: theme.tv.ROW_HEIGHT, blendColor: theme.color.WHITE, opacity: theme.tv.CHANNEL_FILL })
+    fill.setFields({ uri: LABEL_FILL, width: theme.tv.CHANNEL_WIDTH, height: theme.tv.ROW_HEIGHT, blendColor: theme.color.WHITE, visible: false })
     tile = group.createChild("TvChannelTile")
     tile.setFields({ size: theme.tv.CHANNEL_TILE, translation: [theme.tv.CHANNEL_TILE_INSET, (theme.tv.ROW_HEIGHT - theme.tv.CHANNEL_TILE) \ 2] })
     number = group.createChild("Label")
-    number.setFields({ font: theme.font(theme.textStyle.TIMECODE), color: theme.color.TEXT, height: theme.tv.TILE_TITLE_HEIGHT, vertAlign: "center", translation: [NAME_X, theme.tv.TILE_TITLE_TOP] })
+    number.setFields({ font: theme.font(theme.textStyle.LIVE_NUMBER), color: theme.color.WHITE, height: theme.tv.TILE_TITLE_HEIGHT, vertAlign: "center", translation: [NAME_X, theme.tv.TILE_TITLE_TOP] })
     name = group.createChild("Label")
-    name.setFields({ font: theme.font(theme.textStyle.CARD_TITLE), color: theme.color.TEXT, height: theme.tv.TILE_DETAIL_HEIGHT, vertAlign: "center", width: theme.tv.CHANNEL_WIDTH - NAME_X - theme.tv.CHANNEL_TILE_INSET, translation: [NAME_X, theme.tv.TILE_DETAIL_TOP] })
+    name.setFields({ font: theme.font(theme.textStyle.TAB_LABEL), color: theme.color.WHITE, height: theme.tv.TILE_TITLE_HEIGHT, vertAlign: "center", width: theme.tv.CHANNEL_WIDTH - NAME_X - theme.tv.CHANNEL_TILE_INSET, translation: [NAME_X, theme.tv.TILE_DETAIL_TOP - 3] })
     star = group.createChild("Poster")
     star.setFields({ uri: tv.icons.uri("star"), width: MARK_SIZE, height: MARK_SIZE, translation: [theme.tv.CHANNEL_WIDTH - theme.tv.CHANNEL_TILE_INSET - MARK_SIZE, theme.tv.TILE_TITLE_TOP + 4] })
     layer = group.createChild("Group")
@@ -107,8 +118,8 @@ sub drawRow(node as Object, row as Object)
     end if
     if note <> "" then second = note
     ' The digits' font has no letters.
-    style = theme.textStyle.TIMECODE
-    if top <> number then style = theme.textStyle.CARD_TITLE_FOCUSED
+    style = theme.textStyle.LIVE_NUMBER
+    if top <> number then style = theme.textStyle.TAB_LABEL
     if node.style <> style
         node.style = style
         node.number.font = theme.font(style)
@@ -119,12 +130,11 @@ sub drawRow(node as Object, row as Object)
     lit = util.isTrue(row.highlight) and m.top.active
     node.group.opacity = 1
     if note <> "" and not lit then node.group.opacity = theme.tv.UNPLAYABLE
-    node.fill.opacity = theme.tv.CHANNEL_FILL
-    node.number.color = theme.color.TEXT_SECONDARY
+    node.fill.visible = lit
+    node.number.setFields({ color: theme.color.WHITE, opacity: 0.6 })
     node.name.color = theme.color.WHITE
     node.star.blendColor = theme.tv.FAVORITE
     if lit
-        node.fill.opacity = 1
         node.number.color = theme.color.ON_FOCUS
         node.name.color = theme.color.ON_FOCUS
         node.star.blendColor = theme.color.ON_FOCUS
@@ -147,11 +157,11 @@ end sub
 
 function newTile(layer as Object) as Object
     fill = layer.createChild("Poster")
-    fill.setFields({ uri: theme.browseArt.SECTION_FILL, height: theme.tv.ROW_HEIGHT })
+    fill.setFields({ uri: CELL_FILL, height: theme.tv.ROW_HEIGHT })
     title = layer.createChild("Label")
     title.setFields({ vertAlign: "center", lineSpacing: 0 })
     detail = layer.createChild("Label")
-    detail.setFields({ font: theme.font(theme.textStyle.MENU_SECTION), height: theme.tv.TILE_DETAIL_HEIGHT, vertAlign: "center" })
+    detail.setFields({ font: theme.font(theme.textStyle.LIVE_TEXT), height: theme.tv.TILE_DETAIL_HEIGHT, vertAlign: "center" })
     return { fill: fill, title: title, detail: detail, mark: invalid, style: "" }
 end function
 
@@ -170,7 +180,7 @@ sub drawTile(tile as Object, spec as Object, layer as Object)
     color = theme.color.WHITE
     textColor = theme.color.TEXT
     if lit and m.top.active
-        color = theme.color.FOCUS
+        color = theme.color.WHITE
         opacity = 1
         textColor = theme.color.ON_FOCUS
     else if lit
@@ -187,11 +197,10 @@ sub drawTile(tile as Object, spec as Object, layer as Object)
         ' size smaller so that two lines keep clear of its edges.
         top = theme.tv.TILE_TITLE_TOP
         height = theme.tv.TILE_TITLE_HEIGHT
-        style = theme.textStyle.CARD_TITLE_FOCUSED
+        style = theme.textStyle.TAB_LABEL
         if detail = ""
             top = 0
             height = theme.tv.ROW_HEIGHT
-            style = theme.textStyle.MENU_ROW
         end if
         if tile.style <> style
             tile.style = style

@@ -34,7 +34,7 @@ const ZONE_NOW = "now"
 ' How many programs' descriptions the page keeps.
 const DESCRIPTIONS_KEPT = 200
 ' The zone or day line's width, at the right of the filter row's line.
-const ZONE_LINE_WIDTH = 900
+const ZONE_LINE_WIDTH = 460
 
 sub init()
     m.covered = false
@@ -44,10 +44,10 @@ sub init()
     i18n.install()
     m.strings = m.global.strings
     m.filterRow = m.top.findNode("filter")
-    m.filterRow.width = 1920 - 2 * theme.size.SIDE_INSET - ZONE_LINE_WIDTH - theme.tv.PILL_GAP
-    m.filterRow.translation = [theme.size.SIDE_INSET, theme.tv.FILTER_TOP]
+    m.filterRow.width = 1920 - 2 * theme.size.CONTENT_INSET
+    m.filterRow.translation = [theme.size.CONTENT_INSET, theme.tv.FILTER_TOP]
     m.nowButton = m.top.findNode("now")
-    m.nowButton.translation = [theme.size.SIDE_INSET, theme.tv.RULER_TOP]
+    m.nowButton.translation = [theme.size.CONTENT_INSET, theme.tv.RULER_TOP]
     m.nowButton.observeField("focusedChild", "onGridFocus")
     m.nowLabel = m.top.findNode("nowLabel")
     m.nowLabel.font = theme.font(theme.textStyle.TAB_LABEL)
@@ -55,28 +55,30 @@ sub init()
     m.nowIcon = m.top.findNode("nowIcon")
     m.nowIcon.uri = tv.icons.uri("clock")
     m.nowChevron = m.top.findNode("nowChevron")
-    m.nowChevron.uri = tv.icons.uri("channelDown")
+    m.nowChevron.uri = tv.icons.uri("open")
     m.nowFill = m.top.findNode("nowFill")
-    m.column = false
+    ' The guide opens on the channel, so Down goes from one to the next.
+    m.column = true
+    ' Back led from the list to the controls: Down returns to it at once.
+    m.returnsToList = false
     groupsInit("onTvGroups")
     m.keyboard = invalid
-    m.previewRead = invalid
     ' The page's own search, and the preview's beside the keyboard.
     m.searchCheck = newSearchCheck("onSearchAgain")
-    m.previewCheck = newSearchCheck("onPreviewAgain")
     surfInit()
     m.filterRow.observeField("chosen", "onFilterChosen")
+    m.filterRow.observeField("current", "onPill")
     m.zoneLine = m.top.findNode("zoneLine")
-    m.zoneLine.translation = [1920 - theme.size.SIDE_INSET - ZONE_LINE_WIDTH, theme.tv.FILTER_TOP]
-    m.zoneLine.setFields({ width: ZONE_LINE_WIDTH, height: theme.library.PILL_HEIGHT, font: theme.font(theme.textStyle.MENU_SECTION), color: theme.color.TEXT_SECONDARY, vertAlign: "center" })
+    m.zoneLine.translation = [1920 - theme.size.CONTENT_INSET - ZONE_LINE_WIDTH, theme.tv.FILTER_TOP]
+    m.zoneLine.setFields({ width: ZONE_LINE_WIDTH, height: theme.tv.PILL_HEIGHT, horizAlign: "right", font: theme.font(theme.textStyle.MENU_SECTION), color: theme.color.TEXT_SECONDARY, vertAlign: "center" })
     m.cards = m.top.findNode("cards")
-    m.cards.translation = [theme.size.SIDE_INSET, theme.tv.CARDS_TOP]
+    m.cards.translation = [theme.size.CONTENT_INSET, theme.tv.PAGE_TOP]
     m.cards.lowTier = platform.current().memory.tier = "low"
     m.hero = m.top.findNode("hero")
-    m.hero.translation = [theme.size.SIDE_INSET, theme.tv.INFO_TOP]
-    m.hero.width = 1920 - 2 * theme.size.SIDE_INSET
+    m.hero.translation = [theme.size.CONTENT_INSET, theme.tv.PAGE_TOP]
+    m.hero.width = 1920 - 2 * theme.size.CONTENT_INSET
     m.grid = m.top.findNode("grid")
-    m.grid.translation = [theme.size.SIDE_INSET, theme.tv.RULER_TOP]
+    m.grid.translation = [theme.size.CONTENT_INSET, theme.tv.RULER_TOP]
     m.gridFocus = m.top.findNode("gridFocus")
     ' The highlight dims while focus is on the filter row, the bar, or a sheet.
     m.gridFocus.observeField("focusedChild", "onGridFocus")
@@ -93,6 +95,13 @@ sub init()
 
     m.descriptionTimer = m.top.findNode("descriptionTimer")
     m.descriptionTimer.observeField("fire", "onDescriptionDue")
+    m.settingsTries = 0
+    m.settingsTimer = m.top.findNode("settingsTimer")
+    m.settingsTimer.observeField("fire", "readSettings")
+    m.holdTimer = m.top.findNode("holdTimer")
+    m.holdTimer.observeField("fire", "onHeld")
+    ' OK is down on the guide or the cards, and has done nothing yet.
+    m.okDown = false
     ' GET /tv/programs/{id} answers by program ID, { synopsis, itemId }; the
     ' program the hero waits for one of, "" for none, and its read.
     forgetDescriptions()
@@ -430,8 +439,13 @@ sub loadLists(spinner as Boolean)
     end if
     readCollections()
     readGroups(m.top.owner)
-    shellSend(tv.api.settingsRequest(), "onSettings")
+    m.settingsTries = 0
+    readSettings()
     drawAll()
+end sub
+
+sub readSettings()
+    shellSend(tv.api.settingsRequest(), "onSettings")
 end sub
 
 ' The page holds one window of the lineup and replaces it with an
@@ -497,6 +511,11 @@ sub onSettings(event as Object)
     result = api.resultOf(event.getRoSGNode())
     m.settingsKnown = true
     kept = tv.api.settingsOf(result.body)
+    if not result.ok and m.settingsTries < 3
+        ' Without them the times stand in the Roku's own zone.
+        m.settingsTries = m.settingsTries + 1
+        m.settingsTimer.control = "start"
+    end if
     lastChannelRead(kept.lastChannel)
     if result.ok
         m.zoneSetting = kept.timezone
@@ -813,7 +832,7 @@ end sub
 ' The blocks the view overlaps: one, or two when it crosses a block's edge.
 function viewBlocks() as Object
     first = tv.guide.blockIndex(m.anchor, m.viewStart)
-    last = tv.guide.blockIndex(m.anchor, m.viewStart + tv.grid.SPAN_SECONDS - 1)
+    last = tv.guide.blockIndex(m.anchor, m.viewStart + tv.grid.DRAWN_SECONDS - 1)
     if first = last then return [first]
     return [first, last]
 end function
@@ -984,7 +1003,7 @@ function viewCells(channelId as String) as Dynamic
         return row.cells
     end if
     joined = { cells: [] }
-    viewEnd = m.viewStart + tv.grid.SPAN_SECONDS
+    viewEnd = m.viewStart + tv.grid.DRAWN_SECONDS
     for each index in wanted
         part = blockRow(m.blocks[index.ToStr()], channelId)
         if part <> invalid
@@ -1047,15 +1066,17 @@ end function
 ' ---- Drawing
 
 sub onGridFocus()
-    m.nowFill.blendColor = "0x29292EFF"
-    m.nowLabel.color = theme.color.WHITE
+    m.nowFill.setFields({ blendColor: theme.color.WHITE, opacity: 0.08 })
+    if not m.following then m.nowFill.opacity = 0.22
+    m.nowLabel.setFields({ color: theme.color.WHITE, opacity: 0.75 })
     if m.nowButton.hasFocus()
-        m.nowFill.blendColor = theme.color.WHITE
-        m.nowLabel.color = theme.color.ON_FOCUS
+        m.nowFill.opacity = 1
+        m.nowLabel.setFields({ color: theme.color.ON_FOCUS, opacity: 1 })
         tvSay(m.nowLabel.text)
     end if
-    m.nowIcon.blendColor = m.nowLabel.color
-    m.nowChevron.blendColor = m.nowLabel.color
+    for each glyph in [m.nowIcon, m.nowChevron]
+        glyph.setFields({ blendColor: m.nowLabel.color, opacity: m.nowLabel.opacity })
+    end for
     m.grid.active = m.gridFocus.hasFocus()
     m.cards.active = m.gridFocus.hasFocus()
     if m.gridFocus.hasFocus() and viewReady()
@@ -1099,20 +1120,33 @@ sub drawAll()
     shellAnnounce(m.status)
 end sub
 
+' Down goes straight back to the list only from the two views' own pills.
+sub onPill()
+    if Left(m.filterRow.current, 5) <> "view:" then m.returnsToList = false
+end sub
+
 sub drawFilter()
     label = tv.view.filterLabel(m.chosenFilter, m.collections, m.strings)
     query = searchTerm()
     if query = "" then query = i18n.text("topBar.search")
     icon = "filter"
     if tv.view.filterKey(m.chosenFilter) = tv.view.FILTER_FAVORITES then icon = "star"
-    pills = [["filter", label, icon], ["search", query]]
+    ' Guide or On Now, first so that it stays in place from one view to the
+    ' other.
+    pills = [
+        ["view:" + tv.prefs.VIEW_GUIDE, i18n.text("tv.view.fullGuide"), "guide", tv.prefs.view(m.view) = tv.prefs.VIEW_GUIDE],
+        ["view:" + tv.prefs.VIEW_ON_NOW, i18n.text("tv.view.onNow"), "onNow", tv.prefs.view(m.view) = tv.prefs.VIEW_ON_NOW]
+    ]
+    filtered = tv.view.filterKey(m.chosenFilter) <> tv.view.FILTER_ALL
     if searchTerm() <> ""
-        pills.Push(["clear", i18n.text("search.clear")])
-    else if tv.view.filterKey(m.chosenFilter) <> tv.view.FILTER_ALL
-        pills.Push(["clear", i18n.text("library.clearFilters")])
+        pills.Push(["clear", i18n.text("search.clear"), "clear", false])
+    else if filtered
+        pills.Push(["clear", i18n.text("library.clearFilters"), "clear", false])
     end if
+    pills.Push(["filter", label, icon, filtered])
+    pills.Push(["search", query, "search", searchTerm() <> ""])
+    m.filterRow.selected = "view:" + tv.prefs.view(m.view)
     m.filterRow.pills = pills
-    m.filterRow.selected = "filter"
 end sub
 
 ' What a search that found nothing says, so far or for good.
@@ -1136,18 +1170,15 @@ sub openTime()
     limits = tv.guide.bounds(clock.now)
     selected = ""
     if m.following then selected = "now"
-    rows = [{ key: "now", title: i18n.text("tv.guide.now"), icon: "clock", detail: tv.time.clockText(clock.shown, clock.now, clock.clock24, m.strings) }]
+    rows = [{ key: "now", title: i18n.text("tv.guide.now"), icon: "clock" }]
     for each option in [["earlier", -1], ["later", 1]]
         start = tv.grid.clampView(m.viewStart + option[1] * tv.grid.SPAN_SECONDS, limits)
         if start <> m.viewStart
-            label = tv.time.rangeText(clock.shown, start, start + tv.grid.SPAN_SECONDS, clock.clock24, m.strings)
-            day = tv.time.dayLabel(clock.shown, start, clock.now, m.strings)
-            if day <> "" then label = day + " · " + label
-            rows.Push({ key: option[0], title: i18n.text("tv.guide." + option[0]), icon: option[0], detail: label })
+            rows.Push({ key: option[0], title: i18n.text("tv.guide." + option[0]), icon: option[0] })
         end if
     end for
-    rows.Push({ key: "cancel", icon: "cancel", title: i18n.text("common.cancel") })
-    openSheet("time", { rows: rows, selected: selected })
+    rows.Push({ key: "cancel", icon: "cancel", title: i18n.text("common.cancel"), divider: true })
+    openSheet("time", { kind: "time", rows: rows, selected: selected })
 end sub
 
 sub jumpNow()
@@ -1156,13 +1187,6 @@ sub jumpNow()
     m.column = false
     moveTo(m.focusRow, current, tv.guide.viewStart(current))
     focusZone(ZONE_GRID)
-end sub
-
-sub selectTvView()
-    m.zone = ZONE_GRID
-    m.column = false
-    setView(m.top.tvSelection)
-    shellFocusContent()
 end sub
 
 ' Draws the view showing, when it has channels.
@@ -1181,12 +1205,21 @@ sub drawCards()
     m.zoneLine.text = tv.view.zoneLine(m.shown, m.strings)
 end sub
 
+sub layoutNow()
+    m.nowLabel.width = 0
+    width = Int(m.nowLabel.boundingRect().width) + 2
+    m.nowLabel.width = width
+    m.nowChevron.translation = [62 + width + 10, 12]
+    m.nowFill.width = 62 + width + 10 + 20 + 26
+end sub
+
 sub drawGrid()
     if m.covered or surfOpen() then return
     clock = guideClock()
     if m.following then m.nowLabel.text = i18n.text("tv.guide.now") else m.nowLabel.text = tv.time.clockText(clock.shown, m.viewStart, clock.clock24, m.strings)
+    layoutNow()
     rows = []
-    last = m.rowTop + tv.grid.VISIBLE_ROWS - 1
+    last = m.rowTop + tv.grid.VISIBLE_ROWS
     if last > m.channels.Count() - 1 then last = m.channels.Count() - 1
     for i = m.rowTop to last
         channel = m.channels[i]
@@ -1204,10 +1237,8 @@ sub drawGrid()
     following = invalid
     if util.isObject(cell) then following = tv.guide.nowAndNext(focusedCells(), cell.s).next
     hero = tv.view.hero(channel, cell, summaryOf(cell), following, summaryOf(following), clock, m.strings, m.baseUrl)
-    ' The zone the times are in, when it is not simply the Roku's; else
-    ' the day the view shows, when it is not today.
+    ' The zone the times are in, when it is not simply the Roku's.
     line = tv.view.zoneLine(m.shown, m.strings)
-    if line = "" then line = tv.time.dayLabel(m.shown, m.viewStart, clock.now, m.strings)
     describe(channel, cell, hero)
     m.hero.model = hero
     m.zoneLine.text = line
@@ -1394,6 +1425,15 @@ end sub
 sub cardMenuApplied(_card as Object, _value as Integer)
 end sub
 
+' Back from the list and the time button goes to the view switch, which a
+' long lineup leaves too far up to reach with the arrows; from there the shell
+' takes it to the bar.
+sub backToControls()
+    m.returnsToList = m.gridFocus.hasFocus()
+    m.filterRow.returnTo = m.filterRow.selected
+    focusZone(ZONE_FILTER)
+end sub
+
 sub focusZone(zone as String)
     m.zone = zone
     shellFocusContent()
@@ -1402,6 +1442,15 @@ end sub
 
 function onKeyEvent(key as String, press as Boolean) as Boolean
     keyRepeatTrack(key, press)
+    ' OK acts as it is let go, since held it opens the menu.
+    if key = "OK" and not press
+        if not m.okDown then return true
+        dropHold()
+        if not m.gridFocus.hasFocus() then return true
+        if onNowView() then return cardsKey(key)
+        return gridKey(key)
+    end if
+    if press then dropHold()
     if press then tvCancelStation()
     if m.sheet <> invalid or m.keyboard <> invalid then return true
     if surfOpen() then return surfKey(key, press)
@@ -1422,13 +1471,14 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         else if key = "replay"
             jumpNow()
         else if key = "back"
-            return false
+            backToControls()
         end if
         return true
     end if
     if m.filterRow.isInFocusChain()
         if key = "down"
-            if m.nowButton.visible then focusZone(ZONE_NOW) else focusZone(ZONE_GRID)
+            if m.nowButton.visible and not m.returnsToList then focusZone(ZONE_NOW) else focusZone(ZONE_GRID)
+            m.returnsToList = false
             return true
         end if
         return shellKey(key, press)
@@ -1439,10 +1489,31 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         return true
     end if
     if not m.gridFocus.hasFocus() then return shellKey(key, press)
+    if key = "back"
+        backToControls()
+        return true
+    end if
+    if key = "OK"
+        m.okDown = true
+        m.holdTimer.control = "start"
+        return true
+    end if
     if onNowView() then handled = cardsKey(key) else handled = gridKey(key)
     if m.gridFocus.hasFocus() then keyRepeatArm(key, m.gridFocus)
     return handled
 end function
+
+sub dropHold()
+    m.okDown = false
+    m.holdTimer.control = "stop"
+end sub
+
+' OK held: the menu * opens, as a long press does on Apple TV.
+sub onHeld()
+    if not m.okDown or not m.gridFocus.hasFocus() then return
+    dropHold()
+    if onNowView() then cardsKey("options") else gridKey("options")
+end sub
 
 ' A held key in the cards, the guide or the player goes on. It never leaves
 ' the list it moves in.
@@ -1641,127 +1712,42 @@ end function
 ' ---- The filter
 
 sub onFilterChosen()
-    if m.filterRow.chosen = "clear"
+    if Left(m.filterRow.chosen, 5) = "view:"
+        ' A choice enters the list at the viewer's channel, and so does choosing
+        ' the view already on screen.
+        m.zone = ZONE_GRID
+        m.column = true
+        setView(Mid(m.filterRow.chosen, 6))
+        shellFocusContent()
+        drawView()
+    else if m.filterRow.chosen = "clear"
         m.zone = ZONE_GRID
         clearFilter()
     else if m.filterRow.chosen = "search"
-        m.preview = m.sheetLayer.createChild("TvSheet")
-        m.preview.id = "stationResults"
-        m.keyboard = m.sheetLayer.createChild("TvStationSearch")
-        m.keyboard.translation = [144, 220]
-        m.keyboard.observeField("closed", "onSearchClosed")
-        m.shellOverlay = cancelSearch
-        m.keyboard.callFunc("open", { title: i18n.text("topBar.search"), text: searchTerm() })
-        m.keyboard.observeField("query", "previewSearch")
-        previewSearch()
+        openSearch()
     else
         selected = tv.view.filterKey(m.chosenFilter)
-        openSheet("filters", { title: i18n.text("tv.guide.filterLabel"), focus: selected, selected: selected, rows: tv.view.choices(m.collections, m.groups, m.strings, true) })
+        openSheet("filters", { kind: "filter", title: i18n.text("tv.guide.filterLabel"), focus: selected, selected: selected, rows: tv.view.choices(m.collections, m.groups, m.strings, true) })
     end if
 end sub
 
-function filterWithQuery(query as String) as Dynamic
-    filter = tv.view.filterOf(tv.view.filterKey(m.chosenFilter))
-    if query <> ""
-        if filter = invalid then filter = {}
-        filter.q = query
-    end if
-    return filter
-end function
-
-' Preview just the first few station names and logos. The guide keeps
-' its exact page and focus until the viewer accepts the keyboard.
-sub previewSearch()
-    if m.keyboard = invalid or m.keyboard.cancelled then return
-    if m.previewRead <> invalid then api.cancel(m.previewRead)
-    m.previewRead = invalid
-    endSearchCheck(m.previewCheck)
-    query = m.keyboard.query.Trim()
-    if query = searchTerm() and viewReady() and m.windowStart = 0 and not m.searchCheck.checking
-        channels = m.channels
-        if onNowView()
-            channels = []
-            for each item in m.onItems
-                channels.Push(item.channel)
-                if channels.Count() >= theme.tv.SHEET_ROWS then exit for
-            end for
-        end if
-        showSearchChannels(channels, m.windowTotal)
-        return
-    end if
-    searchPreview(i18n.text("search.searching"), [])
-    readPreview()
-end sub
-
-sub onPreviewAgain()
-    if m.keyboard <> invalid and m.previewRead = invalid then readPreview()
-end sub
-
-sub readPreview()
-    req = tv.api.channels(filterWithQuery(m.keyboard.query.Trim()))
-    req.query.limit = theme.tv.SHEET_ROWS
-    m.previewRead = api.newHandle(m.top.owner)
-    m.previewRead.observeField("status", "onSearchChannels")
-    api.send(req, m.previewRead)
-end sub
-
-sub onSearchChannels(event as Object)
-    handle = event.getRoSGNode()
-    if m.previewRead = invalid or not m.previewRead.isSameNode(handle) then return
-    m.previewRead = invalid
-    if m.keyboard = invalid or m.covered or tv.ui.currentKey() <> m.profileKey then return
-    result = api.resultOf(handle)
-    if not result.ok
-        if tv.api.failureOf(result) = "disabled"
-            turnedOff()
-        else if not searchMissed(m.previewCheck)
-            searchPreview(i18n.text("search.error"), [])
-        end if
-        return
-    end if
-    checkSearch(m.previewCheck, util.isTrue(result.body.partial))
-    showSearchChannels(result.body.channels, result.body.position.total)
-end sub
-
-sub showSearchChannels(channels as Object, total as Integer)
-    rows = []
-    for each channel in channels
-        detail = tv.onNow.matchText(channel, guideClock(), m.strings)
-        if detail = "" and onNowView()
-            at = tv.onNow.indexOf(m.onItems, channel.id)
-            if at >= 0 and m.onItems[at].on <> invalid then detail = tv.view.cellTitle(itemCell(m.onItems[at]), m.strings)
-        else if detail = ""
-            cell = tv.guide.cellAt(viewCells(channel.id), guideNow())
-            if cell <> invalid and cell.p <> invalid then detail = tv.view.cellTitle(cell, m.strings)
-        end if
-        note = tv.view.unplayableNote(channel, m.strings)
-        rows.Push({ key: channel.id, title: tv.player.channelLabel(channel), detail: detail, value: note, dim: note <> "", tile: tv.brand.tile(channel, m.baseUrl) })
-        if rows.Count() >= theme.tv.SHEET_ROWS then exit for
-    end for
-    title = i18n.text("tv.player.channels")
-    if total > 0
-        unit = "tv.collections.channelCount"
-        if m.keyboard.query.Trim() <> "" then unit = "search.result"
-        title = i18n.plural(unit, total, { count: total })
-    end if
-    if rows.Count() = 0 then title = noResults(m.previewCheck)
-    searchPreview(title, rows)
-end sub
-
-sub searchPreview(title as String, rows as Object)
+' The search page over this one, which keeps its place until something is
+' chosen there.
+sub openSearch()
+    m.keyboard = m.sheetLayer.createChild("TvSearchPage")
+    m.keyboard.lowTier = m.lowTier
+    m.keyboard.observeField("choice", "onSearchChoice")
+    m.keyboard.observeField("tvDisabled", "turnedOff")
+    m.shellOverlay = cancelSearch
     scope = tv.view.filterLabel(m.chosenFilter, m.collections, m.strings)
-    m.preview.model = { right: true, passive: true, eyebrow: scope, title: title, rows: rows }
+    m.keyboard.callFunc("open", { owner: m.top.owner, text: searchTerm(), filter: tv.view.filterOf(tv.view.filterKey(m.chosenFilter)), scope: scope, view: m.view, baseUrl: m.baseUrl, clock: guideClock() })
 end sub
 
 sub closeSearch()
     if m.keyboard = invalid then return
-    if m.previewRead <> invalid then api.cancel(m.previewRead)
-    m.previewRead = invalid
-    endSearchCheck(m.previewCheck)
+    m.keyboard.callFunc("closePage")
     m.sheetLayer.removeChild(m.keyboard)
-    m.sheetLayer.removeChild(m.preview)
     m.keyboard = invalid
-    m.preview = invalid
     m.shellOverlay = invalid
 end sub
 
@@ -1772,17 +1758,51 @@ sub cancelSearch()
     shellFocusContent()
 end sub
 
-sub onSearchClosed(event as Object)
-    if m.keyboard = invalid or not m.keyboard.isSameNode(event.getRoSGNode()) then return
-    query = m.keyboard.callFunc("takeText").Trim()
-    cancelled = m.keyboard.cancelled
-    if cancelled or query = searchTerm()
+sub onSearchChoice()
+    if m.keyboard = invalid or m.covered or tv.ui.currentKey() <> m.profileKey then return
+    choice = m.keyboard.choice
+    if choice.kind = "cancel"
         cancelSearch()
         return
     end if
     closeSearch()
     m.zone = ZONE_GRID
-    setFilter(filterWithQuery(query))
+    if choice.kind = "list"
+        filter = invalid
+        if not choice.everywhere then filter = tv.view.filterOf(tv.view.filterKey(m.chosenFilter))
+        if choice.query <> ""
+            if filter = invalid then filter = {}
+            filter.q = choice.query
+        end if
+        setFilter(filter)
+        shellFocusContent()
+        return
+    end if
+    ' The page goes where the choice is, past its own filter if that hides it.
+    if choice.everywhere and m.chosenFilter <> invalid then setFilter(invalid)
+    if choice.kind = "watch"
+        shellFocusContent()
+        watchChannel(choice.channel)
+    else
+        showProgram(choice.channel.id, choice.at)
+    end if
+end sub
+
+' The guide where channel id shows the program that starts at seconds.
+sub showProgram(id as String, seconds as Integer)
+    m.focusChannel = id
+    m.lookedUp = ""
+    if onNowView() then setView(tv.prefs.VIEW_GUIDE)
+    m.placed = true
+    m.following = false
+    m.column = false
+    m.focusAt = seconds
+    m.viewStart = tv.grid.clampView(tv.guide.viewStart(seconds), tv.guide.bounds(guideNow()))
+    m.anchor = m.viewStart
+    placeFirstFocus()
+    if viewReady() then keepFocus()
+    drawView()
+    pump()
     shellFocusContent()
 end sub
 
@@ -1823,7 +1843,7 @@ end sub
 sub resetView()
     resetWindow()
     stopDescribing()
-    m.column = false
+    m.column = true
     dropBlocks()
     ' Neither view's read in flight may answer into the other: a late
     ' lineup would move the focus the views share.
@@ -1894,17 +1914,27 @@ sub dropSheet()
     m.sheetLayer.removeChild(sheet)
 end sub
 
+' Where the menu stands: beside what is in focus, at its right, or at its left
+' where that has no room.
+function menuAnchor(cell as Dynamic) as Object
+    if onNowView()
+        x = 100 + 440 * (m.onIndex mod tv.onNow.COLUMNS)
+        return { left: x - 14, x: x + 416, y: 214 + 395 * ((m.onIndex - m.onTop) \ tv.onNow.COLUMNS) }
+    end if
+    y = theme.tv.GRID_TOP + (m.focusRow - m.rowTop) * theme.tv.ROW_PITCH
+    if m.column or cell = invalid then return { left: 80, x: 478, y: y }
+    first = tv.grid.xOf(cell.s, m.viewStart)
+    if first < 0 then first = 0
+    base = 80 + theme.tv.CHANNEL_WIDTH + theme.tv.CHANNEL_GAP
+    return { left: base + first - 20, x: base + tv.grid.xOf(cell.e, m.viewStart) + 41, y: y }
+end function
+
 sub openMenu(channel as Object, cell as Dynamic)
     m.sheetChannel = channel
     m.sheetCell = cell
-    collection = invalid
-    if util.isObject(m.chosenFilter) then collection = tv.view.collectionOf(m.collections, util.text(m.chosenFilter.collectionId))
-    model = tv.view.menuModel(channel, cell, collection, m.strings)
-    if onNowView() and cell = invalid
-        model.rows[0].icon = "clock"
-        model.rows[0].detail = ""
-        model.body = i18n.text("tv.player.nothingPlaying.body")
-    end if
+    model = tv.view.menuModel(channel, cell, m.strings)
+    if onNowView() and cell = invalid then model.rows[0].icon = "clock"
+    model.anchor = menuAnchor(cell)
     openSheet("menu", model)
 end sub
 
@@ -2072,9 +2102,11 @@ sub onSheetChosen()
     kind = m.sheetKind
     channel = m.sheetChannel
     cell = m.sheetCell
-    if kind = "recent" or kind = "captions"
+    if kind = "captions"
         onLiveSheet(kind, choice)
     else if choice = "cancel" or choice = "done"
+        ' Back to the button that opened it.
+        if kind = "filters" or kind = "collections" then m.filterRow.returnTo = "filter"
         closeSheet()
     else if kind = "time"
         closeSheet()
@@ -2107,11 +2139,6 @@ sub onSheetChosen()
     else if choice = "favorite"
         if kind = "menu" then closeSheet()
         toggleFavorite(channel)
-    else if choice = "hide"
-        closeSheet()
-        if util.isObject(m.chosenFilter) then hideCollection(tv.view.collectionOf(m.collections, util.text(m.chosenFilter.collectionId)), true)
-    else if choice = "collections"
-        openCollections()
     else if choice = "library"
         itemId = ""
         if util.isObject(m.sheetItem) then itemId = util.text(m.sheetItem.itemId)

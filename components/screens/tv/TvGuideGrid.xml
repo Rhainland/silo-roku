@@ -20,7 +20,7 @@
         <!-- Behind the rows: a cell's fill lets the line through, and titles
              and the cell in focus cover it. -->
         <Rectangle id="nowLine" visible="false" />
-        <Poster id="nowDot" uri="pkg:/images/firstrun/dot_10.png" width="14" height="14" visible="false" />
+        <Poster id="nowDot" visible="false" />
         <Group id="rows" />
     </children>
 </component>

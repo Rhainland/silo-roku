@@ -5,7 +5,7 @@ import "pkg:/source/tv/ui.bs"
 
 namespace tests
     ' What the Live TV page shows first, what it shows when the viewer
-    ' comes back, and its tab's menu (docs/spec.md section 5.12).
+    ' comes back, and where its tab leads (docs/spec.md section 5.12).
     @suite("opening Live TV")
     class TvOpeningTests extends tests.TvScreenSuite
 
@@ -143,7 +143,7 @@ namespace tests
             m.assertEqual(node.callFunc("focusKey").content.visit.view, "onNow")
         end sub
 
-        @describe("the tab's menu")
+        @describe("the tab")
 
         ' Back onto the tab, once the server offers it.
         sub ontoTab(node as Object)
@@ -151,36 +151,24 @@ namespace tests
             node.callFunc("probeBack")
         end sub
 
-        @it("ticks the view this Roku remembers, before the page was ever open")
+        @it("has no menu: Down after Back onto it goes to the view pills")
         sub _()
-            node = m.opened("guide")
-            tv.ui.setView("")
+            node = m.shown(4)
             m.ontoTab(node)
-            ' Another page's bar: the view on screen says nothing there.
-            node.callFunc("probeElsewhere")
+            bar = node.findNode("bar")
+            m.assertEqual([bar.isInFocusChain(), bar.focused], [true, "liveTv"])
             node.callFunc("pressKey", "down")
-            m.assertEqual(node.callFunc("probeMenu").ticked, [])
-            stored = m.stored()
-            tests.scene.deliver(stored[stored.Count() - 1].handle, { requestId: "s1", ok: true, status: 0, headers: {}, body: { view: "guide" } }, "ok")
-            m.assertEqual([node.callFunc("probeMenu").ticked, tv.ui.view()], [["guide"], "guide"])
+            m.assertEqual([node.callFunc("probeMenu"), node.callFunc("probeView").filterFocused, m.litPill(node)], ["", true, "view:guide"])
         end sub
 
-        @it("ticks the view on screen, not the remembered one, on a page opened by a link")
+        @it("leads to the view on screen, not the remembered one, on a page opened by a link")
         sub _()
             node = m.opened("guide", invalid, { tvSelection: "onNow", tvFilter: { favoritesOnly: false } })
             tests.scene.answer(m.one("/api/v2/tv/on-now"), m.onNowBody(0, 5))
             m.ontoTab(node)
             node.callFunc("pressKey", "down")
-            m.assertEqual([node.callFunc("probeMenu").ticked, tv.ui.view()], [["onNow"], "guide"])
-        end sub
-
-        @it("opens with Down after Back onto the tab")
-        sub _()
-            node = m.shown(4)
-            m.ontoTab(node)
-            node.callFunc("pressKey", "down")
-            menu = node.callFunc("probeMenu")
-            m.assertEqual([menu.item, menu.focused], ["liveTv", true])
+            pills = node.callFunc("probeView").pills
+            m.assertEqual([m.litPill(node), pills[0][3], pills[1][3], tv.ui.view()], ["view:onNow", false, true, "guide"])
         end sub
     end class
 end namespace

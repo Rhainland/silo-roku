@@ -37,11 +37,13 @@ function probeRow(_args = invalid as Dynamic) as Integer
     return m.at - m.first
 end function
 
-' The rows on screen as drawn: { title, left, opacity }.
+' The rows on screen as drawn: { title, found, left, opacity }.
 function probeRows(_args = invalid as Dynamic) as Object
     out = []
     for each row in m.pool
-        if row.group.visible then out.Push({ title: row.title.text, left: row.left.text, opacity: row.group.opacity, bar: row.bar.visible, mark: markText(row.mark) })
+        found = ""
+        if row.found.visible then found = row.found.text
+        if row.group.visible then out.Push({ title: row.title.text, found: found, left: row.left.text, opacity: row.group.opacity, bar: row.bar.visible, mark: markText(row.mark) })
     end for
     return out
 end function
@@ -70,6 +72,20 @@ function probeSearchWait(ms as Integer) as Boolean
     return true
 end function
 
+' The filter's panel, opened with its button.
+function probeFilters(_args = invalid as Dynamic) as Dynamic
+    onKeyEvent("left", true)
+    onKeyEvent("OK", true)
+    if m.sheet = invalid then return invalid
+    return m.sheet.model
+end function
+
+function probeChoose(key as String) as Boolean
+    if m.sheet = invalid then return false
+    m.sheet.chosen = key
+    return true
+end function
+
 function chooseFilter(key as String) as Boolean
     onKeyEvent("left", true)
     onKeyEvent("OK", true)
@@ -83,6 +99,12 @@ function editSearch(text as String) as Boolean
     m.keyboard.query = text
     return true
 end function
+
+' Back on the search keyboard, as TvStationSearch reports it.
+sub editCancel(_args = invalid as Dynamic)
+    m.keyboard.cancelled = true
+    m.keyboard.closed = true
+end sub
 
 ' Seconds passed since the channels were asked for, and the Timer fires.
 sub probeWaited(seconds as Integer)

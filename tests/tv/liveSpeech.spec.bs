@@ -15,19 +15,6 @@ namespace tests
             end for
         end sub
 
-        ' The live player's own read of what channel id shows.
-        sub listed(id as String, title as String)
-            for each read in m.waiting("/api/v2/tv/guide")
-                if read.request.query.channel_id = id
-                    page = m.pageBody(read.request, Mid(id, 2).ToInt(), Mid(id, 2).ToInt())
-                    for each cell in page.items[0].cells
-                        cell.program.title = title
-                    end for
-                    tests.scene.answer(read, page)
-                end if
-            end for
-        end sub
-
         @describe("what is to be said")
 
         @it("is the channel and its program once that is known, and each channel a step passes")
@@ -37,7 +24,7 @@ namespace tests
             m.listed("c0", "The News")
             m.assertEqual(node.callFunc("probeLive").hud.spoken, "The News on 1 · Channel c0")
             m.lineupRead()
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             m.assertEqual(node.callFunc("probeLive").hud.spoken, "2 · Channel c1")
             node.callFunc("probeSettle")
             m.assertEqual(node.callFunc("probeLive").hud.spoken, "", "nothing new until its program is known")
@@ -68,7 +55,7 @@ namespace tests
         ' Draws the controls with changes and gives what was said, each text
         ' with whether it cut off what came before it.
         function says(node as Object, changes as Object) as Object
-            model = { shown: true, tile: invalid, channel: "1 · One", atEdge: false, progress: -1, range: "", title: "", mark: invalid, muted: false, following: "", offset: "", buttons: [{ key: "pause", icon: "pause", text: "Pause" }, { key: "channels", text: "Channels" }], selected: "channels", cover: invalid, besideDrawer: false, banner: invalid, spoken: "", lag: "", stepping: false, talking: false }
+            model = { shown: true, open: true, bar: invalid, paused: false, accent: "", tile: invalid, channel: "1 · One", atEdge: false, progress: -1, range: "", title: "", mark: invalid, muted: false, following: "", offset: "", buttons: [{ key: "pause", icon: "pause", text: "Pause" }, { key: "channels", text: "Channels" }], selected: "channels", cover: invalid, besideDrawer: false, banner: invalid, spoken: "", lag: "", stepping: false, talking: false }
             model.Append(changes)
             node.model = model
             out = []

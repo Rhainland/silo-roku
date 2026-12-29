@@ -56,44 +56,56 @@ namespace tests
                 tests.scene.answer(read, m.liveLineup())
             end for
             hud = node.callFunc("probeSettle").hud
-            m.assertEqual([hud.channel, hud.selected], ["3 · Channel c2", "channelUp"])
+            m.assertEqual([hud.channel, hud.selected], ["3 Channel c2", "channelUp"])
         end sub
 
         @it("starts on Channels while tuning and on Pause over the picture, never on Full Guide, which closes the channel")
         sub _()
+            node = m.chosen()
+            node.callFunc("pressKey", "OK")
+            hud = node.callFunc("probeLive").hud
+            m.assertEqual([hud.open, hud.selected], [true, "channels"])
             node = m.playing()
-            m.assertEqual(node.callFunc("probeLive").hud.selected, "channels")
-            node.callFunc("pressKey", "back")
             node.callFunc("pressKey", "OK")
             view = node.callFunc("probeLive")
-            m.assertEqual([view.open, view.hud.shown, view.hud.selected], [true, true, "pause"])
-            ' Also when another key brings them back after the viewer had moved
-            ' to Full Guide.
-            for i = 1 to 3
+            m.assertEqual([view.open, view.hud.shown, view.hud.open, view.hud.selected], [true, true, true, "pause"])
+            ' Also after the viewer had moved to Full Guide.
+            for i = 1 to 4
                 node.callFunc("pressKey", "right")
             end for
             m.assertEqual(node.callFunc("probeLive").hud.selected, "guide")
             node.callFunc("pressKey", "back")
-            node.callFunc("pressKey", "replay")
+            node.callFunc("pressKey", "right")
             m.assertEqual(node.callFunc("probeLive").hud.selected, "pause")
-            ' The rewind buffers without a picture, and Pause stays where it is.
+            ' A rewind buffers without a picture, and Pause stays where it is.
+            node.callFunc("pressKey", "replay")
             node.callFunc("probeSettle")
             node.callFunc("probeVideo", { state: "buffering" })
             hud = node.callFunc("probeLive").hud
-            m.assertEqual([hud.buttons[0].key, hud.selected], ["pause", "pause"])
+            m.assertEqual([hud.buttons[1].key, hud.selected], ["pause", "rewind"])
+        end sub
+
+        @it("goes from the bar that Replay opened to Pause, not to a button of the last time")
+        sub _()
+            node = m.playing()
+            for each key in ["OK", "right", "right", "right", "right", "back", "replay", "down"]
+                node.callFunc("pressKey", key)
+            end for
+            m.assertEqual(node.callFunc("probeLive").hud.selected, "pause", "OK on Full Guide would close the channel")
         end sub
 
         @it("shows no live mark beside a channel that is not tuned yet")
         sub _()
             node = m.playing()
             m.assertTrue(node.callFunc("probeLive").hud.atEdge)
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             m.assertFalse(node.callFunc("probeLive").hud.atEdge)
         end sub
 
         @it("go away on Back before the channel closes, but not while it is paused")
         sub _()
             node = m.playing()
+            node.callFunc("pressKey", "OK")
             node.callFunc("pressKey", "back")
             live = node.callFunc("probeLive")
             m.assertTrue(live.open)
@@ -159,7 +171,7 @@ namespace tests
             m.assertEqual(node.callFunc("probeLive").hud.offset, "-1:10")
             view = node.callFunc("probeSettle")
             m.assertEqual(view.seek, 300#)
-            m.assertEqual([view.control, view.hud.buttons[0].icon], ["pause", "play"])
+            m.assertEqual([view.control, m.button(view.hud, "pause").icon], ["pause", "play"])
         end sub
 
         @it("rewinds no further than the server still has")

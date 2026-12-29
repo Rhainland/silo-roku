@@ -41,8 +41,7 @@ namespace tests
             m.assertEqual(tests.scene.sent().Count(), sent, label + " nothing is sent")
             m.assertEqual([view.failed, view.hud.shown, view.control], [false, true, control], label)
             m.assertInvalid(view.hud.cover, label)
-            button = view.hud.buttons[0]
-            m.assertEqual([button.key, button.icon], ["pause", "play"], label)
+            m.assertEqual([view.hud.open, m.button(view.hud, "pause").icon], [true, "play"], label)
         end sub
 
         ' Play starts the channel with a new attempt, at live. Gives the start.
@@ -81,7 +80,7 @@ namespace tests
                 view = node.callFunc("probeVideo", { state: state })
                 view = node.callFunc("probePass", 500)
                 m.assertEqual(view.hud.cover.title, "Reconnecting to the channel", state)
-                m.assertEqual(view.hud.buttons[0].key, "pause", state)
+                m.assertNotInvalid(m.button(view.hud, "pause"), state)
                 node.callFunc("pressKey", "play")
                 m.staysPaused(state)
                 m.playsAgain()
@@ -186,11 +185,11 @@ namespace tests
                 m.assertTrue(node.callFunc("probeSettle").seek > 0, order)
                 node.callFunc("probeVideo", { state: "buffering" })
                 view = node.callFunc("probeVideo", { state: "playing" })
-                m.assertEqual([view.control, view.hud.buttons[0].icon], ["pause", "play"], order)
+                m.assertEqual([view.control, m.button(view.hud, "pause").icon], ["pause", "play"], order)
                 node.callFunc("probeVideo", { state: "paused" })
                 node.callFunc("pressKey", "play")
                 m.assertEqual(node.callFunc("probeLive").control, "resume", order)
-                m.assertEqual(node.callFunc("probeVideo", { state: "playing" }).hud.buttons[0].icon, "pause", order + ", then Play")
+                m.assertEqual(m.button(node.callFunc("probeVideo", { state: "playing" }).hud, "pause").icon, "pause", order + ", then Play")
             end for
         end sub
 
@@ -204,7 +203,7 @@ namespace tests
             view = node.callFunc("probeVideo", { state: "playing", position: 290 })
             m.assertEqual(view.control, "pause")
             view = node.callFunc("probeVideo", { state: "paused" })
-            m.assertEqual(view.hud.buttons[0].icon, "play")
+            m.assertEqual(m.button(view.hud, "pause").icon, "play")
             m.assertEqual(m.released(), [])
             node.callFunc("pressKey", "play")
             m.assertEqual(node.callFunc("probeVideo", { state: "playing" }).control, "resume")

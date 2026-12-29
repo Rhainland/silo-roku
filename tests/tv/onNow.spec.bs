@@ -87,10 +87,13 @@ namespace tests
             item.channel.favorite = true
             card = tv.onNow.card(item, m.clock(900), m.strings(), "https://media.example.com")
             m.assertEqual([card.key, card.channel, card.favorite, card.inactive], ["a", "5 · Channel a", true, false])
+            m.assertEqual([card.number, card.name], ["5", "Channel a"])
             m.assertEqual([card.title, card.line, card.chips], ["Show a", "Animation · Family · 2020", "PG · 1h 36m"])
-            m.assertEqual([card.range, card.left, card.next], ["18:00 – 19:00", "45 min left", "Up next · 19:00 · Later"])
+            m.assertEqual(card.facts, "Animation · Family · 2020 · PG")
+            m.assertEqual([card.range, card.left, card.next], ["18:00 – 19:00", "45m left", "Up next · 19:00 · Later"])
             m.assertEqual(card.progress, 0.25)
             m.assertEqual(card.art, "https://media.example.com/api/v2/artwork/item-a/backdrop.webp?sig=x", "a root-relative picture resolves against the server")
+            m.assertEqual(card.plate, { fill: "0x4F46E5FF", accent: "0x818CF8FF", tinted: false })
             ' Indigo is too dark for black: the accent is its lighter tint.
             m.assertEqual([card.accent, card.tile.fill, card.tile.text], ["0x818CF8FF", "0x4F46E5FF", "CA"])
         end sub
@@ -128,7 +131,7 @@ namespace tests
             item.on.p.episode = 5
             item.on.sum = tests.tvData.summary("item-a", "The Long Voyage", 2)
             card = tv.onNow.card(item, m.clock(), m.strings(), "")
-            m.assertEqual([card.title, card.line], ["The Long Voyage", "S2 · E5 · Pilot"])
+            m.assertEqual([card.title, card.line, card.facts], ["The Long Voyage", "S2 · E5 · Pilot", "S2 · E5 · Pilot · PG"])
         end sub
 
         @it("falls back to the schedule's own text for a program without a summary")
@@ -138,7 +141,7 @@ namespace tests
             item.on.sum = invalid
             item.on.p.rating = "TV-14"
             card = tv.onNow.card(item, m.clock(), m.strings(), "")
-            m.assertEqual([card.title, card.line, card.chips, card.art], ["On a", "", "TV-14", ""])
+            m.assertEqual([card.title, card.line, card.chips, card.facts, card.art], ["On a", "", "TV-14", "TV-14", ""])
             item.on.p.categories = ["News", "Weather"]
             item.on.p.year = 2026
             m.assertEqual(tv.onNow.card(item, m.clock(), m.strings(), "").line, "News · Weather · 2026")
@@ -176,6 +179,24 @@ namespace tests
             t = tests.tvData.start()
             card = tv.onNow.card(tests.tvData.onItem("a", "5", t, t + 600), m.clock(600), m.strings(), "")
             m.assertEqual([card.progress, card.left, card.title], [-1, "", "Show a"])
+        end sub
+
+        @it("says the time left in minutes, with the hours from one hour on")
+        sub _()
+            t = tests.tvData.start()
+            for each entry in [[45, "45m left"], [59, "59m left"], [60, "1h left"], [65, "1h 5m left"]]
+                card = tv.onNow.card(tests.tvData.onItem("a", "5", t, t + entry[0] * 60), m.clock(0), m.strings(), "")
+                m.assertEqual(card.left, entry[1])
+            end for
+        end sub
+
+        @it("says when for a program that has only its channel's name")
+        sub _()
+            t = tests.tvData.start()
+            item = tests.tvData.onItem("a", "5", t, t + 3600)
+            item.on.sum = invalid
+            item.on.p.title = item.channel.name
+            m.assertEqual(tv.onNow.card(item, m.clock(), m.strings(), "").facts, "18:00 – 19:00")
         end sub
 
         @it("rounds the time left up to the minute")

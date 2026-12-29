@@ -26,13 +26,13 @@ namespace tv.player
     ' through: the card offers the guide first.
     const LONG_WAIT_SECONDS = 600
 
-    ' The Channels sheet occupies the right 880 px. Keep the whole
-    ' picture, including subtitles, in the remaining 16:9 frame.
+    ' The channel list takes the right 890 px, as on Apple TV. The whole
+    ' picture, with its subtitles, stays in what is left.
     function drawerFrame(searching = false as Boolean) as Object
         ' During search, dock above the keyboard. The eight rows remain
         ' visible on the right while the viewer refines the query.
         if searching then return { x: 376, y: 40, width: 288, height: 162 }
-        return { x: 0, y: 247, width: 1040, height: 585 }
+        return { x: 0, y: 250, width: 1030, height: 580 }
     end function
 
     ' ---- The entry
@@ -72,6 +72,7 @@ namespace tv.player
         ' Those of an earlier hand-over.
         out.Delete("before")
         out.Delete("refused")
+        out.Delete("unfinished")
         out.step = direction
         out.more = 0
         return out
@@ -209,6 +210,12 @@ namespace tv.player
         if number = "" then return name
         if name = "" then return number
         return number + " · " + name
+    end function
+
+    ' "5 Release Fixtures", as the Live page names a channel.
+    function displayName(channel as Dynamic) as String
+        if not util.isObject(channel) then return ""
+        return (util.text(channel.number) + " " + util.text(channel.name)).Trim()
     end function
 
     ' "S1 · E2" for a program with both numbers (catalog.episodeCaption's

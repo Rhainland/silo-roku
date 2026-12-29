@@ -1,3 +1,4 @@
+import "pkg:/source/playback/preferences.bs"
 import "pkg:/source/tv/live.bs"
 import "pkg:/source/tv/player.bs"
 import "pkg:/source/tv/prefs.bs"
@@ -15,7 +16,10 @@ sub surfInit()
     m.recentRevision = ""
     m.lastPlayed = invalid
     walkInit("onLiveStep")
-    m.livePlayer = CreateObject("roDeviceInfo").GetRandomUUID()
+    ' One player for as long as the app runs, whichever page it is on: the
+    ' server finds the session it replaces by it.
+    if not m.global.hasField("tvLivePlayer") then m.global.addFields({ tvLivePlayer: CreateObject("roDeviceInfo").GetRandomUUID() })
+    m.livePlayer = m.global.tvLivePlayer
     lastChannelInit()
     hevcInit()
     ' The request that is out for the channel on screen, or invalid.
@@ -32,6 +36,10 @@ sub surfInit()
     m.seekTimer = m.surfLayer.createChild("Timer")
     m.seekTimer.duration = SEEK_SETTLE_SECONDS
     m.seekTimer.observeField("fire", "onLiveSeek")
+    m.scanTimer = m.surfLayer.createChild("Timer")
+    m.scanTimer.setFields({ duration: SCAN_TICK_SECONDS, repeat: true })
+    m.scanTimer.observeField("fire", "onLiveScan")
+    m.skips = playback.preferences.defaults()
 end sub
 
 ' Leaves the player, by Back, Close or its Full Guide button: the channel
@@ -78,7 +86,7 @@ sub focusStation(id as String, guide as Boolean, listed as Boolean)
     m.lookedUp = ""
     if guide
         m.following = true
-        m.column = false
+        m.column = true
         followClock()
         if onNowView()
             setView(tv.prefs.VIEW_GUIDE)
@@ -107,12 +115,13 @@ end sub
 
 sub openLiveDrawer()
     cancelStep()
+    endPick()
     m.drawer = m.surfLayer.createChild("TvDrawer")
     m.drawer.observeField("searching", "onLiveSearch")
     onLiveSearch()
     m.drawer.observeField("choice", "onLiveChoice")
     m.drawer.observeField("tvDisabled", "turnedOff")
-    m.drawer.callFunc("open", { channel: m.stream.channel, owner: m.top.owner, zone: { setting: m.zoneSetting, device: m.deviceZone } })
+    m.drawer.callFunc("open", { channel: m.stream.channel, recent: m.recent, owner: m.top.owner, zone: { setting: m.zoneSetting, device: m.deviceZone } })
     showLiveHud()
 end sub
 
@@ -130,11 +139,13 @@ sub onLiveChoice()
     m.surfLayer.removeChild(m.drawer)
     m.drawer = invalid
     if choice.id <> invalid
+        m.stream.open = false
         watchChannel(choice)
     else
+        ' Back to the button that opened it, or to the picture.
         m.stream.show = true
-        m.stream.selected = "channels"
-        m.stream.hideAt = tv.time.wallMs() + 4000
+        if m.stream.open then m.stream.selected = "channels"
+        m.stream.hideAt = tv.time.wallMs() + SHOWN_MS
         showLiveHud()
     end if
 end sub

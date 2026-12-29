@@ -190,7 +190,7 @@ namespace tests
             m.assertEqual(m.waiting("/api/v2/tv/sessions/grant-c0").Count(), 1)
         end sub
 
-        @it("keeps the session on screen when its slow answer comes after Up and back")
+        @it("keeps the session on screen when its slow answer comes after a step and back")
         sub _()
             slow = m.slowOne()
             m.switchTo("c1")

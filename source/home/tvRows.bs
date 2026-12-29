@@ -58,7 +58,7 @@ namespace homeTv
             if not item.channel.listed then continue for
             drawn = tv.onNow.card(item, clock, strings, copy.origin)
             rating = ""
-            synopsis = drawn.next
+            synopsis = ""
             if item.on <> invalid
                 ' Convert once to device time, preserving the server clock offset.
                 drawn.startAt = item.on.p.s + clockOffset
@@ -73,7 +73,7 @@ namespace homeTv
                 id: "tv:" + item.channel.id, itemType: "tvOnNow", playId: item.channel.id,
                 playable: item.on <> invalid or item.channel.live,
                 title: drawn.title, caption: drawn.title, captionDetail: drawn.channel,
-                heroTitle: drawn.title, infoLine: catalog.cards.join([drawn.channel, drawn.line, drawn.range]),
+                heroTitle: drawn.title, infoLine: catalog.cards.join([tv.player.displayName(item.channel), drawn.line]),
                 synopsis: synopsis, contentRating: rating, shape: catalog.shape.LANDSCAPE,
                 artUri: drawn.art, backdropUri: drawn.art, progress: drawn.progress,
                 stationCard: drawn, audioGuideText: tv.onNow.spoken(drawn, strings)

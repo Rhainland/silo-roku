@@ -665,6 +665,19 @@ namespace tests
             m.assertNotInvalid(m.stopRunning(loop))
         end sub
 
+        @it("stops the session of a start its player lets go of after the answer, and asks for no other")
+        sub _()
+            loop = m.signedIn()
+            id = m.started(loop, "p1", invalid, "player-1")
+            attempt = loop.worker.starts[0].attemptId
+            tests.sessions.respond(loop, id, 201, tests.sessions.fixture("playback_start_opaque_ids"))
+            tests.sessions.send(loop, { requestId: "o1", playback: "orphanStart", command: { fence: m.fence(loop), playback_attempt_id: attempt } })
+            tests.sessions.tick(loop)
+            m.assertNotInvalid(m.stopRunning(loop))
+            tests.sessions.tick(loop, 60000)
+            m.assertEqual(tests.sessions.count(loop, "start /api/v2/playback/start"), 1)
+        end sub
+
         @it("leaves a session to the player's own stop once it has one")
         sub _()
             loop = m.signedIn()

@@ -372,16 +372,28 @@ namespace tests
             node = m.channelOverlay("live", { audio: "Audio", subtitles: "Subtitles", playback: "Playback" })
             node.channelInfo = { channel: "1 · Action", range: "18:00 – 19:00", atEdge: true, following: "Next: Another" }
             heading = node.findNode("controls").getChild(node.findNode("controls").getChildCount() - 1)
-            following = heading.getChild(3)
-            m.assertEqual(Int(following.width), 1600)
+            m.assertEqual(m.headingEnd(heading), 1600)
             node.setFields({ openMenu: "playback", focusTarget: "" })
-            m.assertEqual(Int(following.width), 480)
+            m.assertTrue(m.headingEnd(heading) <= 480, m.headingEnd(heading).ToStr())
             m.assertEqual(node.findNode("playbackFill").opacity, 0.22)
             node.titleHidden = true
             m.assertFalse(heading.visible)
             node.setFields({ titleHidden: false, openMenu: "" })
-            m.assertEqual([heading.visible, Int(following.width)], [true, 1600])
+            m.assertEqual([heading.visible, m.headingEnd(heading)], [true, 1600])
         end sub
+
+        ' Where the last visible part of a channel's heading ends, from its left.
+        function headingEnd(heading as Object) as Integer
+            ending = 0
+            for each part in heading.getChildren(-1, 0)
+                if part.visible
+                    width = 0
+                    if part.hasField("width") then width = part.width else if part.hasField("size") then width = part.size else width = part.boundingRect().width
+                    if part.translation[0] + width > ending then ending = Int(part.translation[0] + width)
+                end if
+            end for
+            return ending
+        end function
 
         @it("keeps the title block clear of an open menu's widest panel (tvOS's trailingClearance)")
         sub _()

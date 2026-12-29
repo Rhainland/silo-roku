@@ -133,7 +133,7 @@ namespace tests
             m.assertEqual(host.callFunc("probeRoutes"), [nav.route.CALENDAR])
         end sub
 
-        @it("leaves another tab's open menu open, under its tab, and closes its own")
+        @it("leaves another tab's open menu open, under its tab, and has none of its own")
         sub _()
             host = m.app(nav.route.CALENDAR)
             page = host.callFunc("probeScreen", nav.route.CALENDAR)
@@ -150,11 +150,9 @@ namespace tests
             m.assertEqual(menu.anchor, bar.callFunc("itemCentre", "forYou"))
             bar.callFunc("focusItem", "liveTv")
             bar.rested = "liveTv"
-            menu = page.getChild(page.getChildCount() - 1)
-            m.assertEqual(menu.subtype(), "ForYouMenu")
-            menu.setFocus(true)
-            m.access(host, false)
+            m.assertInvalid(menu.getParent(), "the other tab's closes as focus leaves it")
             m.assertNotEqual(page.getChild(page.getChildCount() - 1).subtype(), "ForYouMenu")
+            m.access(host, false)
             m.assertTrue(bar.isInFocusChain())
             m.assertEqual(bar.focused, "calendar")
         end sub
@@ -274,7 +272,7 @@ namespace tests
 
         @it("keeps a denial that a newer read without an answer overtook")
         sub _()
-            key = "https://media.example.com|p-1"
+            key = "https://media.example.com|a|p-1"
             for each nothing in [{ ok: false, status: 503 }, { ok: false, status: 0 }, { ok: true, status: 200, body: "<html>" }, { ok: true, status: 200, body: {} }]
                 tv.ui.setAvailable(key, true, true)
                 older = tv.ui.ask()

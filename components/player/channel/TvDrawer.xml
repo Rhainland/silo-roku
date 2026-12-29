@@ -6,18 +6,23 @@
         <!-- The program the player shows on the tuned channel (tv.map's), so
              the channel's row never names an older one. -->
         <field id="program" type="assocarray" onChange="onProgram" />
+        <!-- The stations watched before, when they change while it is open. -->
+        <field id="recent" type="roArray" onChange="onRecent" />
         <field id="searching" type="boolean" />
         <field id="tvDisabled" type="boolean" />
         <field id="choice" type="assocarray" alwaysNotify="true" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/player/channel/TvDrawer.bs" />
     <children>
-        <Rectangle width="880" height="1080" color="0x161619FC" translation="[1040,0]" />
-        <Label id="heading" translation="[1080,44]" width="536" height="60" vertAlign="center" />
-        <Label id="count" translation="[1616,50]" width="224" height="50" vertAlign="center" horizAlign="right" />
-        <Group id="buttons" translation="[1080,118]" />
-        <Group id="rows" translation="[1080,202]" />
-        <Label id="state" translation="[1080,454]" width="760" height="330" maxLines="7" horizAlign="center" wrap="true" />
+        <Rectangle width="890" height="1080" color="0x131313FF" translation="[1030,0]" />
+        <Label id="heading" height="44" vertAlign="center" />
+        <Label id="scope" height="44" vertAlign="center" />
+        <Group id="buttons" />
+        <Rectangle id="rule" width="788" height="1" color="0xFFFFFF26" />
+        <Group id="rows">
+            <Group id="list" />
+        </Group>
+        <Label id="state" width="756" height="60" maxLines="2" horizAlign="center" vertAlign="center" wrap="true" />
         <Group id="keys" focusable="true" />
         <Group id="modal" />
     </children>

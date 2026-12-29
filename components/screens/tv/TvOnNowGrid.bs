@@ -3,6 +3,7 @@ import "pkg:/source/tv/onNow.bs"
 
 sub init()
     m.layer = m.top.findNode("cards")
+    m.layer.clippingRect = [0, 0, 1920 - 2 * theme.size.CONTENT_INSET, theme.tv.PAGE_BOTTOM - theme.tv.PAGE_TOP]
     m.pool = []
     m.previous = -1
 end sub
@@ -14,12 +15,21 @@ sub draw()
     while m.pool.Count() < cards.Count() and m.pool.Count() < tv.onNow.POOL
         m.pool.Push(tv.onNowCard.create(m.layer, m.top.lowTier))
     end while
+    ' A row is as tall as its tallest card.
+    y = theme.tv.CARD_START
+    tallest = 0
     for i = 0 to m.pool.Count() - 1
         node = m.pool[i]
         node.group.visible = i < cards.Count()
         if node.group.visible
-            node.group.translation = [(i mod tv.onNow.COLUMNS) * (theme.tv.CARD_WIDTH + theme.tv.CARD_GAP), (i \ tv.onNow.COLUMNS) * (theme.tv.CARD_HEIGHT + theme.tv.CARD_ROW_GAP)]
+            column = i mod tv.onNow.COLUMNS
+            if column = 0 and i > 0
+                y = y + tallest + theme.tv.CARD_INSET + theme.tv.CARD_ROW_GAP
+                tallest = 0
+            end if
             tv.onNowCard.draw(node, cards[i])
+            node.group.translation = [theme.tv.CARD_START + column * theme.tv.CARD_PITCH, y]
+            if node.height > tallest then tallest = node.height
         else
             tv.onNowCard.clear(node)
         end if

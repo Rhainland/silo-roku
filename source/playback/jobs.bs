@@ -164,7 +164,7 @@ namespace playback.jobs
     ' Whether a stop of sessionId has yet to end its first try.
     function stopUntried(state as Object, sessionId as String) as Boolean
         for each item in state.queue
-            if item.sessionId = sessionId and item.kind = "stop" then return item.sending or item.tries = 0
+            if item.sessionId = sessionId and item.kind = "stop" then return item.tries = 0 or (item.sending and item.tries = 1)
         end for
         return false
     end function

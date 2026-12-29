@@ -17,11 +17,13 @@ import "pkg:/source/util/values.bs"
 ' line above the grid names the one in focus. A row that would still pass
 ' MAX_TILES ends in one tile for the rest of the view.
 namespace tv.grid
-    ' The visible time, and the width it is drawn in.
-    const SPAN_SECONDS = 7200
-    const SPAN_PX = 1488
-    ' Rows on screen, under the hero.
-    const VISIBLE_ROWS = 8
+    ' The time focus stays in, and its width: 9 px a minute, as on Apple TV.
+    ' Cells are drawn on to the screen's edge, half an hour further.
+    const SPAN_SECONDS = 9000
+    const SPAN_PX = 1350
+    const DRAWN_SECONDS = 10800
+    ' Whole rows on screen, under the panel. One more is cut by the page's end.
+    const VISIBLE_ROWS = 6
     ' A program narrower than this draws no title: theme.tv.TILE_TEXT_MIN and
     ' TILE_INSET on both sides.
     const NARROW_PX = 102
@@ -52,7 +54,7 @@ namespace tv.grid
     function tiles(cells as Dynamic, viewStart as Integer) as Object
         out = []
         if type(cells) <> "roArray" then return out
-        viewEnd = viewStart + SPAN_SECONDS
+        viewEnd = viewStart + DRAWN_SECONDS
         range = tv.guide.cellRange(cells, viewStart, viewEnd)
         i = range[0]
         while i < range[1]
@@ -169,7 +171,7 @@ namespace tv.grid
     function ruler(viewStart as Integer) as Object
         out = []
         at = viewStart
-        while at < viewStart + SPAN_SECONDS
+        while at < viewStart + DRAWN_SECONDS
             out.Push({ seconds: at, x: xOf(at, viewStart) })
             at = at + tv.guide.STEP_SECONDS
         end while
@@ -178,7 +180,7 @@ namespace tv.grid
 
     ' The now-line's x, or -1 while now is outside the view.
     function nowX(currentSeconds as Integer, viewStart as Integer) as Integer
-        if currentSeconds < viewStart or currentSeconds >= viewStart + SPAN_SECONDS then return -1
+        if currentSeconds < viewStart or currentSeconds >= viewStart + DRAWN_SECONDS then return -1
         return xOf(currentSeconds, viewStart)
     end function
 end namespace

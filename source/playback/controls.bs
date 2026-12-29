@@ -326,7 +326,7 @@ namespace playback.controls
                 ' With the controls hidden they show only once the key is
                 ' known to be a skip, not a hold (keyUp): a hold runs the
                 ' ladder with them hidden.
-                state.held = { key: key, at: now, ladder: false }
+                state.held = { key: key, at: now, ladder: false, hidden: not state.shown }
                 if state.shown then reveal(state, SCRUBBER, now, out)
             end if
         else if key = "rewind" or key = "fastforward"
@@ -372,6 +372,12 @@ namespace playback.controls
         state.held = invalid
         state.climbAt = invalid
         if held.ladder then return
+        if state.channel <> "" and util.isTrue(held.hidden)
+            ' A channel's Left lists the channels and Right brings up the
+            ' controls. A hold seeks, as it does in a film.
+            if key = "left" then out.Push({ type: "openChannels" }) else reveal(state, PLAY_PAUSE, now, out)
+            return
+        end if
         skipBy(state, direction(key), now)
         reveal(state, SCRUBBER, now, out)
     end sub
@@ -568,6 +574,7 @@ namespace playback.controls
         if state.skipButton then return SKIP_INTRO
         if state.segmentButton then return SKIP_SEGMENT
         if state.bufferingPill <> "" then return BUFFER_PRIMARY
+        if state.channel <> "" then return PLAY_PAUSE
         return SCRUBBER
     end function
 

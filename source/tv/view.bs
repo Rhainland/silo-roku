@@ -41,8 +41,9 @@ namespace tv.view
             })
         end for
         marks = []
+        ' The first time of a day has its date.
         for each mark in tv.grid.ruler(viewStart)
-            marks.Push({ x: mark.x, label: tv.time.clockText(clock.shown, mark.seconds, clock.clock24, strings) })
+            marks.Push({ x: mark.x, label: tv.time.startText(clock.shown, mark.seconds, mark.seconds - tv.guide.STEP_SECONDS, clock.clock24, strings) })
         end for
         return { ruler: marks, nowX: tv.grid.nowX(clock.now, viewStart), rows: out }
     end function
@@ -55,7 +56,7 @@ namespace tv.view
 
     function rowTiles(cells as Dynamic, viewStart as Integer, focused as Boolean, focusAt as Integer, currentSeconds as Integer, template as String, strings as Object) as Object
         out = []
-        viewEnd = viewStart + tv.grid.SPAN_SECONDS
+        viewEnd = viewStart + tv.grid.DRAWN_SECONDS
         covered = viewStart
         if type(cells) = "roArray"
             focusCell = -1
@@ -136,9 +137,7 @@ namespace tv.view
     ' program, with followingSum its summary; both may be invalid.
     function hero(channel as Dynamic, cell as Dynamic, sum as Dynamic, following as Dynamic, followingSum as Dynamic, clock as Object, strings as Object, baseUrl as String) as Object
         about = info(cell, clock, strings)
-        label = tv.player.channelLabel(channel)
-        if about.schedule <> "" then label = label + " · " + about.schedule
-        out = { tile: tv.brand.tile(channel, baseUrl), channel: label, badge: about.badge, title: about.title, facts: about.detail, overview: "", next: "", art: "", accent: tv.brand.accent(channel), muted: isUnlisted(cell) }
+        out = { tile: tv.brand.tile(channel, baseUrl), plate: tv.brand.headerPlate(channel), channel: tv.player.displayName(channel), schedule: about.schedule, badge: about.badge, title: about.title, facts: about.detail, overview: "", next: "", art: "", accent: tv.brand.accent(channel), muted: isUnlisted(cell) }
         if util.isObject(cell) and cell.p <> invalid
             text = tv.onNow.programText(cell.p, sum, strings)
             out.title = text.title
@@ -259,23 +258,34 @@ namespace tv.view
 
     ' The guide and player share the same channel filters.
     ' Managing the collections comes before what can be hundreds of groups.
-    function choices(collections as Object, groups as Object, strings as Object, manage as Boolean) as Object
+    function choices(collections as Object, groups as Object, strings as Object, manage as Boolean, recent = [] as Object, baseUrl = "" as String) as Object
         rows = [
-            { key: FILTER_ALL, title: i18n.lookup(strings, "tv.guide.all"), icon: "channels" },
-            { key: FILTER_FAVORITES, title: i18n.lookup(strings, "tv.guide.favorites"), icon: "star" }
+            { key: FILTER_ALL, title: i18n.lookup(strings, "tv.guide.all"), icon: "all" },
+            { key: FILTER_FAVORITES, title: i18n.lookup(strings, "tv.guide.favorites"), icon: "starOutline" }
         ]
-        if manage then rows.Push({ key: FILTER_MANAGE, icon: "filter", title: i18n.lookup(strings, "tv.guide.collections") })
+        first = true
         for each collection in collections
             if util.isTrue(collection.hidden) then continue for
-            row = { key: COLLECTION_PREFIX + collection.id, title: collection.name, icon: "collections" }
+            row = { key: COLLECTION_PREFIX + collection.id, title: collection.name, icon: "collections", divider: first }
+            first = false
             if util.isNumber(collection.size) and collection.size > 0 then row.value = collection.size.ToStr()
             rows.Push(row)
         end for
+        first = true
+        for each channel in recent
+            rows.Push({ key: "recent:" + channel.id, title: tv.player.displayName(channel), tile: tv.brand.tile(channel, baseUrl), divider: first })
+            if first then rows.Peek().head = i18n.lookup(strings, "menu.history")
+            first = false
+        end for
+        first = true
         for each group in groups
-            row = { key: "group:" + group.name, title: group.name, icon: "filter" }
+            row = { key: "group:" + group.name, title: group.name, icon: "group", divider: first }
+            first = false
             if group.size > 0 then row.value = group.size.ToStr()
             rows.Push(row)
         end for
+        ' It stays at the panel's foot, whatever the list above shows.
+        if manage then rows.Push({ key: FILTER_MANAGE, icon: "collections", title: i18n.lookup(strings, "tv.guide.collections"), foot: true })
         return rows
     end function
 
@@ -313,22 +323,16 @@ namespace tv.view
     ' The options menu for a channel and its focused cell: Watch channel,
     ' Program details (for a program), the favorite toggle, Hide for the
     ' collection the guide is filtered to, and Collections.
-    function menuModel(channel as Object, cell as Dynamic, collection as Dynamic, strings as Object) as Object
-        label = tv.player.channelLabel(channel)
-        rows = [{ key: "watch", icon: "play", title: i18n.lookup(strings, "tv.menu.watch"), detail: i18n.format(i18n.lookup(strings, "tv.menu.watchDetail"), { channel: label }) }]
-        if util.isObject(cell) and cell.p <> invalid and not isUnlisted(cell) then rows.Push({ key: "details", icon: "details", title: i18n.lookup(strings, "tv.menu.details"), detail: cell.p.title })
-        rows.Push(favoriteRow(channel, strings, true))
-        if util.isObject(collection) then rows.Push({ key: "hide", title: i18n.format(i18n.lookup(strings, "tv.menu.hideCollection"), { name: util.text(collection.name) }), detail: i18n.lookup(strings, "tv.menu.hideCollectionDetail") })
-        rows.Push({ key: "collections", icon: "collections", title: i18n.lookup(strings, "tv.menu.collections"), detail: i18n.lookup(strings, "tv.menu.collectionsDetail") })
-        return { title: label, rows: rows }
+    function menuModel(channel as Object, cell as Dynamic, strings as Object) as Object
+        rows = [{ key: "watch", icon: "play", title: i18n.lookup(strings, "tv.menu.watch") }]
+        if util.isObject(cell) and cell.p <> invalid and not isUnlisted(cell) then rows.Push({ key: "details", icon: "details", title: i18n.lookup(strings, "tv.menu.details") })
+        rows.Push(favoriteRow(channel, strings))
+        return { kind: "menu", rows: rows }
     end function
 
-    function favoriteRow(channel as Object, strings as Object, withDetail as Boolean) as Object
-        key = "tv.menu.addFavorite"
-        if util.isTrue(channel.favorite) then key = "tv.menu.removeFavorite"
-        row = { key: "favorite", icon: "star", title: i18n.lookup(strings, key) }
-        if withDetail then row.detail = i18n.lookup(strings, "tv.menu.favoriteDetail")
-        return row
+    function favoriteRow(channel as Object, strings as Object) as Object
+        if util.isTrue(channel.favorite) then return { key: "favorite", icon: "star", title: i18n.lookup(strings, "tv.menu.removeFavorite") }
+        return { key: "favorite", icon: "starOutline", title: i18n.lookup(strings, "tv.menu.addFavorite") }
     end function
 
     ' A program's details: the channel over its title, its episode line,
@@ -340,7 +344,7 @@ namespace tv.view
     ' then Watch channel, the favorite toggle, and Open in library. Time with
     ' nothing scheduled and a run of short programs have a title and a time.
     function detailModel(channel as Object, cell as Object, sum as Dynamic, item as Dynamic, clock as Object, strings as Object, baseUrl as String, following = "" as String) as Object
-        rows = [{ key: "watch", icon: "play", title: i18n.lookup(strings, "tv.menu.watch") }, favoriteRow(channel, strings, false)]
+        rows = [{ key: "watch", icon: "play", title: i18n.lookup(strings, "tv.menu.watch") }, favoriteRow(channel, strings)]
         body = ""
         if util.isObject(item)
             if util.isTrue(item.failed)
@@ -351,7 +355,7 @@ namespace tv.view
             end if
         end if
         about = info(cell, clock, strings)
-        out = { tile: tv.brand.tile(channel, baseUrl), eyebrow: tv.player.channelLabel(channel), title: about.title, lines: [about.schedule], badge: about.badge, accent: tv.brand.accent(channel), next: following, rows: rows }
+        out = { tile: tv.brand.tile(channel, baseUrl), eyebrow: tv.player.displayName(channel), title: about.title, lines: [about.schedule], badge: about.badge, accent: tv.brand.accent(channel), next: following, rows: rows }
         if about.badge <> "" and not tv.guide.isEmpty(cell) then out.progress = tv.onNow.through(cellSpan(cell).s, cellSpan(cell).e, clock.now)
         if cell.p <> invalid
             text = tv.onNow.programText(cell.p, sum, strings)
@@ -359,7 +363,12 @@ namespace tv.view
             out.mark = tv.mark.at(cell.p, clock.now, strings)
             out.lines = [text.line, text.chips, about.schedule]
             out.plate = not isUnlisted(cell)
-            if out.plate then out.Append(tv.onNow.artwork(cell.p, sum, baseUrl))
+            if out.plate
+                plate = tv.brand.plate(channel)
+                out.plateFill = plate.fill
+                out.plateTinted = plate.tinted
+                out.Append(tv.onNow.artwork(cell.p, sum, baseUrl))
+            end if
         else if tv.guide.isEmpty(cell) and about.badge <> "" and following = "" and not util.isTrue(channel.live)
             body = i18n.lookup(strings, "tv.player.nothingPlaying.body")
         end if
@@ -390,6 +399,6 @@ namespace tv.view
         focus = ""
         if first and rows.Count() > 0 then focus = rows[0].key
         rows.Push({ key: "done", icon: "done", title: i18n.lookup(strings, "tv.collections.done") })
-        return { title: i18n.lookup(strings, "tv.collections.title"), body: body, rows: rows, focus: focus }
+        return { kind: "page", title: i18n.lookup(strings, "tv.collections.title"), body: body, rows: rows, focus: focus }
     end function
 end namespace

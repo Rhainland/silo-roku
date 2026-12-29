@@ -38,7 +38,11 @@ namespace tests
             m.assertEqual([view.cards[0].key, view.cards[0].title, view.cards[0].channel, view.cardFocus], ["c0", "Show c0", "1 · Channel c0", 0])
             m.assertEqual(view.cards[0].art, "https://media.example.com/api/v2/artwork/c0/backdrop.webp?sig=x")
             m.assertTrue(view.gridFocused, "focus is on the cards")
-            m.assertEqual([view.pills[0][1], view.pills[1][1]], ["All", "Search"])
+            labels = []
+            for each pill in view.pills
+                labels.Push(pill[1])
+            end for
+            m.assertEqual(labels, ["Full Guide", "On Now", "All", "Search"])
         end sub
 
         @it("reads this Roku's view from the registry first, once since the app started")
@@ -110,7 +114,7 @@ namespace tests
             m.assertEqual([view.items, view.focusChannel, view.cards[view.cardFocus].key], [100, "c76", "c76"])
         end sub
 
-        @it("moves through the cards, returns to Live TV past the filter row, and watches with OK")
+        @it("moves through the cards, returns to Live TV past the view pills, and watches with OK")
         sub _()
             node = m.onNow(9)
             node.callFunc("pressKey", "right")
@@ -132,15 +136,11 @@ namespace tests
             bar = node.findNode("bar")
             m.assertTrue(bar.isInFocusChain())
             m.assertEqual(bar.focused, "liveTv")
-            m.assertEqual(bar.findNode("restTimer").control, "start")
             bar.rested = "liveTv"
-            m.assertTrue(bar.isInFocusChain(), "the preview leaves focus on the tab")
-            menu = node.getChild(node.getChildCount() - 1)
-            m.assertEqual(menu.subtype(), "ForYouMenu")
-            m.assertEqual([menu.menu.items[0].key, menu.menu.items[1].key], ["onNow", "guide"])
+            m.assertTrue(bar.isInFocusChain())
+            m.assertEqual(node.callFunc("probeMenu"), "", "the tab has no menu")
             bar.activated = "liveTv"
-            m.assertInvalid(menu.getParent())
-            m.assertTrue(node.callFunc("probeView").filterFocused)
+            m.assertEqual([node.callFunc("probeView").filterFocused, m.litPill(node)], [true, "view:onNow"])
             node.callFunc("pressKey", "down")
             m.assertTrue(node.callFunc("probeView").gridFocused)
         end sub
@@ -151,7 +151,8 @@ namespace tests
             node.callFunc("pressKey", "options")
             view = node.callFunc("probeView")
             m.assertEqual(view.sheetKind, "menu")
-            m.assertEqual([view.sheet.title, view.sheet.rows[0].title, view.sheet.rows[1].title, view.sheet.rows[2].title], ["1 · Channel c0", "Watch channel", "Program details", "Add to favorites"])
+            m.assertInvalid(view.sheet.title)
+            m.assertEqual([view.sheet.rows[0].title, view.sheet.rows[1].title, view.sheet.rows[2].title], ["Watch channel", "Program details", "Add to favorites"])
             node.callFunc("probeChoose", "details")
             view = node.callFunc("probeView")
             m.assertEqual([view.sheetKind, view.sheet.body], ["detail", "About c0."])
