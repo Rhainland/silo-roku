@@ -3734,8 +3734,11 @@ the tune's answer.
 - Pause and rewind are allowed. No seek passes the channel's position, on any
   path: the one function every seek reaches clamps it (remote, voice, a
   phone, a chapter), and the controls stop a skip or scan there. A viewer
-  more than 20 s behind sees Go to live among the controls. A new program
-  starts playing even for a paused viewer.
+  more than 20 s behind sees Go to live among the controls. A pause lasts
+  across programs, as on Apple TV: the next one opens paused at its first
+  picture with the controls shown, and Play joins the channel where it is by
+  then. Play goes on from a place the viewer chose in that program instead.
+  Play before the picture, Go to live and another channel end the pause.
 - Scheduled files use the library transport. Both players show the
   station, airing time, title and following program when available.
 - The channel list advances on its own: when a visible program ends, its row

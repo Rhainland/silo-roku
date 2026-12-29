@@ -66,6 +66,9 @@ import "pkg:/source/tv/ui.bs"
 ' channel arrows, Full Guide and Channels, which starts selected, or Full
 ' Guide when the next program is a long wait away.
 '
+' A pause outlasts its program: the next one opens paused, and Play joins the
+' channel where it is by then (channelToggled).
+'
 ' Off in channel mode: Up Next and auto-play next, the skip pills and
 ' marker bands, the track preference write, and the notes that tell the
 ' page beneath what was played. The start carries no content ID in its
@@ -130,6 +133,10 @@ sub channelBegin(entry as Object)
         ' The version picked for this play is gone from disk.
         scheduledOnly: false,
         retryAt: invalid,
+        ' The viewer paused the channel, and the play they paused or last chose
+        ' a place in.
+        paused: false,
+        pausedKey: "",
         drawer: invalid,
         ' What the banner's time needs: tv.timezone as { value, source },
         ' the Roku's zone and clock format, and the utc_offsets of the last
@@ -693,12 +700,58 @@ end sub
 sub channelGoLive()
     limit = channelLimit()
     if limit = invalid then return
+    channelUnpause()
     if m.state.plan <> invalid and util.isNumber(m.state.plan.runtime) and limit >= m.state.plan.runtime
         channelEnded(false)
         return
     end if
     commitSeek(limit, true)
     if m.video.state = "paused" then togglePause()
+end sub
+
+' ---- Pause
+
+' Play or Pause, before the Video node is told: keeps what the viewer wants for
+' the programs that follow. Gives "play" when Play joined the channel where it
+' is now, in a program that came up paused.
+function channelToggled() as String
+    c = m.channel
+    arriving = m.current <> invalid and m.activeLoad <> invalid and m.current.load <> m.activeLoad
+    if m.video.state = "playing" and not (arriving and c.paused)
+        c.paused = true
+        c.pausedKey = c.playKey
+        if arriving then m.pauseLoad = m.current.load
+        return ""
+    end if
+    if not c.paused then return ""
+    channelUnpause()
+    if arriving or m.video.state <> "paused" or c.pausedKey = c.playKey then return ""
+    channelGoLive()
+    return "play"
+end function
+
+' The viewer wants the channel to play: a load on its way opens playing.
+sub channelUnpause()
+    m.channel.paused = false
+    m.pauseLoad = invalid
+end sub
+
+' Whether a load opens paused: as the viewer left the channel.
+function channelPaused() as Boolean
+    return m.channel.paused
+end function
+
+' The viewer chose a place, which Play goes on from. resume: and plays.
+sub channelSought(resume as Boolean)
+    m.channel.pausedKey = m.channel.playKey
+    if resume then channelUnpause()
+end sub
+
+' A load opened paused. A program that came up so says what it is and offers
+' Play.
+sub channelOpenedPaused()
+    c = m.channel
+    if c.pausedKey <> c.playKey and c.drawer = invalid then dispatchControls({ type: "returnButton", button: playback.controls.PLAY_PAUSE })
 end sub
 
 ' ---- Keys
@@ -749,9 +802,11 @@ function channelKey(key as String, press as Boolean) as Boolean
         return true
     end if
     if not idle then return false
-    ' Nothing plays: OK opens the list, Back leaves, and the transport
-    ' keys have nothing to act on.
+    ' Nothing plays: OK opens the list, Back leaves, and Play ends a pause
+    ' the next program would keep. The other transport keys have nothing to
+    ' act on.
     if press and key = "OK" then channelOpenList()
+    if press and key = "play" then channelUnpause()
     if press and key = "back" then exitPlayer()
     return true
 end function
@@ -880,6 +935,7 @@ sub channelTune(channel as Object)
     c.station = channel
     c.arriving = true
     c.pending = invalid
+    channelUnpause()
     c.failures = 0
     c.startFailed = ""
     c.retryAt = invalid

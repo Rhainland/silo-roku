@@ -113,7 +113,7 @@ SHARDS = [
     ("player-channel", ["player/channel.spec.bs"]),
     ("player-channel-next", ["player/channelNext.spec.bs"]),
     ("player-channel-versions", ["player/channelVersions.spec.bs"]),
-    ("player-channel-preload", ["player/channelPreload.spec.bs"]),
+    ("player-channel-preload", ["player/channelPreload.spec.bs", "player/channelPause.spec.bs"]),
     # The headless runner retains each channel player until the shard exits.
     ("player-lineup", ["player/channelLineup.spec.bs"]),
     ("player-steps", ["player/channelSteps.spec.bs"]),

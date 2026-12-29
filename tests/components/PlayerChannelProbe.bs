@@ -176,6 +176,17 @@ function probePoll(_args = invalid as Dynamic) as Boolean
     return true
 end function
 
+' What the player last told the Video node.
+function probePlayback(_args = invalid as Dynamic) as Object
+    return { control: m.video.control }
+end function
+
+' The channel has gone on by ms.
+sub probeLater(ms as Integer)
+    tuned = channelLiveTune()
+    tuned.startPositionSeconds = tuned.startPositionSeconds + ms / 1000
+end sub
+
 function probeTick(_args = invalid as Dynamic) as Boolean
     onProgressTimer()
     return true

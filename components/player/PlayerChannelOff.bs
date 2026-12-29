@@ -56,6 +56,20 @@ end function
 sub channelEnded(_early as Boolean)
 end sub
 
+function channelToggled() as String
+    return ""
+end function
+
+function channelPaused() as Boolean
+    return false
+end function
+
+sub channelSought(_resume as Boolean)
+end sub
+
+sub channelOpenedPaused()
+end sub
+
 function channelKey(_key as String, _press as Boolean) as Boolean
     return false
 end function

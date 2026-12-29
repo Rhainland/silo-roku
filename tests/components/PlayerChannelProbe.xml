@@ -47,6 +47,10 @@
              probePoll(): the socket's poll is due. -->
         <function name="probeFrame" />
         <function name="probePoll" />
+        <!-- probePlayback(): { control }, what the Video node was last told.
+             probeLater(ms): the channel has gone on by ms. -->
+        <function name="probePlayback" />
+        <function name="probeLater" />
         <!-- probeTick(): the progress Timer fires. probeError({ reason,
              retryable }): the session reducer's error command. -->
         <function name="probeTick" />
