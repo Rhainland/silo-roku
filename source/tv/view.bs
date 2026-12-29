@@ -256,11 +256,13 @@ namespace tv.view
     end function
 
     ' The guide and player share the same channel filters.
+    ' Managing the collections comes before what can be hundreds of groups.
     function choices(collections as Object, groups as Object, strings as Object, manage as Boolean) as Object
         rows = [
             { key: FILTER_ALL, title: i18n.lookup(strings, "tv.guide.all"), icon: "channels" },
             { key: FILTER_FAVORITES, title: i18n.lookup(strings, "tv.guide.favorites"), icon: "star" }
         ]
+        if manage then rows.Push({ key: FILTER_MANAGE, icon: "filter", title: i18n.lookup(strings, "tv.guide.collections") })
         for each collection in collections
             if util.isTrue(collection.hidden) then continue for
             row = { key: COLLECTION_PREFIX + collection.id, title: collection.name, icon: "collections" }
@@ -272,7 +274,6 @@ namespace tv.view
             if group.size > 0 then row.value = group.size.ToStr()
             rows.Push(row)
         end for
-        if manage then rows.Push({ key: FILTER_MANAGE, icon: "filter", title: i18n.lookup(strings, "tv.guide.collections") })
         return rows
     end function
 
@@ -332,9 +333,9 @@ namespace tv.view
     ' facts and time, and its picture, all from sum, the program's summary,
     ' where there is one; the catalog item's description once read (item is
     ' { synopsis, itemId }, invalid while loading, or { failed: true }),
-    ' then Watch channel, the favorite toggle, and Open in library.
+    ' then Watch channel, the favorite toggle, and Open in library. Time with
+    ' nothing scheduled and a run of short programs have a title and a time.
     function detailModel(channel as Object, cell as Object, sum as Dynamic, item as Dynamic, clock as Object, strings as Object, baseUrl as String) as Object
-        about = tv.onNow.programText(cell.p, sum, strings)
         rows = [{ key: "watch", icon: "play", title: i18n.lookup(strings, "tv.menu.watch") }, favoriteRow(channel, strings, false)]
         body = ""
         if util.isObject(item)
@@ -345,6 +346,12 @@ namespace tv.view
                 if util.text(item.itemId) <> "" then rows.Push({ key: "library", icon: "library", title: i18n.lookup(strings, "tv.detail.openInLibrary") })
             end if
         end if
+        if cell.p = invalid
+            current = cell.s <= clock.now and clock.now < cell.e
+            if cell.run = invalid and current and not util.isTrue(channel.live) then body = i18n.lookup(strings, "tv.player.nothingPlaying.body")
+            return { eyebrow: tv.player.channelLabel(channel), title: cellTitle(cell, strings), lines: [info(cell, clock, strings).time], body: body, rows: rows }
+        end if
+        about = tv.onNow.programText(cell.p, sum, strings)
         out = { eyebrow: tv.player.channelLabel(channel), title: about.title, mark: tv.mark.at(cell.p, clock.now, strings), lines: [about.line, about.chips, info(cell, clock, strings).time], body: body, rows: rows }
         out.Append(tv.onNow.artwork(cell.p, sum, baseUrl))
         return out

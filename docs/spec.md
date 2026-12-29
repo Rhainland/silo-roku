@@ -3209,15 +3209,17 @@ the preferred view, stored locally in `silo.tv`.
 
 Filter and Search sit below the tabs. OK on the selected Live tab or Down
 past the last menu choice reaches Filter. Right reaches Search. Down enters
-the cards or the time control. Up returns to the tab. The filter offers All,
-Favorites, visible collections, server groups and collection management.
+the cards or the time control. Up returns to the tab. Back does what it does
+in the cards: it goes to the tab, or leaves a page opened from Home. The filter
+offers All, Favorites, collection management, visible collections and server
+groups. Management comes before the groups, since a playlist can have hundreds.
 Search combines `q` with the filter on the server. A native
 `DynamicMiniKeyboard` accepts text and voice on the left. The panel on the
 right previews up to seven matching stations. Under a station found by a
 program it shows the title, and the time and day as well when that program is
 still to come. A search takes up to 200 characters. Both panels sit below the
 Roku keyboard banner. Play or leaving the keyboard at its right or bottom edge
-applies the search. Back cancels. When a link, a phone or a Watch Party puts
+applies the search. Back cancels and returns to Search. When a link, a phone or a Watch Party puts
 another page over this one, an open sheet or the search closes, so the page
 comes back with focus on its content. An empty result shows the filter and query
 together. While the server is still reading what is coming up
@@ -3225,8 +3227,9 @@ together. While the server is still reading what is coming up
 empty result says "Checking program titles…" instead, and the search is asked
 again every 1.5 s, for half a minute at most. Results found meanwhile stay as
 they are (`components/tv/searchCheck.bs`; the same in the preview and the
-player's channel list). Clear search keeps the current filter. Clear filters
-restores All. The page keeps the focused channel when it belongs to the new
+player's channel list). A clear button follows Search while a search or a
+filter is on. Clear search keeps the current filter. Clear filters restores
+All. The page keeps the focused channel when it belongs to the new
 results.
 
 **Channel branding.** A channel is known by a square tile wherever it shows:
@@ -3284,7 +3287,7 @@ and a page that could not be read is asked for again after two seconds.
 - A channel marked `unplayable` stays in every list, dimmed, with "Can't be
   played". OK still asks the server, whose mark may be out of date.
 - A run of short programs (a `block` cell) reads "12 short programs" with the
-  run's own times. OK plays the channel.
+  run's own times. OK plays the channel while the run is on.
 
 - The cards and the station list hold a moving window of 100 channels
   (`GET /tv/on-now`, `GET /tv/channels`), placed by the answer's `position`.
@@ -3311,7 +3314,7 @@ and a page that could not be read is asked for again after two seconds.
   program without one, the card shows a flat tile in the channel's colour.
   Decoding a hash to a texture costs a node and a bitmap a card on the render
   thread for a blur that a ten-foot screen shows for a fraction of a second.
-- Arrows move through the cards. Up from the first row goes to the Live tab.
+- Arrows move through the cards. Up from the first row goes to Filter.
   OK watches the channel: a card is what the channel shows now. Play opens the
   program's details, as on Apple TV. `*` opens the channel's options, where
   Program details, the favorite toggle and Collections are; a card has no
@@ -3349,13 +3352,17 @@ details and On Now.
   page the server cut short in time is continued by a new request from that
   `end`, joined row by row. `400 invalid_cursor` starts the block again, at
   most three times, and reads the lists again. At most the blocks in view and
-  their neighbours are kept.
+  their neighbours are kept, and the one that holds now while focus is on a
+  channel.
 - Focus follows the channel ID and instant. Up from the first channel
   reaches the clock. Down goes to the first channel, Right to its program,
   and Left from the first visible program back to the channel. OK on a
   channel or current program watches it. OK on another program opens
   details. Play opens the details of the program in focus, and on a channel
-  those of its current program. Rewind and Fast Forward move
+  those of its current program. Both also open them for time with nothing
+  scheduled and for a run of short programs, which have a title and a time.
+  On a channel the hero names what is on now, whatever time the grid shows; the
+  block that holds now is read for that. Rewind and Fast Forward move
   two hours, a screen of time. OK on the clock opens Now, Earlier and Later with the target
   times. Cancel returns focus to the clock. Replay or selecting Now jumps
   to the current program. Its selection advances when the program changes,

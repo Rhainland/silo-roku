@@ -87,7 +87,8 @@ namespace tests
             row = node.callFunc("probeView").focusRow
             m.assertFalse(node.callFunc("probeRepeat"))
             m.assertEqual(node.callFunc("probeView").focusRow, row)
-            node.callFunc("pressKey", "back")
+            node.callFunc("pressKey", "down")
+            node.callFunc("pressKey", "down")
             m.assertTrue(node.callFunc("probeHold", { key: "down", ticks: 1, released: false }))
             node.callFunc("onHide")
             m.assertFalse(node.callFunc("probeRepeat"))

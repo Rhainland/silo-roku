@@ -94,7 +94,7 @@ namespace tests
             m.assertEqual(node.callFunc("probeView").viewStart, initial.viewStart)
         end sub
 
-        @it("previews search within a filter and restores the focused channel on cancel")
+        @it("previews search within a filter and keeps the guide on its channel on cancel")
         sub _()
             node = m.shown(3)
             node.callFunc("pressKey", "down")
@@ -116,7 +116,7 @@ namespace tests
             keyboard.cancelled = true
             keyboard.closed = true
             view = node.callFunc("probeView")
-            m.assertEqual([view.focusChannel, view.selected, view.gridFocused], ["c1", "favorites", true])
+            m.assertEqual([view.focusChannel, view.selected, view.filterFocused], ["c1", "favorites", true])
             m.assertEqual(m.waiting("/api/v2/tv/channels").Count(), 0)
         end sub
 
@@ -325,7 +325,7 @@ namespace tests
             for each row in node.callFunc("probeView").sheet.rows
                 titles.Push(row.title)
             end for
-            m.assertEqual([titles[3], titles[4]], ["News", "Sports"])
+            m.assertEqual([titles[2], titles[4], titles[5]], ["Collections", "News", "Sports"])
         end sub
 
         @it("filters the lineup and the guide to a collection, and hides it from the options menu")

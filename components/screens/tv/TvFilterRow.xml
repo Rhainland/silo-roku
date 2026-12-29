@@ -9,6 +9,9 @@
         <field id="selected" type="string" onChange="draw" />
         <!-- The key OK was pressed on. -->
         <field id="chosen" type="string" alwaysNotify="true" />
+        <!-- The key of the pill the next focus starts on, once: the one whose
+             panel just closed. Otherwise focus starts on the selected one. -->
+        <field id="returnTo" type="string" />
         <!-- The width the row may fill. -->
         <field id="width" type="integer" value="1744" onChange="draw" />
     </interface>

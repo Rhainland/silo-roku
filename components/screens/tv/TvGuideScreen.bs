@@ -90,7 +90,6 @@ sub init()
     m.eventsTimer.observeField("fire", "onEventsTimer")
 
     m.zone = ZONE_GRID
-    m.beforeTools = ZONE_GRID
     ' The server and profile the page reads for (tv.ui.currentKey), and
     ' the server's address, which artwork references resolve against.
     m.profileKey = ""
@@ -849,7 +848,10 @@ end function
 sub pump()
     if onNowView() or m.lineup <> "ready" or m.channels.Count() = 0 or not m.top.visible then return
     want = tv.grid.wantRows(m.focusRow, m.rowTop, m.channels.Count())
+    inView = viewBlocks()
     wanted = viewBlocks()
+    ' The channel column names what is on now.
+    if nowApart() and not util.contains(wanted, nowBlock()) then wanted.Push(nowBlock())
     for each index in wanted
         key = index.ToStr()
         block = m.blocks[key]
@@ -884,10 +886,10 @@ sub pump()
             end if
         end if
     end for
-    ' Keep the blocks in view and their neighbours.
+    ' Keep the blocks wanted and the neighbours of those in view.
     for each key in m.blocks.Keys()
         index = Val(key, 10)
-        if (index < wanted[0] - 1 or index > wanted[wanted.Count() - 1] + 1) and not m.blocks[key].reading then m.blocks.Delete(key)
+        if (index < inView[0] - 1 or index > inView[inView.Count() - 1] + 1) and not util.contains(wanted, index) and not m.blocks[key].reading then m.blocks.Delete(key)
     end for
 end sub
 
@@ -969,10 +971,32 @@ function focusedChannel() as Dynamic
     return m.channels[m.focusRow]
 end function
 
+' The program in focus: on the channel column what the channel shows now,
+' wherever the view is in time.
 function focusedCell() as Dynamic
+    at = m.focusAt
+    if m.column then at = guideNow()
+    return tv.guide.cellAt(focusedCells(), at)
+end function
+
+' The cells that program is among.
+function focusedCells() as Dynamic
     channel = focusedChannel()
     if channel = invalid then return invalid
-    return tv.guide.cellAt(viewCells(channel.id), m.focusAt)
+    if not nowApart() then return viewCells(channel.id)
+    row = blockRow(m.blocks[nowBlock().ToStr()], channel.id)
+    if row = invalid then return invalid
+    return row.cells
+end function
+
+' Whether focus is on the channel column while the view shows another time
+' than now.
+function nowApart() as Boolean
+    return m.column and tv.grid.nowX(guideNow(), m.viewStart) < 0
+end function
+
+function nowBlock() as Integer
+    return tv.guide.blockIndex(m.anchor, guideNow())
 end function
 
 ' The summary a guide page carried for a cell's program, or invalid.
@@ -1051,6 +1075,8 @@ sub drawFilter()
     pills = [["filter", label, icon], ["search", query]]
     if searchTerm() <> ""
         pills.Push(["clear", i18n.text("search.clear")])
+    else if tv.view.filterKey(m.chosenFilter) <> tv.view.FILTER_ALL
+        pills.Push(["clear", i18n.text("library.clearFilters")])
     end if
     m.filterRow.pills = pills
     m.filterRow.selected = "filter"
@@ -1143,7 +1169,7 @@ sub drawGrid()
     channel = focusedChannel()
     cell = focusedCell()
     following = invalid
-    if channel <> invalid and util.isObject(cell) then following = tv.guide.nowAndNext(viewCells(channel.id), cell.s).next
+    if util.isObject(cell) then following = tv.guide.nowAndNext(focusedCells(), cell.s).next
     hero = tv.view.hero(channel, cell, summaryOf(cell), following, summaryOf(following), clock, m.strings, m.baseUrl)
     ' The zone the times are in, when it is not simply the Roku's; else
     ' the day the view shows, when it is not today.
@@ -1164,9 +1190,12 @@ end sub
 
 sub onStatusActivated()
     m.zone = ZONE_GRID
-    if m.status.kind <> "empty"
-        loadLists(true)
-    else if searchTerm() <> ""
+    if m.status.kind <> "empty" then loadLists(true) else clearFilter()
+end sub
+
+' A search goes first and leaves the filter it was in; then the filter goes.
+sub clearFilter()
+    if searchTerm() <> ""
         setFilter(tv.view.filterOf(tv.view.filterKey(m.chosenFilter)))
     else
         setFilter(invalid)
@@ -1258,7 +1287,6 @@ function shellContent() as Dynamic
 end function
 
 sub shellToTop()
-    m.beforeTools = ZONE_GRID
     m.zone = ZONE_FILTER
 end sub
 
@@ -1270,7 +1298,6 @@ sub cardMenuApplied(_card as Object, _value as Integer)
 end sub
 
 sub focusZone(zone as String)
-    if zone = ZONE_FILTER then m.beforeTools = m.zone
     m.zone = zone
     shellFocusContent()
     drawView()
@@ -1290,6 +1317,7 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         if key = "down" or key = "right"
             m.column = key = "down"
             focusZone(ZONE_GRID)
+            pump()
         else if key = "up"
             focusZone(ZONE_FILTER)
         else if key = "OK"
@@ -1302,10 +1330,6 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         return true
     end if
     if m.filterRow.isInFocusChain()
-        if key = "back" and viewReady()
-            focusZone(m.beforeTools)
-            return true
-        end if
         if key = "down"
             if m.nowButton.visible then focusZone(ZONE_NOW) else focusZone(ZONE_GRID)
             return true
@@ -1346,14 +1370,15 @@ function cardsKey(key as String) as Boolean
         ' Up leaves the first card row of the lineup, not of the part of it
         ' that has been read.
         if key = "up" and m.onIndex < tv.onNow.COLUMNS and m.windowStart = 0
-            shellFocusBar(m.shellSelected)
+            focusZone(ZONE_FILTER)
         else
             moveCards(key, 1)
         end if
     else if key = "OK"
         watchChannel(item.channel)
     else if key = "play"
-        playDetail(item.channel, itemCell(item))
+        cell = itemCell(item)
+        if cell <> invalid then openDetail(item.channel, cell)
     else if key = "options"
         openMenu(item.channel, itemCell(item))
     end if
@@ -1424,6 +1449,7 @@ function gridKey(key as String) as Boolean
         if key = "left" and ((cell <> invalid and cell.s <= m.viewStart) or (cell = invalid and m.focusAt < m.viewStart + tv.guide.STEP_SECONDS))
             m.column = true
             drawGrid()
+            pump()
             speakFocus()
             return true
         end if
@@ -1448,12 +1474,11 @@ function gridKey(key as String) as Boolean
         jumpNow()
     else if key = "play"
         cell = focusedCell()
-        if m.column then cell = tv.guide.cellAt(viewCells(channel.id), guideNow())
-        playDetail(channel, cell)
+        if cell <> invalid then openDetail(channel, cell)
     else if key = "OK"
         cell = focusedCell()
         current = guideNow()
-        if m.column or cell = invalid or cell.p = invalid or (cell.s <= current and current < cell.e)
+        if m.column or cell = invalid or (cell.s <= current and current < cell.e)
             watchChannel(channel)
         else
             openDetail(channel, cell)
@@ -1505,7 +1530,7 @@ end sub
 sub onFilterChosen()
     if m.filterRow.chosen = "clear"
         m.zone = ZONE_GRID
-        setFilter(tv.view.filterOf(tv.view.filterKey(m.chosenFilter)))
+        clearFilter()
     else if m.filterRow.chosen = "search"
         m.preview = m.sheetLayer.createChild("TvSheet")
         m.preview.id = "stationResults"
@@ -1629,7 +1654,8 @@ end sub
 
 sub cancelSearch()
     closeSearch()
-    m.zone = m.beforeTools
+    m.zone = ZONE_FILTER
+    m.filterRow.returnTo = "search"
     shellFocusContent()
 end sub
 
@@ -1780,24 +1806,24 @@ function sheetSummary(channel as Object, cell as Dynamic) as Dynamic
     return m.onItems[at].on.sum
 end function
 
-' Play on the page: the program's details, where there is a program.
-sub playDetail(channel as Object, cell as Dynamic)
-    if cell <> invalid and cell.p <> invalid then openDetail(channel, cell)
-end sub
-
 ' A program's details: what the guide knows shows at once, and the
 ' catalog item's description follows (GET /tv/programs/{id} for its
-' media_item_id, then the item).
+' media_item_id, then the item). Time with nothing scheduled, and a run of
+' short programs, have nothing more to read.
 sub openDetail(channel as Object, cell as Object)
     m.sheetChannel = channel
     m.sheetCell = cell
     m.sheetItem = invalid
+    m.detailSummary = invalid
+    if cell.p = invalid
+        openSheet("detail", programSheet())
+        return
+    end if
     ' A program read with its summary shows the summary's overview at
     ' once. That text is cut to 280 characters, so the catalog item is
     ' still read for the whole of it (its ID is known: no program read);
     ' a read that fails leaves the summary's text.
     if util.isTrue(cell.p.unlisted)
-        m.detailSummary = invalid
         m.sheetItem = { synopsis: i18n.text("tv.detail.noListingsBody") }
         openSheet("detail", programSheet())
         return

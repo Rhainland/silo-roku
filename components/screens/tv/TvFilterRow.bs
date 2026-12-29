@@ -108,11 +108,14 @@ function newPill() as Object
     return { group: group, fill: fill, ring: ring, text: text, icon: icon, chevron: chevron }
 end function
 
-' Taking focus highlights the selected filter.
+' Taking focus highlights the pill to return to, else the selected filter.
 sub onFocusChange()
     if m.top.isInFocusChain()
+        start = m.top.returnTo
+        if start = "" then start = m.top.selected
+        m.top.returnTo = ""
         for i = 0 to m.entries.Count() - 1
-            if m.entries[i].key = m.top.selected then m.at = i
+            if m.entries[i].key = start then m.at = i
         end for
         highlight(m.at)
     else

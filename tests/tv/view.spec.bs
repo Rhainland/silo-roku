@@ -182,8 +182,8 @@ namespace tests
             for each row in rows
                 labels.Push(row.title)
             end for
-            m.assertEqual(labels, ["All", "Favorites", "Everyone", "News", "Collections"])
-            m.assertEqual([rows[2].value, rows[3].value], ["5", "7"])
+            m.assertEqual(labels, ["All", "Favorites", "Collections", "Everyone", "News"])
+            m.assertEqual([rows[3].value, rows[4].value], ["5", "7"])
             m.assertEqual(tv.view.choices(collections, groups, m.strings(), false).Count(), 4)
         end sub
 
