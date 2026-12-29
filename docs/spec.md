@@ -4736,10 +4736,12 @@ would then appear in URLs that proxies and server logs may record.
   server no longer holds (a replan or progress post answers `404`) is stopped
   once, before the new attempt starts: a restarted server still counts its
   stream until that stop arrives, and would refuse the new attempt on an
-  account limited to one stream. The new start waits until that stop has been
-  tried, for at most 15 seconds, as does every new attempt that replaces a
-  session. It is never stopped later: an older server would rebuild the session from its stored attempt and write that attempt's last
-  progress over the newer session's position (hardware run 8, T2c). Nor is a start the
+  account limited to one stream. Every new attempt that replaces a session
+  waits until that session's stop has been tried, for at most 15 seconds. The
+  session the server no longer holds is never stopped later: an older server
+  would rebuild it from its stored attempt and write that attempt's last
+  progress over the newer session's position (hardware run 8, T2c); current
+  servers do not. Nor is a start the
   player gave up for a newer attempt replayed, whatever its answer was, nor
   one that Back let go of once the viewer starts the same title again: a
   session it did create is left to the server's expiry (hardware run 9,
