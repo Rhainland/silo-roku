@@ -482,7 +482,7 @@ sub draw()
     m.buttons.translation = [HEAD_X, BUTTONS_Y + shift]
     m.rule.translation = [HEAD_X - 16, LIST_Y - 9 + shift + drop]
     m.clip.translation = [LIST_X, LIST_Y + shift + drop]
-    m.state.translation = [HEAD_X, LIST_Y + 34 + shift + drop]
+    m.state.translation = [HEAD_X, LIST_Y + 12 + shift + drop]
     height = LIST_HEIGHT - shift - drop
     m.clip.clippingRect = [0, 0, ROW_WIDTH, height]
     drawHeader()

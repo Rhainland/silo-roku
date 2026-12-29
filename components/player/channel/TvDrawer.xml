@@ -22,7 +22,7 @@
         <Group id="rows">
             <Group id="list" />
         </Group>
-        <Label id="state" width="756" height="60" maxLines="2" horizAlign="center" vertAlign="center" wrap="true" />
+        <Label id="state" width="756" height="100" maxLines="2" horizAlign="center" vertAlign="center" wrap="true" />
         <Group id="keys" focusable="true" />
         <Group id="modal" />
     </children>

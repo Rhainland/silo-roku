@@ -104,7 +104,8 @@ sub draw()
     overview = util.text(model.overview)
     lines = 1
     if util.text(model.next) = "" then lines = 2
-    m.overview.setFields({ maxLines: lines, height: lines * OVERVIEW_LINE, text: overview, width: room, translation: [0, top] })
+    ' Without a height: Roku draws no line that a wrapped label is too low for.
+    m.overview.setFields({ maxLines: lines, height: 0, text: overview, width: room, translation: [0, top] })
     if overview <> "" then top = top + OVERVIEW_LINE + GAP
     m.following.setFields({ text: util.text(model.next), width: room, translation: [0, top] })
 end sub

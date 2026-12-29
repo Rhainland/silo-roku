@@ -159,7 +159,10 @@ namespace tv.onNowCard
         lines = 1
         if util.isTrue(card.found) then lines = 2
         following = util.text(card.next)
-        node.following.setFields({ text: following, visible: following <> "", width: width - 4, wrap: lines = 2, maxLines: lines, height: lines * theme.tv.CARD_LINE, translation: [2, top] })
+        ' Two lines get no height: Roku draws none that a wrapped label is too low for.
+        height = theme.tv.CARD_LINE
+        if lines = 2 then height = 0
+        node.following.setFields({ text: following, visible: following <> "", width: width - 4, wrap: lines = 2, maxLines: lines, height: height, translation: [2, top] })
         if following <> "" then top = top + lines * theme.tv.CARD_LINE + theme.tv.CARD_LINE_GAP
         node.height = top - theme.tv.CARD_LINE_GAP + inset
         node.surface.height = node.height + inset
