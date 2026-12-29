@@ -4,6 +4,7 @@ import "pkg:/source/nav/player.bs"
 import "pkg:/source/nav/routes.bs"
 import "pkg:/source/nav/stack.bs"
 import "pkg:/source/tv/player.bs"
+import "pkg:/source/tv/ui.bs"
 import "pkg:/source/onboarding/beacons.bs"
 import "pkg:/source/util/log.bs"
 import "pkg:/source/util/i18n.bs"
@@ -367,6 +368,8 @@ sub navApplyPlan(plan as Object)
     end for
     if plan.show = invalid then return
     shown = m.navScreens[plan.show.id]
+    ' A closing player's live channel starts on the guide or not at all.
+    if shown.entry.route <> nav.route.LIVE_TV then tv.ui.endHandoff()
     log.info("nav", "show", { route: shown.entry.route, depth: m.navStack.entries.Count(), built: built.Count(), released: plan.release.Count() })
     shown.visible = true
     shown.callFunc("onShow", { restore: plan.restore, first: built.Count() > 0, refresh: plan.refresh, played: plan.played })

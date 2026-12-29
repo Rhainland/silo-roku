@@ -268,6 +268,7 @@ end sub
 ' components/player/PlayerChannel.bs): { id, listed, handoff, guide }. Once;
 ' invalid without one. What played there joins the history.
 function playerWord(event as Object) as Dynamic
+    if not util.isTrue(event.refresh) then tv.ui.endHandoff()
     if not util.isTrue(event.refresh) or not m.global.hasField("tvReturn") or m.global.tvReturn.key <> tv.ui.currentKey() then return invalid
     word = m.global.tvReturn
     m.global.tvReturn = {}

@@ -216,6 +216,7 @@ function remoteCommand(command as Object) as Object
         if outcome <> invalid then return outcome
     end if
     if name = "stop"
+        channelStopped()
         exitPlayer()
         return remoteDone()
     end if

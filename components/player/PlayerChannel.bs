@@ -221,6 +221,13 @@ sub channelLeaving()
     platform.unsubscribe(c.owner)
 end sub
 
+' A phone's Stop, also while this player already makes way for the live one:
+' no other channel follows.
+sub channelStopped()
+    m.channel.handoff = invalid
+    if m.channel.leaving then leaveWord()
+end sub
+
 ' What the guide goes on with once this player is gone.
 sub leaveWord()
     if not m.global.hasField("tvReturn") then m.global.addFields({ tvReturn: {} })

@@ -95,6 +95,19 @@ namespace tests
             m.assertInvalid(tests.scene.last("/api/v2/playback/capabilities"))
         end sub
 
+        @it("forgets the live channel a closing player left for once another screen takes over")
+        sub _()
+            host = m.host()
+            m.top.callFunc("sceneSession", { status: "signed_in", origin: "https://media.example.com", accountId: "a", profile: { id: "p-1", name: "Adult" }, accounts: [], servers: [] })
+            tv.ui.setAvailable(tv.ui.currentKey(), true, true)
+            host.callFunc("probeStart", nav.route.LIVE_TV)
+            if not m.global.hasField("tvReturn") then m.global.addFields({ tvReturn: {} })
+            m.global.tvReturn = { key: tv.ui.currentKey(), id: "c1", handoff: { id: "c2", name: "Two", number: "2", live: true } }
+            host.callFunc("probeCompanion", true)
+            m.assertInvalid(m.global.tvReturn.handoff)
+            m.assertEqual(m.global.tvReturn.id, "c1")
+        end sub
+
         @it("rejects a late confirmation after the room, viewer or visible screen changes")
         sub _()
             for each change in ["room", "viewer", "screen"]

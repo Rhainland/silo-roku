@@ -3753,7 +3753,9 @@ the tune's answer.
   most every 20 s; otherwise the list refreshes every 30 s (`TvDrawer`).
 - Down and Left with controls hidden open Channels. Up and channel keys
   step the lineup after 300 ms. Opening Channels cancels a pending step.
-  A selection that needs a live session returns to the guide to start it.
+  A selection that needs a live session returns to the guide to start it. A
+  phone's Stop while this player closes ends that change, and so does any other
+  screen that opens in its place: the guide then starts nothing.
   Before the first frame OK opens Channels too. A channel keeps the name it
   was chosen with when the lineup does not list it.
 - Off in channel mode: Up Next and auto-play next, Skip Intro, Skip Recap,

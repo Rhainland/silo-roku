@@ -150,4 +150,14 @@ namespace tv.ui
         if not m.global.hasField("tvListing") then m.global.addFields({ tvListing: {} })
         m.global.tvListing = { key: key, filter: chosen, near: near }
     end sub
+
+    ' The live channel a closing scheduled player leaves for (tvReturn, set by
+    ' leaveWord in components/player/PlayerChannel.bs) is not wanted any more.
+    sub endHandoff()
+        if not m.global.hasField("tvReturn") then return
+        word = m.global.tvReturn
+        if not util.isObject(word) or word.handoff = invalid then return
+        word.handoff = invalid
+        m.global.tvReturn = word
+    end sub
 end namespace
