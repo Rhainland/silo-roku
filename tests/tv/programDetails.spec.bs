@@ -80,7 +80,7 @@ namespace tests
             model = { tile: tv.brand.blank(), plate: tv.brand.plate(invalid), channel: "One", schedule: "", badge: "", title: "News", facts: "2026", overview: "About it.", next: "", art: "", accent: "" }
             hero.model = model
             overview = hero.findNode("overview")
-            m.assertEqual([overview.maxLines, Int(overview.height)], [2, 56])
+            m.assertEqual([overview.maxLines, Int(overview.height)], [2, 0], "a low wrapped label draws nothing on a Roku")
             model.next = "Up next"
             hero.model = model
             m.assertEqual([overview.maxLines, overview.text], [1, "About it."])
