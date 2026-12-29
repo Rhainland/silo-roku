@@ -136,7 +136,7 @@ namespace tests
                 node.callFunc("pressKey", "right")
             end for
             m.assertEqual(m.focusOf(node), "channels 2")
-            node.callFunc("onAgain")
+            m.assertTrue(node.callFunc("probeSearchWait", 5000))
             tests.scene.answer(m.reads().Peek(), m.found(3, 1, 0))
             m.assertEqual(m.focusOf(node), "channels 2")
         end sub
