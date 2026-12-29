@@ -1,3 +1,4 @@
+import "pkg:/source/api/request.bs"
 import "pkg:/source/playback/tracks.bs"
 import "pkg:/source/util/values.bs"
 
@@ -28,6 +29,10 @@ import "pkg:/source/util/values.bs"
 ' before (playback.upNext's playNext command); the player starts it in
 ' place, as its next session, so the stack entry keeps the first intent.
 namespace nav.player
+    function watchRequest(contentId as String) as Object
+        return { path: "/api/v2/watch/" + api.request.escape(contentId), auth: "profile" }
+    end function
+
     ' The watch state's position minus player.resume_rewind_seconds, never
     ' below 0, with no resume prompt (spec section 5.7); a multipart item
     ' omits start_position and the server's own rule applies.

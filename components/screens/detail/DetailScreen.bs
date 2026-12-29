@@ -55,8 +55,7 @@ sub init()
     ' Sampled tints by ThumbHash (catalog.palette.tints).
     m.palettes = {}
     m.ambient = false
-    i18n.install()
-    m.copy = m.global.strings
+    m.copy = i18n.table()
     m.page = m.top.findNode("page")
     m.hero = m.top.findNode("hero")
     m.hero.observeField("actionsTop", "placeActions")
@@ -289,11 +288,18 @@ sub start(restore as Dynamic, refresh as Boolean, played as Dynamic)
     m.rail.lowTier = m.lowTier
     m.scroll.duration = theme.detail.MOVIE_SCROLL_SECONDS
     seed = catalog.detail.seedOf(params)
+    loadItem(m.itemId)
+    ' An unscoped movie card needs no library file list. Start its reads
+    ' together, but let the item confirm the target before using either.
+    if seed <> invalid and not seed.series and m.itemId <> "" and m.libraryId = "" and not m.refreshOnLoad
+        m.openingId = m.itemId
+        loadWatch(m.itemId, false)
+        readAudioPreference(m.itemId)
+    end if
     showSkeleton(seed, m.wantedEpisode <> "" or (seed <> invalid and seed.series))
     showTitleArt()
     startPersonal()
     startTranslation()
-    loadItem(m.itemId)
 end sub
 
 ' The page's wash for an item: in the ambient wash its sampled tints, the
@@ -443,6 +449,7 @@ end sub
 ' content is the item's extra cards (catalog.map's detail kind), or invalid.
 sub onItem(result as Object, content = invalid as Dynamic)
     if result.ok <> true
+        discardOpeningReads()
         if result.status = 403 or result.status = 404
             showError("detail.error.missing", false)
         else
@@ -451,6 +458,7 @@ sub onItem(result as Object, content = invalid as Dynamic)
         return
     end if
     detail = result.body
+    if m.openingId <> invalid and (detail.itemType <> "movie" or detail.playId <> m.openingId) then discardOpeningReads()
     ' An episode or season opens its series with it selected (spec section 5.5).
     if detail.itemType = "episode" or detail.itemType = "season"
         ' tvOS cannot open an episode without its series either.
@@ -490,7 +498,13 @@ sub onItem(result as Object, content = invalid as Dynamic)
         m.seasons.visible = false
         m.rail.visible = false
         m.target = catalog.actions.movieTarget(detail)
-        if m.target <> invalid then loadWatch(m.target.contentId, false)
+        if m.openingId <> invalid
+            m.openingId = invalid
+            if m.openingWatch <> invalid then onWatch(m.openingWatch.entry, m.openingWatch.result)
+            m.openingWatch = invalid
+        else if m.target <> invalid
+            loadWatch(m.target.contentId, false)
+        end if
         if m.refreshOnLoad then refreshAfterPlayback()
     end if
     otherChangesSince()

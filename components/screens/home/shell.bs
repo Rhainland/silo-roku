@@ -91,7 +91,7 @@ sub shellInit()
 end sub
 
 ' The selected tab, the avatar, and the library tabs.
-sub shellStart()
+sub shellStart(deferReads = false as Boolean)
     entry = m.top.entry
     m.shellSelected = mainShell.selectedTab(entry.route, entry.params)
     m.bar.selected = m.shellSelected
@@ -106,6 +106,10 @@ sub shellStart()
         profile = origin + "|" + util.text(session.profile.id)
         if m.global.titleArt.profile <> profile then m.global.titleArt = { profile: profile, show: true, revision: mainShell.titleArtRevision(m.global.titleArt) }
     end if
+    if not deferReads then shellRead()
+end sub
+
+sub shellRead()
     shellSend(catalog.request.libraries(), "onShellLibraries")
     ' Settings bumps the revision when it applies a newer read; an answer to
     ' this older one then leaves title art alone.

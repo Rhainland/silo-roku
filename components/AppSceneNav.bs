@@ -1,3 +1,4 @@
+import "pkg:/source/api/client.bs"
 import "pkg:/source/deeplink/route.bs"
 import "pkg:/source/nav/phase.bs"
 import "pkg:/source/nav/player.bs"
@@ -363,8 +364,9 @@ sub navApplyPlan(plan as Object)
     built = []
     built.Append(plan.create)
     built.Append(plan.rebuild)
+    firstWatch = invalid
     for each entry in built
-        navCreate(entry)
+        firstWatch = navCreate(entry)
     end for
     if plan.show = invalid then return
     shown = m.navScreens[plan.show.id]
@@ -372,13 +374,27 @@ sub navApplyPlan(plan as Object)
     if shown.entry.route <> nav.route.LIVE_TV then tv.ui.endHandoff()
     log.info("nav", "show", { route: shown.entry.route, depth: m.navStack.entries.Count(), built: built.Count(), released: plan.release.Count() })
     shown.visible = true
-    shown.callFunc("onShow", { restore: plan.restore, first: built.Count() > 0, refresh: plan.refresh, played: plan.played })
+    shown.callFunc("onShow", { restore: plan.restore, first: built.Count() > 0, refresh: plan.refresh, played: plan.played, firstWatch: firstWatch })
     if m.soloPrompt = invalid and not shown.isInFocusChain() then shown.setFocus(true)
 end sub
 
-sub navCreate(entry as Object)
+function navCreate(entry as Object) as Dynamic
     m.navBuilt = m.navBuilt + 1
-    screen = CreateObject("roSGNode", navComponent(entry.route, entry.params))
+    owner = "screen." + m.navBuilt.ToStr()
+    component = navComponent(entry.route, entry.params)
+    borrowed = nav.player.identityOf(entry.params)
+    if borrowed <> invalid then m.apiFences[owner] = borrowed
+    ' Overlap the player's fresh watch read with construction of its Video
+    ' and controls. ApiTask answers on this thread after onShow subscribes.
+    firstWatch = invalid
+    if component = "Player" and m.apiSession <> invalid and m.apiSession.status = "signed_in" and util.isObject(m.apiSession.profile)
+        wanted = nav.player.intentOf(entry.params)
+        if wanted <> invalid
+            firstWatch = api.newHandle(owner)
+            apiSend(nav.player.watchRequest(wanted.contentId), firstWatch)
+        end if
+    end if
+    screen = CreateObject("roSGNode", component)
     ' A route whose component this build lacks (one another branch adds,
     ' such as the Watch Party page) shows the placeholder rather than
     ' stopping the app.
@@ -388,13 +404,9 @@ sub navCreate(entry as Object)
     end if
     screen.id = entry.id
     ' Unique per node, so a rebuilt entry's requests never meet its old ones.
-    screen.owner = "screen." + m.navBuilt.ToStr()
+    screen.owner = owner
     screen.entry = { id: entry.id, route: entry.route, params: entry.params, focusKey: entry.focusKey }
     screen.visible = false
-    ' A player for a phone's borrowed identity (nav.player.identityOf)
-    ' fences its requests to it from its first one (AppScene.apiSend).
-    borrowed = nav.player.identityOf(entry.params)
-    if borrowed <> invalid then m.apiFences[screen.owner] = borrowed
     if entry.route = nav.route.PLAYER and screen.hasField("remotePresentation") then screen.observeField("remotePresentation", "onControlPresentation")
     if entry.route = nav.route.PLAYER and screen.hasField("devicePlayback") then screen.observeField("devicePlayback", "onDevicePlayback")
     if entry.route = nav.route.PLAYER and screen.hasField("viewerTransport") then screen.observeField("viewerTransport", "onDeviceTransport")
@@ -402,7 +414,8 @@ sub navCreate(entry as Object)
     screen.observeField("prompting", "onNavScreenPrompting")
     m.navLayer.appendChild(screen)
     m.navScreens[entry.id] = screen
-end sub
+    return firstWatch
+end function
 
 sub navDestroy(id as String)
     screen = m.navScreens[id]
