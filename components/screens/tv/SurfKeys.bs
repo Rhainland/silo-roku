@@ -127,8 +127,9 @@ sub livePause()
     end if
     endStall()
     s.paused = true
-    ' A rewind can still buffer: its picture stops as soon as it is there.
-    s.resumePaused = not s.playing
+    ' A rewind can still buffer, or be about to: its picture stops as soon as
+    ' it is there.
+    s.resumePaused = not s.playing or s.moving
     if s.playing then m.liveVideo.control = "pause"
 end sub
 
@@ -219,6 +220,8 @@ sub onLiveSeek()
     end if
     s.seek.sent = true
     s.moving = true
+    ' Roku plays on after a seek, also from a pause.
+    s.resumePaused = s.paused
     s.rewindFrom = m.liveVideo.position
     if s.seek.target < s.rewindFrom
         s.behind = true

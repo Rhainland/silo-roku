@@ -169,6 +169,31 @@ namespace tests
             m.playsAgain()
         end sub
 
+        @it("holds across a rewind that is sent after it, or whose buffering Roku has yet to report")
+        sub _()
+            for each order in ["pause, rewind", "rewind, pause", "rewind sent, pause"]
+                node = m.playing()
+                keys = order.Split(", ")
+                for each key in keys
+                    if key = "pause"
+                        node.callFunc("pressKey", "play")
+                        node.callFunc("probeVideo", { state: "paused" })
+                    else
+                        node.callFunc("pressKey", "rewind")
+                        if key = "rewind sent" then node.callFunc("probeSettle")
+                    end if
+                end for
+                m.assertTrue(node.callFunc("probeSettle").seek > 0, order)
+                node.callFunc("probeVideo", { state: "buffering" })
+                view = node.callFunc("probeVideo", { state: "playing" })
+                m.assertEqual([view.control, view.hud.buttons[0].icon], ["pause", "play"], order)
+                node.callFunc("probeVideo", { state: "paused" })
+                node.callFunc("pressKey", "play")
+                m.assertEqual(node.callFunc("probeLive").control, "resume", order)
+                m.assertEqual(node.callFunc("probeVideo", { state: "playing" }).hud.buttons[0].icon, "pause", order + ", then Play")
+            end for
+        end sub
+
         @it("while a rewind still buffers holds the picture once it is there, in the same session")
         sub _()
             node = m.playing()
