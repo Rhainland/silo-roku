@@ -144,6 +144,21 @@ namespace tests
             m.assertEqual(tv.onNow.card(item, m.clock(), m.strings(), "").line, "News · Weather · 2026")
         end sub
 
+        @it("names the program to come that a search found in place of what follows, on air or not")
+        sub _()
+            t = tests.tvData.start()
+            for each item in [tests.tvData.onItem("a", "5", t, t + 3600), tests.tvData.offItem("a", "5")]
+                item.channel.matchedTitle = "Late Film"
+                item.channel.matchedAt = t + 7200
+                card = tv.onNow.card(item, m.clock(), m.strings(), "")
+                m.assertEqual([card.next, card.found], ["Late Film, 20:00", true])
+                m.assertTrue(Instr(1, tv.onNow.spoken(card, m.strings()), "Late Film, 20:00") > 0)
+                ' One found by what is on already has it as its title.
+                item.channel.Delete("matchedAt")
+                m.assertFalse(tv.onNow.card(item, m.clock(), m.strings(), "").found)
+            end for
+        end sub
+
         @it("keeps an inactive channel's place with the reason, and no bar")
         sub _()
             card = tv.onNow.card(tests.tvData.offItem("q", "9"), m.clock(), m.strings(), "")

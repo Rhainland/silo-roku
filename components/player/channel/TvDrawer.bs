@@ -412,7 +412,7 @@ sub drawRow(row as Object, item as Object, focused as Boolean)
     remaining = ""
     unlisted = item.on <> invalid and util.isTrue(item.on.p.unlisted)
     match = ""
-    if util.isNumber(channel.matchedAt) then match = tv.view.matchText(channel, listClock(), m.strings)
+    if util.isNumber(channel.matchedAt) then match = tv.onNow.matchText(channel, listClock(), m.strings)
     ' What is on now does not answer a search for something still to come.
     row.bar.visible = item.on <> invalid and not unlisted and match = ""
     row.track.visible = row.bar.visible

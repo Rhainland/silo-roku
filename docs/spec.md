@@ -3258,9 +3258,10 @@ audio guide says the mark after the title. Scheduled channels have none.
 
 **On Now.** Two complete rows fit four cards each. Each shows the time left,
 progress, station and favorite status, title, program facts or schedule, and
-what follows. An off air card shows the reason in place of a program and omits
-the play symbol. Cards use the catalog backdrop, a fitted poster or a program
-image. A station mark stays behind the image while it loads and when it fails.
+what follows. A card that a search found by a program still to come names that
+program and its time instead, on two lines where they need them. An off air
+card shows the reason in place of a program and omits the play symbol. Cards
+use the catalog backdrop, a fitted poster or a program image. A station mark stays behind the image while it loads and when it fails.
 Focus on another visible card only restyles the previous and current
 selection. The remote's Options key opens actions and details.
 
@@ -3325,7 +3326,9 @@ and a page that could not be read is asked for again after two seconds.
 
 **Full Guide.** The focused program's text sits to the left of a picture. A
 half hour ruler and channel column stay in place while eight rows show two
-hours. A red line tracks the server clock. The hero gives the channel, time,
+hours. A red line tracks the server clock. It runs behind the programs, as on
+Apple TV: it shows between cells and through their fill, never over a title or
+the cell in focus. The hero gives the channel, time,
 title, available details, an overview when space allows and the following
 program. It uses the summaries the guide page carries (`include=summary`), and
 the schedule's own text on the low memory tier, which reads the guide without
@@ -3340,8 +3343,9 @@ details and On Now.
   untitled unavailable blocks or episode lines; and the app's own grid runs
   under the headless tests. Rows and tiles are pooled: the node count follows
   what is on screen, at most 14 tiles a row, never the lineup or the schedule.
-  Programs too short to draw side by side share one tile ("5 short programs",
-  a run the server grouped counted by its programs);
+  Programs too short for a title, under about eight minutes, share one tile
+  where they stand side by side ("5 short programs", a run the server grouped
+  counted by its programs), so a row never shows a run of blank boxes;
   Left and Right still step through each, and the line above names the one in
   focus.
 - Data is read lazily. The lineup (`GET /tv/channels`, with the filter) gives

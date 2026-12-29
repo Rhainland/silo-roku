@@ -12,7 +12,7 @@ import "pkg:/source/util/values.bs"
 ' not arrived yet still takes focus.
 '
 ' A row is drawn with a bounded number of nodes however short its programs
-' are. Cells narrower than NARROW_PX that sit side by side are drawn as one
+' are. Programs too short for a title that sit side by side are drawn as one
 ' tile (a cluster); Left and Right still step through each of them, and the
 ' line above the grid names the one in focus. A row that would still pass
 ' MAX_TILES ends in one tile for the rest of the view.
@@ -22,8 +22,9 @@ namespace tv.grid
     const SPAN_PX = 1488
     ' Rows on screen, under the hero.
     const VISIBLE_ROWS = 8
-    ' A cell narrower than this has no room for a word.
-    const NARROW_PX = 56
+    ' A program narrower than this draws no title: theme.tv.TILE_TEXT_MIN and
+    ' TILE_INSET on both sides.
+    const NARROW_PX = 102
     const MAX_TILES = 14
     ' Rows read ahead of the focused one, so a scroll finds them loaded.
     const READ_AHEAD_ROWS = 8
@@ -61,8 +62,8 @@ namespace tv.grid
             if out.Count() = MAX_TILES - 1
                 ' The row's last tile stands for whatever is left in view.
                 last = range[1]
-            else if isNarrow(cell, viewStart, viewEnd)
-                while last < range[1] and isNarrow(cells[last], viewStart, viewEnd)
+            else if isShort(cell)
+                while last < range[1] and isShort(cells[last])
                     last = last + 1
                 end while
             end if
@@ -77,13 +78,14 @@ namespace tv.grid
         return out
     end function
 
-    ' Whether the part of a cell inside the view is too narrow for a word.
-    function isNarrow(cell as Object, viewStart as Integer, viewEnd as Integer) as Boolean
-        from = cell.s
-        if from < viewStart then from = viewStart
-        till = cell.e
-        if till > viewEnd then till = viewEnd
-        return xOf(till, viewStart) - xOf(from, viewStart) < NARROW_PX
+    ' Whether a cell has no room for a title however much of it is in view. A
+    ' long program cut by the view's edge is not one: it would be counted among
+    ' the short ones.
+    function isShort(cell as Object) as Boolean
+        whole = cell
+        if cell.p <> invalid then whole = cell.p
+        if cell.run <> invalid then whole = cell.run
+        return xOf(whole.e, whole.s) < NARROW_PX
     end function
 
     ' ---- Focus

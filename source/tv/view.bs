@@ -120,15 +120,6 @@ namespace tv.view
         return i18n.lookup(strings, "tv.live.unplayable")
     end function
 
-    ' The program a search found a channel by: its title, with the time when
-    ' it is still to come ("Morning News, Tomorrow 6:00 AM"); "" for none.
-    function matchText(channel as Object, clock as Object, strings as Object) as String
-        title = util.text(channel.matchedTitle)
-        if title = "" or not util.isNumber(channel.matchedAt) then return title
-        starts = tv.time.startText(clock.shown, channel.matchedAt, clock.now, clock.clock24, strings)
-        return i18n.format(i18n.lookup(strings, "tv.search.upcoming"), { title: title, time: starts })
-    end function
-
     ' ---- The program in focus
 
     ' TvGuideHero's model for the focused cell of channel (cell invalid

@@ -106,12 +106,12 @@ namespace tests
             strings = i18n.table()
             clock = { shown: { kind: "table", name: "UTC", entries: [{ from: 0, offset: 0 }] }, clock24: true, now: tv.time.parseSeconds("2026-01-02T18:00:00Z") }
             found = tv.map.channel({ id: "c1", matched: { by: "upcoming", program_title: "Morning News", program_start_at: "2026-01-02T21:30:00Z" } })
-            m.assertEqual(tv.view.matchText(found, clock, strings), "Morning News, 21:30")
+            m.assertEqual(tv.onNow.matchText(found, clock, strings), "Morning News, 21:30")
             found = tv.map.channel({ id: "c1", matched: { by: "upcoming", program_title: "Morning News", program_start_at: "2026-01-03T06:00:00Z" } })
-            m.assertEqual(tv.view.matchText(found, clock, strings), "Morning News, Tomorrow 06:00")
+            m.assertEqual(tv.onNow.matchText(found, clock, strings), "Morning News, Tomorrow 06:00")
             found = tv.map.channel({ id: "c1", matched: { by: "program", program_title: "News" } })
-            m.assertEqual(tv.view.matchText(found, clock, strings), "News")
-            m.assertEqual(tv.view.matchText(tv.map.channel({ id: "c1", matched: { by: "something new", program_title: "News" } }), clock, strings), "")
+            m.assertEqual(tv.onNow.matchText(found, clock, strings), "News")
+            m.assertEqual(tv.onNow.matchText(tv.map.channel({ id: "c1", matched: { by: "something new", program_title: "News" } }), clock, strings), "")
         end sub
 
         @it("shows the match, not what is on now, in the channel list")

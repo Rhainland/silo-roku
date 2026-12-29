@@ -1613,7 +1613,7 @@ end sub
 sub showSearchChannels(channels as Object, total as Integer)
     rows = []
     for each channel in channels
-        detail = tv.view.matchText(channel, guideClock(), m.strings)
+        detail = tv.onNow.matchText(channel, guideClock(), m.strings)
         if detail = "" and onNowView()
             at = tv.onNow.indexOf(m.onItems, channel.id)
             if at >= 0 and m.onItems[at].on <> invalid then detail = tv.view.cellTitle(itemCell(m.onItems[at]), m.strings)
