@@ -120,8 +120,6 @@ namespace tests
 
         @describe("the white style")
 
-        ' brs-node writes half transparent colours opaque with AlphaEnable off,
-        ' so soft edges are the device's to show.
         @it("whitens dark art and keeps its transparency")
         sub _()
             art = CreateObject("roBitmap", { width: 6, height: 2, AlphaEnable: false })
@@ -140,6 +138,28 @@ namespace tests
             end for
             m.assertEqual(alphas, [0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255])
             m.assertFalse(tv.whiteLogo.make("tmp:/no-such-logo.webp", "tmp:/logo-white.png"))
+        end sub
+
+        ' 300x240 in dark grey, with an alpha of (x + 7y) mod 256: 72,000
+        ' changes, past what a roBitmap can draw on a Roku, and more than one
+        ' stored block of the PNG holds. brs-node rounds some whites to 254.
+        @it("whitens art with soft edges all over, exactly")
+        sub _()
+            art = CreateObject("roByteArray")
+            art.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAASwAAADwCAQAAAAQ/5EeAAAEsUlEQVR42u3Sc88gBACA8XuzbV3uzbbuumzbtu266nKLi4uLi4uLi4uLi4uLi4vLX+Ke/377fYNnz8DgkCEDMLoNDI4rAsVYk4hAMdbUIlCMNZMIFGPNIQLFWPOJQDHWoiJQjLWMCBRjrSwCxViri0Ax1noiUIy1qQgUY20jAsVYO4tAMdZeIlCMdaAIFGMdIQLFWMeLQDHWqSJQjHW2CBRjXSgCxViXi0Ax1rUiUIx1swgUY90pAsVY94tAMdajIlCM9bQIFGO9KALFWK+LQDHWuyJQjPWxCBRjfSkCxVjfi0Ax1q8iUIz1twgUY40pAsVYE4hAMdbkIlCMNZ0IFGMNFYFirLlFoBhrQREoxlpCBIqxlheBYqxVRKAYay0RKMbaUASKsbYQgWKs7UWgGGs3ESjG2lcEirEOEYFirKNFoBjrJBEoxjpdBIqxzhOBYqxLRKAY6yoRKMa6QQSKsW4TgWKse0SgGOshESjGekIEirGeE4FirFdEoBjrLREoxvpABIqxPhOBYqxvRKAY6ycRKMb6QwSKsf4TgWKscUSgGGtiESjGmkoEirFmFIFirNlFoBhrXhEoxlpEBIqxlhaBYqyVRKAYazURKMZaVwSKsTYRgWKsrUWgGGsnESjG2lMEirEOEIFirMNFoBjrOBEoxjpFBIqxzhKBYqwLRKAY6zIRKMa6RgSKsW4SgWKsO0SgGOs+ESjGekQEirGeEoFirBdEoBjrNREoxnpHBIqxPhKBYqwvRKAY6zsRKMb6RQSKsf4SgWKsMUSgGGt8ESjGmkwEirGmFYFirFlEoBhrLhEoxlpABIqxFheBYqzlRKAYa7gIFGOtKQLFWBuIQDHW5iJQjLWdCBRj7SoCxVj7iEAx1sEiUIx1lAgUY50oAsVYo0SgGOtcESjGulgEirGuFIFirOtFoBjrVhEoxrpbBIqxHhSBYqzHRaAY61kRKMZ6WQSKsd4UgWKs90WgGOtTESjG+loEirF+FIFirN9FoBjrXxEoxhpbBIqxJhKBYqwpRaAYawYRKMaaTQSKsQZFoBhrYREoxlpKBIqxVhSBYqxVRaAYax0RKMbaWASKsbYSgWKsHUWgGGsPESjG2l8EirEOE4FirGNFoBhrpAgUY50pAsVY54tAMdalIlCMdbUIFGPdKALFWLeLQDHWvSJQjPWwCBRjPSkCxVjPi0Ax1qsiUIz1tggUY30oAsVYn4tAMda3IlCM9bMIFGP9KQLFWCKQjDWeCBRjTSoCxVjTiEAx1swiUIw1pwgUY80vAsVYi4lAMdayIlCMNUwEirHWEIFirPVFoBhrMxEoxtpWBIqxdhGBYqy9RaAY6yARKMY6UgSKsU4QgWKs00SgGOscESjGukgEirGuEIFirOtEoBjrFhEoxrpLBIqxHhCBYqzHRKAY6xkRKMZ6SQSKsd4QgWKs90SgGOsTESjG+koEirF+EIFirN9EoBjrHxEoxhpLBIqxJhSBYqwpRKAYa3oRKMaaVQSKseYRgWKshUSgGGtJESjGWkEEirFGiEAx1toiUIy1kQgUY20pAsVYO4hAMdbuIlCMtZ8IFGMdKgLFWMeIQDHWySJQjHWGCIx+/wMqL7IIxTG/TQAAAABJRU5ErkJggg==")
+            art.WriteFile("tmp:/logo-soft.png")
+            m.assertTrue(tv.whiteLogo.make("tmp:/logo-soft.png", "tmp:/logo-white.png"))
+            white = CreateObject("roBitmap", "tmp:/logo-white.png")
+            m.assertEqual([white.GetWidth(), white.GetHeight()], [300, 240])
+            wrong = 0
+            for y = 0 to 239
+                pixels = white.GetByteArray(0, y, 300, 1)
+                for x = 0 to 299
+                    alpha = pixels[x * 4 + 3]
+                    if alpha <> (x + y * 7) mod 256 or (alpha > 0 and pixels[x * 4] + pixels[x * 4 + 1] + pixels[x * 4 + 2] < 750) then wrong = wrong + 1
+                end for
+            end for
+            m.assertEqual(wrong, 0, "pixels that differ")
         end sub
     end class
 end namespace

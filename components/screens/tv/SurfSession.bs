@@ -1098,7 +1098,8 @@ function liveButtons() as Object
     buttons = []
     if s.failed
         buttons.Push({ key: "retry", text: i18n.text("common.tryAgain") })
-    else if s.asleep or (s.shift and s.seen and (s.playing or s.paused or bringingBack()))
+    else if s.asleep or (s.shift and s.seen)
+        ' Also while a rewind or a stall buffers: livePause holds from there.
         button = { key: "pause", icon: "pause", text: i18n.text("player.audio.pause") }
         if s.paused then button = { key: "pause", icon: "play", text: i18n.text("player.audio.play") }
         buttons.Push(button)

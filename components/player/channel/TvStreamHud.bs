@@ -91,7 +91,7 @@ function buttonNode(button as Object) as Object
     if node = invalid
         text = button.text
         if button.key = "pause" or button.key = "close" then text = ""
-        node = newChannelButton(m.actions, button.key, text, 240)
+        node = newChannelButton(m.actions, button.key, text)
         m.pool[button.key] = node
     end if
     if button.key = "pause" then node.icon.uri = tv.icons.uri(button.icon)

@@ -3,6 +3,9 @@ import "pkg:/source/tv/icons.bs"
 import "pkg:/source/util/i18n.bs"
 import "pkg:/source/util/values.bs"
 
+' Holds the longest label in every language (Ukrainian's Go to live, 422 px).
+const CHANNEL_BUTTON_MAX = 440
+
 ' The same channel actions are available while waiting for a program.
 function newChannelActions(layer as Object) as Object
     return {
@@ -50,7 +53,7 @@ sub drawChannelHeading(nodes as Object, model as Object, clearance = 0 as Intege
     nodes.following.setFields({ width: 1600 - clearance, text: model.following })
 end sub
 
-function newChannelButton(layer as Object, key as String, text as String, maxWidth = 400 as Integer) as Object
+function newChannelButton(layer as Object, key as String, text as String) as Object
     group = layer.createChild("Group")
     fill = group.createChild("Poster")
     ring = group.createChild("Poster")
@@ -63,7 +66,7 @@ function newChannelButton(layer as Object, key as String, text as String, maxWid
         label = group.createChild("Label")
         label.setFields({ translation: [64, 0], height: 66, font: theme.font(theme.textStyle.TAB_LABEL), vertAlign: "center", text: text })
         width = Int(label.boundingRect().width) + 88
-        if width > maxWidth then width = maxWidth
+        if width > CHANNEL_BUTTON_MAX then width = CHANNEL_BUTTON_MAX
         label.width = width - 84
     end if
     fill.setFields({ uri: "pkg:/images/player/capsule_66_fill_$$RES$$.9.png", width: width, height: 66 })

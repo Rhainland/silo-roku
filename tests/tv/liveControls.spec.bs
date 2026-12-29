@@ -76,6 +76,11 @@ namespace tests
             node.callFunc("pressKey", "back")
             node.callFunc("pressKey", "replay")
             m.assertEqual(node.callFunc("probeLive").hud.selected, "pause")
+            ' The rewind buffers without a picture, and Pause stays where it is.
+            node.callFunc("probeSettle")
+            node.callFunc("probeVideo", { state: "buffering" })
+            hud = node.callFunc("probeLive").hud
+            m.assertEqual([hud.buttons[0].key, hud.selected], ["pause", "pause"])
         end sub
 
         @it("shows no live mark beside a channel that is not tuned yet")
