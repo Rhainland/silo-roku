@@ -8,7 +8,11 @@ namespace tests
 
         protected override sub afterEach()
             for each child in m.top.getChildren(-1, 0)
-                if child.subtype() = "TvGuideScreenProbe" then m.top.removeChild(child)
+                if child.subtype() = "TvGuideScreenProbe"
+                    ' As the app does: its live player, if open, closes.
+                    child.callFunc("onRelease")
+                    m.top.removeChild(child)
+                end if
             end for
         end sub
 

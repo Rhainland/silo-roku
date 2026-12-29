@@ -122,5 +122,126 @@ namespace tests
                 m.assertEqual(m.waiting("/api/v2/tv/channels/c0/session").Count(), 1, lost.ToStr())
             end for
         end sub
+        @it("waits for the stop of every session it knew, not for a start without an answer")
+        sub _()
+            starts = "/api/v2/tv/channels/c1/session"
+            node = m.playing()
+            m.switchTo("c1")
+            node.callFunc("pressKey", "back")
+            m.assertEqual(m.released(), ["grant-c0"])
+            node.callFunc("surfStart", { id: "c1", number: "2", name: "Channel c1", live: true })
+            node.callFunc("probePass", 0)
+            m.assertEqual(m.waiting(starts).Count(), 1, "only the one given up")
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
+            m.assertEqual(m.waiting(starts).Count(), 2)
+            ' Both are known: the older stop is answered last.
+            node = m.playing()
+            m.switchTo("c1")
+            tests.scene.answer(m.startOf("c1"), m.session("c1", "starting"))
+            node.callFunc("pressKey", "back")
+            node.callFunc("surfStart", { id: "c1", number: "2", name: "Channel c1", live: true })
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c1"), {})
+            node.callFunc("probePass", 0)
+            m.assertEqual(m.waiting(starts).Count(), 0)
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
+            m.assertEqual(m.waiting(starts).Count(), 1)
+        end sub
+
+        @it("does not wait for its own stops while it stays open")
+        sub _()
+            m.chosen()
+            tests.scene.answer(m.startOf("c0"), m.session("c0", "starting"))
+            m.switchTo("c1")
+            m.assertEqual(m.waiting("/api/v2/tv/sessions/grant-c0").Count(), 1, "its stop is out")
+            m.switchTo("c2")
+            m.assertEqual(m.waiting("/api/v2/tv/channels/c2/session").Count(), 1)
+        end sub
+
+        @describe("a lineup of one channel")
+
+        @it("has no channel buttons, and Up does nothing")
+        sub _()
+            node = m.playing()
+            m.assertTrue(m.keys(node).Count() > 4, "until the lineup is known")
+            tests.scene.answer(m.one("/api/v2/tv/channels"), m.pageAt(0, 1))
+            m.assertEqual(m.keys(node), ["guide", "channels", "close"])
+            node.callFunc("pressKey", "up")
+            m.assertNotEqual(node.callFunc("probeLive").hud.title, "Tuning…")
+        end sub
+
+        ' The controls' buttons but Pause.
+        function keys(node as Object) as Object
+            out = []
+            for each button in node.callFunc("probeLive").hud.buttons
+                if button.key <> "pause" then out.Push(button.key)
+            end for
+            return out
+        end function
+
+        @describe("a live channel stepped to from a scheduled one")
+
+        ' The guide with c1 handed over from the scheduled player of c0.
+        function handedOver() as Object
+            node = m.opened()
+            m.guide = node
+            node.callFunc("onHide")
+            if not m.global.hasField("tvReturn") then m.global.addFields({ tvReturn: {} })
+            m.global.tvReturn = { key: tv.ui.currentKey(), id: "c0", handoff: { id: "c1", number: "2", name: "Channel c1", live: true, step: 1, more: 0, before: { id: "c0", number: "1", name: "Channel c0" } } }
+            node.callFunc("onShow", { first: false, refresh: true })
+            tests.scene.answer(m.one("/api/v2/playback/capabilities"), { installation_id: "device" })
+            return node
+        end function
+
+        ' The channel of the scheduled player that opened, with what it was told.
+        function returned() as Object
+            m.assertFalse(m.guide.callFunc("probeLive").open)
+            entry = tests.scene.nav().Peek()
+            m.assertEqual([entry.op, entry.route], ["push", nav.route.PLAYER])
+            return entry.params.channel.known
+        end function
+
+        @it("goes back to that one when it is refused, and says why")
+        sub _()
+            m.handedOver()
+            m.refuseWith(m.startOf("c1"), 409, "tv_stream_limit_reached", "source")
+            back = m.returned()
+            m.assertEqual([back.id, back.step, back.refused.channel.id, back.refused.more], ["c0", 1, "c1", 0])
+            m.assertEqual(back.refused.title, "Couldn’t switch to Channel c1")
+            m.assertTrue(Instr(1, back.refused.body, "is already playing as many channels") > 0)
+            ' After "starting" too, and from another live channel stepped to
+            ' meanwhile.
+            node = m.handedOver()
+            m.switchTo("c2")
+            tests.scene.answer(m.startOf("c2"), m.session("c2", "starting"))
+            node.callFunc("probePass", 1000)
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c2"), m.session("c2", "ended", { end_reason: "unsupported_source" }))
+            back = m.returned()
+            m.assertEqual([back.id, back.refused.channel.id], ["c0", "c2"])
+        end sub
+
+        @it("goes back after a start that never finishes, and takes along the presses made meanwhile")
+        sub _()
+            node = m.handedOver()
+            tests.scene.answer(m.startOf("c1"), m.session("c1", "starting"))
+            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "up")
+            node.callFunc("probePass", 51000)
+            back = m.returned()
+            m.assertEqual([back.id, back.refused.more], ["c0", 2])
+            m.assertEqual(m.released(), ["grant-c1"])
+        end sub
+
+        @it("stays once it was ready, or while only the connection fails")
+        sub _()
+            node = m.handedOver()
+            tests.scene.fail(m.startOf("c1"))
+            m.assertTrue(node.callFunc("probeLive").open)
+            node.callFunc("probePass", 1000)
+            m.ready("c1")
+            node.callFunc("probeVideo", { state: "playing" })
+            m.switchTo("c2")
+            m.refuseWith(m.startOf("c2"), 422, "tv_unsupported_source")
+            m.assertEqual(node.callFunc("probeLive").channel, "c1")
+        end sub
     end class
 end namespace

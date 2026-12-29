@@ -187,13 +187,14 @@ end sub
 
 ' Shows or hides the Live TV tab for what is known of this profile. The
 ' Live TV page of a profile that may not use it goes back to Home, as a
-' library tab the profile no longer sees does. Focus and an open menu stay
-' where they are, unless they are on the tab that goes.
+' library tab the profile no longer sees does, with focus in the bar only if
+' it was there. Focus and an open menu stay where they are, unless they are on
+' the tab that goes.
 sub shellApplyTv()
     ' A page taken out can still hear the gate.
     if m.top.getScene() = invalid then return
     shellShowTv()
-    if m.shellSelected = mainShell.barItem.LIVE_TV and tv.ui.resolved(m.shellTvKey) and not tv.ui.available(m.shellTvKey) then nav.switchTab(nav.route.HOME, { bar: true })
+    if m.shellSelected = mainShell.barItem.LIVE_TV and tv.ui.resolved(m.shellTvKey) and not tv.ui.available(m.shellTvKey) then nav.switchTab(nav.route.HOME, { bar: m.bar.isInFocusChain() or (m.menu <> invalid and m.menu.isInFocusChain()) })
 end sub
 
 ' The tab alone.

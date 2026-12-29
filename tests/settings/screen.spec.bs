@@ -50,6 +50,8 @@ namespace tests
 
         protected override sub afterEach()
             for each child in m.top.getChildren(-1, 0)
+                ' As the app does: a page let go hears no more of the gate.
+                if child.subtype() = "SettingsScreenProbe" then child.callFunc("onRelease")
                 if child.subtype() = "SettingsScreenProbe" or child.subtype() = "ThemeMusicProbe" then m.top.removeChild(child)
             end for
             if m.global.hasField("themeMusic") then m.global.removeField("themeMusic")
@@ -820,6 +822,103 @@ namespace tests
                 tests.scene.answer(tests.scene.last("/api/v2/settings/values/effective"), tests.settingsData.values())
                 m.assertInvalid(node.findNode(settings.LIVE_BUFFER_KEY))
             end for
+        end sub
+
+        @describe("Live TV access that changes while Settings is open")
+
+        ' A capability answer that says other than the last, as any reader of it
+        ' keeps it.
+        sub access(more as Object)
+            body = { state: "available", allowed: true, supported_modes: ["live"], live_buffer_default_seconds: 5 }
+            body.Append(more)
+            tv.ui.remember(tv.ui.currentKey(), { ok: true, status: 200, body: body }, tv.ui.ask(), true)
+        end sub
+
+        function rowFocused(node as Object, id as String) as Boolean
+            row = node.findNode(id)
+            return row <> invalid and row.findNode("focus").visible
+        end function
+
+        ' How many requests node sent since it was named here. Other cases can
+        ' leave a page behind that hears the same gate.
+        function sentBy(node as Object) as Integer
+            count = 0
+            for each entry in tests.scene.sent()
+                if entry.handle.owner = node.owner then count = count + 1
+            end for
+            return count
+        end function
+
+        @it("takes the rows away at once, without a read, and focus goes to the row after them")
+        sub _()
+            for each focused in [settings.LIVE_BUFFER_KEY, "playback.preferred_quality"]
+                node = m.playbackPane()
+                m.answerReads(5, "default")
+                m.focusRow(node, focused)
+                node.owner = "settings-access"
+                m.access({ allowed: false })
+                m.assertInvalid(node.findNode(settings.LIVE_BUFFER_KEY))
+                m.assertEqual(m.sentBy(node), 0)
+                if focused = settings.LIVE_BUFFER_KEY
+                    m.assertTrue(m.oneFocused(node))
+                else
+                    m.assertTrue(m.rowFocused(node, focused))
+                end if
+                node.callFunc("onRelease")
+            end for
+        end sub
+
+        ' Whether one row of the pane, and only one, shows focus.
+        function oneFocused(node as Object) as Boolean
+            count = 0
+            for each row in node.findNode("rows").getChildren(-1, 0)
+                fill = row.findNode("focus")
+                if fill <> invalid and fill.visible then count = count + 1
+            end for
+            return count = 1
+        end function
+
+        @it("reads the rows that come, and focus stays on its row below them")
+        sub _()
+            node = m.playbackPane({ allowed: false })
+            tests.scene.answer(tests.scene.last("/api/v2/settings/values/effective"), tests.settingsData.values())
+            node.callFunc("pressKey", "right")
+            for i = 1 to 30
+                node.callFunc("pressKey", "down")
+            end for
+            last = invalid
+            for each row in node.findNode("rows").getChildren(-1, 0)
+                fill = row.findNode("focus")
+                if fill <> invalid and fill.visible then last = row.id
+            end for
+            m.access({})
+            m.answerReads(5, "default")
+            m.assertNotInvalid(node.findNode(settings.LIVE_BUFFER_KEY))
+            m.assertTrue(m.rowFocused(node, last), last)
+        end sub
+
+        @it("closes the choice of a row that went, and ignores an answer that changes nothing")
+        sub _()
+            node = m.playbackPane()
+            m.answerReads(5, "default")
+            m.focusRow(node, settings.LIVE_BUFFER_KEY)
+            node.callFunc("pressKey", "OK")
+            node.owner = "settings-access"
+            m.access({ home_rows: true })
+            m.assertNotInvalid(node.callFunc("pickerNode"))
+            m.assertEqual(m.sentBy(node), 0)
+            m.access({ supported_modes: ["scheduled"] })
+            m.assertInvalid(node.callFunc("pickerNode"))
+            m.assertInvalid(node.findNode(settings.LIVE_BUFFER_KEY))
+        end sub
+
+        @it("drops the rows although their values were still being read")
+        sub _()
+            node = m.playbackPane()
+            m.access({ allowed: false })
+            tests.scene.answer(tests.scene.last("/api/v2/settings/values/effective"), tests.settingsData.values())
+            m.assertInvalid(node.findNode(settings.LIVE_BUFFER_KEY))
+            m.assertEqual(node.findNode("playback.preferred_quality").findNode("value").text, "Auto")
         end sub
 
         @describe("Channel logos on screen")

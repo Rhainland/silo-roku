@@ -17,6 +17,8 @@
         <function name="probePlay" />
         <!-- probeRoomCloses(): the Watch Party room closes its player. -->
         <function name="probeRoomCloses" />
+        <!-- probeHeldLong(): the wait for a channel's stop is over. -->
+        <function name="probeHeldLong" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/tests/FilmPlayerProbe.bs" />
 </component>

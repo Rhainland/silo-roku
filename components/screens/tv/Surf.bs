@@ -21,6 +21,8 @@ sub surfInit()
     ' The request that is out for the channel on screen, or invalid.
     m.liveRequest = invalid
     m.installation = ""
+    if not m.global.hasField("tvGate") then m.global.addFields({ tvGate: {} })
+    m.global.observeField("tvGate", "onLiveGate")
     m.liveTimer = m.surfLayer.createChild("Timer")
     m.liveTimer.setFields({ duration: 0.5, repeat: true })
     m.liveTimer.observeField("fire", "onLiveTimer")

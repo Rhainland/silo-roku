@@ -883,7 +883,7 @@ sub onPreferencesTimer()
 end sub
 
 sub beginWaiting()
-    if inChannel() and channelHoldsStart() then return
+    if channelHoldsStart() then return
     intent = m.waiting
     m.waiting = invalid
     m.preferencesTimer.control = "stop"

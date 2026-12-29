@@ -2705,7 +2705,9 @@ Settings and retains its seven-row scrolling window.
   applies until cleared); and, while that switch is on, Logo brightness in HDR
   (Off, 20% to 100%, 60% by default), stored on this Roku for each profile
   (`source/tv/prefs.bs`) because the right level depends on the screen. Reset
-  playback also restores both logo rows. Overridden Playback
+  playback also restores both logo rows. These rows follow a change of the
+  profile's access while Settings is open: rows that go do so at once, and
+  focus stays on its row or moves to the next one. Overridden Playback
   `profile_device` rows show a quiet `Custom` badge beside their value or
   switch; when any Playback device override exists, a scoped **Reset playback
   for this device** row appears at the bottom (`"Use your profile’s playback
@@ -3190,17 +3192,22 @@ acting profile. The client follows `allowed` and never counts channels. Every
 page with the bar reads it again, and so does the app on each change
 notification (below), whatever screen shows. The answer is stored once per server and profile (`tv.ui`) for the tab, Home's
 On Now rows, Settings and deep links, and cleared when the account changes so a
-switch shows nothing from the previous profile. A read that fails keeps the last answer. A profile that
+switch shows nothing from the previous profile. A read that fails, or brings no
+capability document, keeps the last answer and does not count as newer than a
+read sent before it. A profile that
 may not use TV channels sees no tab; a `409 capability_disabled` on any TV read
 hides the tab at once and returns the Live TV page to Home.
 
 When the tab appears or disappears, focus stays on the current card or tab, and
 an open menu stays open and shifts with its tab. Focus moves only if it was on
 the Live tab or in its menu, shifting to the selected tab. When an open Home
-gains its first On Now rows, focus stays on the current card. When a capability
-read reports that access ended, the Live TV page and any scheduled channel
-player close (ending their sessions) and Home opens. If another page covers
-them, they close when the viewer returns to them.
+gains its first On Now rows, focus stays on the current card. When any read
+reports that access ended, whoever sent it, the Live TV page and any scheduled
+channel player close (ending their sessions) and Home opens, with focus on its
+content unless focus was in the bar. If another page covers
+them, they close when the viewer returns to them. When only live channels are
+withdrawn (`supported_modes` without `live`), the live player closes and the
+guide stays.
 
 **Navigation.** Resting on Live TV for a quarter of a second shows On Now
 and Full Guide. Down enters the menu immediately. The checkmark shows the
@@ -3461,9 +3468,14 @@ profile, and with every poll while nothing plays. A guide page that fails keeps
 the rows the block showed and is read again on the 10 s tick. The guide keeps
 the lineup it has during a failed refresh and retries after 5, 15, 30 and then
 60 seconds. A `409 capability_disabled` on a TV read hides the tab and closes
-the channel picker. Scheduled playback stops with the "off" card until a
-capability read opens Home.
-The guide releases any live session and returns to Home.
+the channel picker. Scheduled playback stops, the guide releases any live
+session, and Home opens.
+
+`tv.session_ended` is for the live player alone, and reads no capability. When
+it names the session on screen, the player acts on its `reason` at once, as on
+the `end_reason` that a heartbeat's `410` leads to. For an unfinished start it
+reads the session, which alone says why it was refused. A session held for a
+refused change is forgotten. Any other session is ignored.
 
 **On-screen logo.** A scheduled channel can show its logo over the picture
 (`on_screen_logo`, the server's `docs/tv-api.md`, "On-screen logo").
@@ -3568,8 +3580,11 @@ the rules in `source/tv/live.bs`.
 - **Final answers** are not tried again: a stream limit, a stream the server
   cannot play, a repeating clip, an administrator's stop, a replaced session,
   a change of access, sign-in or profile, and any end this version does not
-  know. The panel gives the reason and Try again. The server's own `detail` is
-  never shown.
+  know. The panel gives the reason, and Try again where another try can help.
+  As on Apple TV there is none, and Channels is selected, for a stream the
+  server cannot play or whose source it refuses, conversion that is turned off,
+  a channel that is gone, and a change of access, sign-in or profile. The
+  server's own `detail` is never shown.
 - **Changing channel** works at any time: while a channel opens, with the
   controls up, and after a failure. The new start is sent at once. The last
   session that was `ready` is named as the one to replace, whether or not its
@@ -3577,7 +3592,9 @@ the rules in `source/tv/live.bs`.
   unfinished start is released. If the new channel is refused, at once or
   after `starting` (`refusal` on the ended session), the player goes back to
   the one before, starting it again if the server had to close it, and a card
-  names the channel asked for and says why.
+  names the channel asked for and says why. The same goes for a scheduled
+  channel: its own player opens again with the card, unless nothing was playing
+  there either, and steps count from the refused channel as below.
 - **Starts that overtake each other.** A start without an answer (none in
   time, or a proxy's) is sent again with the same `attempt_id`, and so is one
   still out when the network returns. All of them give one session: the first
@@ -3607,7 +3624,8 @@ the rules in `source/tv/live.bs`.
   a connection the change is kept: the controls say "Reconnecting to the
   channel" with the new channel's name, or without one while it is not known,
   and the channel is tuned when the server answers. Scheduled channels step
-  the same way (`components/tv/channelWalk.bs`).
+  the same way (`components/tv/channelWalk.bs`). In a lineup with no other
+  channel the arrows are left out.
 - **Nothing the viewer paused plays again by itself.** A session that ends
   during a pause is not started again until Play, however it ended. Neither is
   one that Pause meets while the channel is being brought back: what is left
@@ -3649,6 +3667,10 @@ the rules in `source/tv/live.bs`.
   scheduled, during the visit. It empties when `lineup_revision` changes, since a
   station in it may be hidden or gone by then. Controls stay visible on pause and with Audio Guide
   enabled.
+- Audio Guide says the channel and its program after a tune, each channel that
+  a step names, and after a rewind the distance behind live that the controls
+  show. Nothing is said twice in a row, and a button that shows by itself waits
+  for the end of what is being said.
 - Rewind, Fast Forward and Replay move ten seconds. Presses add up into one
   seek, sent 0.4 s after the last and kept inside the session's window, and
   the controls show how far behind live it lands. Live is where the load
@@ -3768,7 +3790,10 @@ the tune's answer.
   program that ends during the wait, or while its watch projection is read, is
   not started; the tune at the slot's end says what plays. The wait outlives the player that sent the stop
   (`components/tv/streamStop.bs`), so it also covers opening a channel right
-  after leaving another and switching between a scheduled and a live channel. A
+  after leaving another and switching between a scheduled and a live channel. It
+  is for every session the player knew, a live one held for a refused change
+  included, but not for a live start without an answer. A title that starts
+  over a channel, as from a phone, waits too, for 2 s at most. A
   start that got no clear answer (no response, or a `5xx`) holds up
   nothing: the next program, another channel and Back go ahead at once, and
   the request task replays the start and stops the session it finds.

@@ -15,6 +15,9 @@
         <function name="probeRelease" />
         <!-- probeChannel(): the tuner's state, the play, and the overlays. -->
         <function name="probeChannel" />
+        <!-- probeRefusedOver(): the card of a refused channel has shown for
+             its time. -->
+        <function name="probeRefusedOver" />
         <!-- probeDue(what): makes "zap", "retry", "walk", or "events" due now and
              runs the Timer's work. -->
         <function name="probeDue" />

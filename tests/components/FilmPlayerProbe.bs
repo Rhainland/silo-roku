@@ -36,3 +36,7 @@ end function
 sub probeRoomCloses()
     partyClose()
 end sub
+
+sub probeHeldLong()
+    titleStartHeld()
+end sub

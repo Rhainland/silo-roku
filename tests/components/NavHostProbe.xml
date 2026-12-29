@@ -32,6 +32,7 @@
         <function name="probeCompanion" />
         <!-- probeRoutes(): the stack's routes, root first. -->
         <function name="probeRoutes" />
+        <function name="probeParams" />
         <!-- probeScreen(route): the live screen of the top entry of route,
              or invalid. -->
         <function name="probeScreen" />

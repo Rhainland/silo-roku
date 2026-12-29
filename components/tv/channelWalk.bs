@@ -38,6 +38,11 @@ sub walkForget()
     m.walk.outside = ""
 end sub
 
+' Whether there is another channel to step to, as far as is known.
+function walkCanStep() as Boolean
+    return m.walk.map = invalid or tv.live.canStep(m.walk.map)
+end function
+
 sub walkBegin(channel as Object, without = "" as String)
     walkEnd()
     m.walk.start = channel

@@ -1,9 +1,16 @@
+import "pkg:/components/tv/streamStop.bs"
+import "pkg:/source/tv/time.bs"
+
 ' The channel hooks of a player that plays no TV channel (docs/spec.md
 ' section 5.12). Player.bs calls them where a channel's play differs from a
-' title's; here each one says "not a channel" and does nothing.
+' title's; here each one says "not a channel" and does nothing, but for
+' channelHoldsStart: a title can follow a channel.
 ' ChannelPlayer (components/player/channel/ChannelPlayer.xml) extends the
 ' Player and replaces every one with components/player/PlayerChannel.bs,
 ' so a title's player carries none of the channel code or its nodes.
+
+' A title waits no longer than this for the stop of a channel just left.
+const TITLE_STOP_WAIT_MS = 2000
 
 function inChannel() as Boolean
     return false
@@ -35,9 +42,27 @@ function channelStopHandle() as Object
     return invalid
 end function
 
+' Whether the title's start waits for the stream of a channel that closes, as
+' when a phone starts a film over it (streamStop.bs).
 function channelHoldsStart() as Boolean
-    return false
+    now = tv.time.wallMs()
+    until = streamStopWait(now, "titleStartHeld", TITLE_STOP_WAIT_MS)
+    if until = invalid then return false
+    timer = m.top.findNode("streamStopTimer")
+    if timer = invalid
+        timer = m.top.createChild("Timer")
+        timer.id = "streamStopTimer"
+        timer.observeField("fire", "titleStartHeld")
+    end if
+    timer.duration = (until - now) / 1000
+    timer.control = "start"
+    return true
 end function
+
+' The stop was answered, or its time is up.
+sub titleStartHeld()
+    if m.waiting <> invalid and not m.closed then beginWaiting()
+end sub
 
 sub channelStartFailed(_retryable as Boolean)
 end sub

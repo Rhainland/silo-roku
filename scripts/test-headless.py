@@ -154,6 +154,7 @@ SHARDS = [
     ("tv-live-steps", ["tv/liveSteps.spec.bs", "tv/liveLists.spec.bs"]),
     ("tv-lists", ["tv/keyRepeat.spec.bs", "tv/listing.spec.bs"]),
     ("tv-access", ["tv/access.spec.bs"]),
+    ("tv-live-ends", ["tv/liveEnds.spec.bs", "tv/liveSpeech.spec.bs"]),
 ]
 
 

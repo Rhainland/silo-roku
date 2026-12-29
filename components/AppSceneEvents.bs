@@ -2,6 +2,7 @@ import "pkg:/source/api/client.bs"
 import "pkg:/source/nav/routes.bs"
 import "pkg:/source/platform/topics.bs"
 import "pkg:/source/tv/api.bs"
+import "pkg:/source/tv/events.bs"
 import "pkg:/source/tv/player.bs"
 import "pkg:/source/tv/ui.bs"
 import "pkg:/source/util/values.bs"
@@ -11,13 +12,15 @@ import "pkg:/source/watchparty/wire.bs"
 ' profile whatever screen shows (spec section 5.12). Each connection needs a
 ' ticket minted for the profile; one that closes (the server ends them after
 ' five minutes) is opened again, first after 1 s and then doubling to 30 s.
-' Screens hear it as platform.topic.USER_STATE (Home) and
-' platform.topic.TV_CHANGE (components/tv/tvSocket.bs).
+' Screens hear it as platform.topic.USER_STATE (Home),
+' platform.topic.TV_CHANGE (components/tv/tvSocket.bs) and
+' platform.topic.TV_SESSION_ENDED (the live player).
 '
-' Every TV frame, the snapshot each connection begins with included, reads
-' the profile's TV capability again into tv.ui's gate, which the shell, Home,
-' Settings, and deep links read. While nothing is connected, as on a Roku
-' without roWebSocket, a slow poll stands in for the frames.
+' Every frame about channels or the guide, the snapshot each connection
+' begins with included, reads the profile's TV capability again into tv.ui's
+' gate, which the shell, Home, Settings, and deep links read. While nothing is
+' connected, as on a Roku without roWebSocket, a slow poll stands in for the
+' frames.
 
 const EVENTS_OWNER = "events"
 ' The first connection leaves the launch's own requests alone.
@@ -36,6 +39,7 @@ sub eventsInit()
     m.eventsPoll.duration = EVENTS_POLL_SECONDS
     m.eventsPoll.observeField("fire", "onEventsPoll")
     if not m.global.hasField("tvGate") then m.global.addFields({ tvGate: {} })
+    m.global.observeField("tvGate", "eventsLeaveTv")
     if not m.global.hasField("tvEventsLive") then m.global.addFields({ tvEventsLive: false })
 end sub
 
@@ -132,6 +136,8 @@ sub eventsFrame(frame as Object)
         m.global.tvEventsLive = frame.tv
     else if frame.kind = "userState"
         platformPublish({ type: platform.topic.USER_STATE })
+    else if frame.kind = tv.events.SESSION_ENDED
+        platformPublish({ type: platform.topic.TV_SESSION_ENDED, sessionId: frame.sessionId, reason: frame.reason })
     else
         eventsReadTv()
         platformPublish({ type: platform.topic.TV_CHANGE, kind: frame.kind, revision: frame.revision })
@@ -160,19 +166,22 @@ sub onEventsTv(event as Object)
     if e.tvRead = invalid or not e.tvRead.isSameNode(event.getRoSGNode()) then return
     result = api.resultOf(e.tvRead)
     e.tvRead = invalid
-    key = tv.ui.sessionKey(m.apiSession)
-    tv.ui.remember(key, result, e.tvAsked, true)
+    tv.ui.remember(tv.ui.sessionKey(m.apiSession), result, e.tvAsked, true)
     if e.tvAgain then eventsReadTv()
-    if tv.ui.resolved(key) and not tv.ui.available(key) then eventsLeaveTv()
+    ' Also when the answer is the one already known.
+    eventsLeaveTv()
 end sub
 
-' The profile lost Live TV while a scheduled channel plays: its player closes
-' and Home opens, at once or when what covers the player goes. The Live TV
-' page does the same for itself (shellApplyTv).
+' The profile lost Live TV while a scheduled channel plays, whoever read it:
+' its player closes and Home opens, at once or when what covers the player
+' goes. The Live TV page does the same for itself (shellApplyTv).
 sub eventsLeaveTv()
+    if m.apiSession = invalid then return
+    key = tv.ui.sessionKey(m.apiSession)
+    if not tv.ui.resolved(key) or tv.ui.available(key) then return
     for each entry in m.navStack.entries
         if entry.route = nav.route.PLAYER and tv.player.channelOf(entry.params) <> invalid
-            navSwitchTab(nav.route.HOME, { bar: true }, entry.id)
+            navSwitchTab(nav.route.HOME, {}, entry.id)
             return
         end if
     end for

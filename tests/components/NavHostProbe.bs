@@ -44,6 +44,11 @@ function probeRoutes(_args = invalid as Dynamic) as Object
     return routes
 end function
 
+' What the page on top was opened with.
+function probeParams(_args = invalid as Dynamic) as Object
+    return m.navStack.entries.Peek().params
+end function
+
 ' A profile's main shell waits for its app language (held), or not.
 sub probeHold(held as Boolean)
     if held

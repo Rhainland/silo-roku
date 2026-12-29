@@ -2,6 +2,7 @@ import "pkg:/source/platform/topics.bs"
 import "pkg:/source/tests/helpers/channelPlayer.bs"
 import "pkg:/source/tests/helpers/scene.bs"
 import "pkg:/source/tv/events.bs"
+import "pkg:/source/tv/time.bs"
 
 namespace tests
     ' Up and Down on a scheduled channel in a long lineup, which takes many
@@ -150,6 +151,71 @@ namespace tests
                 m.assertEqual(m.tuned(node), id, "OK is still the button's")
             end for
         end sub
+
+        @describe("a live channel that refused")
+
+        ' c0 again, after c1 refused to play, with more presses made on the way.
+        function backFrom(more as Integer) as Object
+            refused = { channel: { id: "c1", number: "2", name: "Channel c1", live: true }, until: tv.time.wallMs() + 60000, title: "Couldn’t switch to Channel c1", body: "Why.", more: more }
+            return m.opened("c0", { id: "c0", number: "1", name: "Channel c0", step: 1, refused: refused })
+        end function
+
+        @it("is named with the reason for a while, and passed by the next step")
+        sub _()
+            node = m.backFrom(0)
+            m.lineup(4, "c1")
+            card = node.findNode("refusedCard")
+            m.assertEqual(card.model.banner, { title: "Couldn’t switch to Channel c1", body: "Why." })
+            node.callFunc("pressKey", "up")
+            m.assertEqual(m.tuned(node), "c2")
+            node.callFunc("pressKey", "channeldown")
+            m.assertEqual(node.callFunc("probeChannel").zap, "c1", "counted from c2 again")
+            node.callFunc("probeRefusedOver")
+            m.assertInvalid(node.findNode("refusedCard"))
+        end sub
+
+        @it("counts the presses that were made before this player opened")
+        sub _()
+            node = m.backFrom(2)
+            m.lineup(4, "c1")
+            m.assertEqual(m.tuned(node), "c3")
+        end sub
+
+        @it("is not counted from once it has left the lineup, or after a minute")
+        sub _()
+            node = m.backFrom(0)
+            m.refuse(m.one("/api/v2/tv/channels"), 503, "")
+            node.callFunc("pressKey", "up")
+            node.callFunc("probeDue", "walk")
+            m.refuse(m.one("/api/v2/tv/channels"), 404, "not_found")
+            m.lineup(4)
+            m.assertEqual(m.tuned(node), "c1")
+            node = m.backFrom(0)
+            m.lineup(4, "c1")
+            node.callFunc("probeAdvance", 61000)
+            node.callFunc("pressKey", "up")
+            m.assertEqual(node.callFunc("probeChannel").zap, "c1")
+        end sub
+
+        @it("is told the channel to come back to, unless that one was not playing either")
+        sub _()
+            for each plays in [true, false]
+                node = m.opened("c0")
+                if plays
+                    m.onAir("c0", "prog-1", "4217")
+                else
+                    m.refuse(m.one("/api/v2/tv/channels/c0/tune"), 404, "not_found")
+                end if
+                m.lineup(4, "c1")
+                node.callFunc("pressKey", "up")
+                node.callFunc("probeDue", "zap")
+                handoff = m.global.tvReturn.handoff
+                m.assertEqual(handoff.id, "c1")
+                if plays then m.assertEqual([handoff.before.id, handoff.before.name], ["c0", "Channel c0"]) else m.assertInvalid(handoff.before)
+            end for
+        end sub
+
+        @describe("a channel chosen here")
 
         @it("keeps the name of a channel chosen here until its picture too")
         sub _()

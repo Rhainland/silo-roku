@@ -97,6 +97,10 @@ sub init()
     ' The effective values of the TV rows that show, by key, and this Roku's
     ' own logo brightness over HDR.
     m.tvValues = {}
+    ' The access to Live TV that the rows were read for (tvAccess).
+    m.tvAccess = invalid
+    if not m.global.hasField("tvGate") then m.global.addFields({ tvGate: {} })
+    m.global.observeField("tvGate", "onTvGate")
     m.logoHdr = tv.prefs.LOGO_HDR_DEFAULT
     m.connectionRows = []
     m.connection = invalid
@@ -508,21 +512,58 @@ end sub
 sub loadValues()
     m.busy = true
     m.failed = false
+    m.tvAccess = tvAccess()
+    keys = m.tvAccess.keys
+    if util.contains(keys, settings.LIVE_BUFFER_KEY) then settings.findControl(m.controls, settings.LIVE_BUFFER_KEY).serverDefault = m.tvAccess.bufferDefault
+    if util.contains(keys, settings.ON_SCREEN_LOGOS_KEY) then send(tv.prefs.logoHdrRequest(tv.ui.currentKey()), "onLogoHdr")
+    if keys.Count() > 0 then send(settings.tvRequest(keys), "onTvValues") else readValues({})
+end sub
+
+' The TV settings that the profile's access to Live TV gives rows, and the
+' server's live buffer.
+function tvAccess() as Object
+    access = { keys: [], bufferDefault: invalid }
     key = tv.ui.currentKey()
-    keys = []
-    if tv.ui.available(key)
-        gate = tv.ui.storedGate(key)
-        buffer = settings.findControl(m.controls, settings.LIVE_BUFFER_KEY)
-        if buffer <> invalid and util.isTrue(gate.live) and util.isNumber(gate.bufferDefault)
-            buffer.serverDefault = gate.bufferDefault
-            keys.Push(settings.LIVE_BUFFER_KEY)
+    if not tv.ui.available(key) then return access
+    gate = tv.ui.storedGate(key)
+    if settings.findControl(m.controls, settings.LIVE_BUFFER_KEY) <> invalid and util.isTrue(gate.live) and util.isNumber(gate.bufferDefault)
+        access.bufferDefault = gate.bufferDefault
+        access.keys.Push(settings.LIVE_BUFFER_KEY)
+    end if
+    if settings.findControl(m.controls, settings.ON_SCREEN_LOGOS_KEY) <> invalid then access.keys.Push(settings.ON_SCREEN_LOGOS_KEY)
+    return access
+end function
+
+' Access changed while Settings is open. Rows that go do so at once; the others
+' are read. A save under way reads them when it is done.
+sub onTvGate()
+    if m.released or m.tvAccess = invalid then return
+    access = tvAccess()
+    if playback.values.equal(access, m.tvAccess) then return
+    focused = focusedMeta()
+    gone = false
+    for each key in [settings.LIVE_BUFFER_KEY, settings.ON_SCREEN_LOGOS_KEY]
+        if m.tvValues.DoesExist(key) and not util.contains(access.keys, key)
+            gone = true
+            m.tvValues.Delete(key)
+            m.values.Delete(key)
         end if
-        if settings.findControl(m.controls, settings.ON_SCREEN_LOGOS_KEY) <> invalid
-            keys.Push(settings.ON_SCREEN_LOGOS_KEY)
-            send(tv.prefs.logoHdrRequest(key), "onLogoHdr")
+    end for
+    if gone
+        showPlaybackRows()
+        now = focusedMeta()
+        if focused <> invalid and now <> invalid and now.key <> focused.key
+            if m.picker <> invalid then closePicker()
+            describeFocus()
+            announce()
         end if
     end if
-    if keys.Count() > 0 then send(settings.tvRequest(keys), "onTvValues") else readValues({})
+    if m.writeQueue <> invalid then return
+    if m.busy or access.keys.Count() > m.tvValues.Count() or access.bufferDefault <> invalid
+        loadValues()
+    else
+        m.tvAccess = access
+    end if
 end sub
 
 ' This Roku's logo brightness, as read or just saved.
@@ -606,15 +647,27 @@ end sub
 ' values.
 sub showPlaybackRows()
     if m.category = "playback" and (not sameConnectionRows() or hasReset() <> m.hasResetRow or tvRows() <> m.shownTvRows)
+        before = m.rowMeta
         at = m.at
         first = m.first
         showCategory()
-        m.at = at
+        m.at = rowAfter(before, at)
         m.first = first
         clampFocus()
     end if
     paint()
 end sub
+
+' Where the row that was at place at in before is now, or the first one after
+' it that is still there.
+function rowAfter(before as Object, at as Integer) as Integer
+    for i = at to before.Count() - 1
+        for j = 0 to m.rowMeta.Count() - 1
+            if m.rowMeta[j].key = before[i].key then return j
+        end for
+    end for
+    return at
+end function
 
 function hasReset() as Boolean
     return settings.playbackOverrides(m.controls, m.values).Count() > 0 or ownLogoHdr()
@@ -1422,9 +1475,10 @@ sub onWriteStep(event as Object)
         m.writeQueue = invalid
         m.busy = false
         notice("settings.saveFailed", true)
-        ' If an earlier step already mutated server state, re-read effective
-        ' values so the UI stays honest while preserving the error notice.
-        if hadPartial
+        ' If an earlier step already mutated server state, or access to Live
+        ' TV changed meanwhile, re-read effective values so the UI stays honest
+        ' while preserving the error notice.
+        if hadPartial or not playback.values.equal(tvAccess(), m.tvAccess)
             if touchedMetaLang then metadataLanguageChanged()
             if touchedAppLang then m.top.getScene().callFunc("languageChanged")
             m.keepErrorNotice = true
