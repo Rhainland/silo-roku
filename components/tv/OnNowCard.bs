@@ -94,7 +94,7 @@ namespace tv.onNowCard
         end if
         line = cardLabel(group, theme.textStyle.FACT_VALUE, 4, h + 102, width - 8, theme.tv.CARD_LINE)
         following = cardLabel(group, theme.textStyle.FACT_VALUE, 4, h + 102 + theme.tv.CARD_LINE, width - 8, theme.tv.CARD_LINE)
-        following.id = "following"
+        following.setFields({ id: "following", lineSpacing: 0 })
         return { group: group, width: width, height: height, artHeight: h, effect: effect, surface: surface, tint: tint, fallback: fallback, art: art, badge: badge, remaining: remaining, disc: disc, play: play, track: track, bar: bar, tile: tile, channel: channel, star: star, starFill: starFill, title: title, mark: invalid, line: line, following: following }
     end function
 
@@ -152,9 +152,14 @@ namespace tv.onNowCard
         node.mark = tv.programMark.draw(node.mark, node.group, node.title, card.mark)
         top = node.artHeight + 38 + Int(node.title.boundingRect().height) + 6
         if top > node.height - 2 * theme.tv.CARD_LINE then top = node.height - 2 * theme.tv.CARD_LINE
+        ' A program to come that a search found may take two lines, since its
+        ' time ends them. Under a title of two lines the facts make way.
+        lines = 1
+        if util.isTrue(card.found) then lines = 2
+        if lines = 2 and top + 3 * theme.tv.CARD_LINE > node.height then parts = []
         node.line.setFields({ text: parts.Join(" · "), translation: [4, top] })
         if parts.Count() > 0 then top = top + theme.tv.CARD_LINE
-        node.following.setFields({ text: card.next, translation: [4, top] })
+        node.following.setFields({ text: card.next, wrap: lines = 2, maxLines: lines, height: lines * theme.tv.CARD_LINE, translation: [4, top] })
         node.track.visible = card.progress >= 0
         node.bar.visible = node.track.visible
         node.badge.visible = badge <> ""

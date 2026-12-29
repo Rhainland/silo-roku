@@ -110,7 +110,7 @@ namespace tests
             m.assertEqual([view.items, view.focusChannel, view.cards[view.cardFocus].key], [100, "c76", "c76"])
         end sub
 
-        @it("moves through the cards, returns to Live TV from the first row, and watches with OK")
+        @it("moves through the cards, returns to Live TV past the filter row, and watches with OK")
         sub _()
             node = m.onNow(9)
             node.callFunc("pressKey", "right")
@@ -125,7 +125,7 @@ namespace tests
             moved = tests.scene.nav()
             m.assertEqual(moved[moved.Count() - 1].params.channel.channelId, "c8")
             tests.scene.answer(m.one("/api/v2/tv/capabilities"), { revision: "r", state: "available", allowed: true, supported_modes: ["scheduled"], timeshift_window_seconds: 0 })
-            for i = 1 to 3
+            for i = 1 to 4
                 node.callFunc("pressKey", "up")
             end for
             bar = node.findNode("bar")

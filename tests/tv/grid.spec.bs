@@ -1,3 +1,4 @@
+import "pkg:/components/theme/tv.bs"
 import "pkg:/source/tests/helpers/tvData.bs"
 import "pkg:/source/tv/grid.bs"
 import "pkg:/source/tv/repeat.bs"
@@ -81,14 +82,29 @@ namespace tests
             m.assertFalse(drawn[1].cluster)
         end sub
 
+        @it("leaves no run of tiles without a title, and never counts a program cut by the view")
+        sub _()
+            t = tests.tvData.start()
+            m.assertEqual(tv.grid.NARROW_PX, theme.tv.TILE_TEXT_MIN + 2 * theme.tv.TILE_INSET)
+            minutes = []
+            for i = 1 to 12
+                minutes.Append([6, 4])
+            end for
+            drawn = tv.grid.tiles(m.cellsOf(t, minutes), t)
+            m.assertEqual([drawn.Count(), drawn[0].last, drawn[0].width], [1, 24, tv.grid.SPAN_PX])
+            ' Five minutes are left of the first, a half-hour program.
+            drawn = tv.grid.tiles(m.cellsOf(t - 1500, [30, 5, 5, 60]), t)
+            m.assertEqual([drawn.Count(), drawn[0].cluster, drawn[1].first, drawn[1].last], [3, false, 1, 3])
+        end sub
+
         @it("never draws more than MAX_TILES for a row, however short its programs")
         sub _()
             t = tests.tvData.start()
-            ' Five-minute programs alternating with one-minute ones: no two
+            ' Nine-minute programs alternating with one-minute ones: no two
             ' short ones are neighbours, so nothing clusters.
             minutes = []
             for i = 1 to 40
-                minutes.Push(5)
+                minutes.Push(9)
                 minutes.Push(1)
             end for
             cells = m.cellsOf(t, minutes)
@@ -105,7 +121,7 @@ namespace tests
                 m.assertTrue(tile.last > tile.first)
                 covered = tile.last
             end for
-            m.assertEqual(covered, 40)
+            m.assertEqual(covered, 24)
         end sub
 
         @describe("moving along a row")

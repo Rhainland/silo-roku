@@ -116,6 +116,17 @@ namespace tests
             return shown
         end function
 
+        @it("draws the red line behind the cells")
+        sub _()
+            theme.install()
+            grid = CreateObject("roSGNode", "TvGuideGrid")
+            ids = []
+            for each child in grid.getChildren(-1, 0)
+                ids.Push(child.id)
+            end for
+            m.assertEqual(ids, ["ruler", "nowLine", "nowDot", "rows"])
+        end sub
+
         @it("leaves a cell's title its room")
         sub _()
             theme.install()
@@ -145,6 +156,24 @@ namespace tests
             model.Delete("mark")
             tv.onNowCard.draw(node, model)
             m.assertEqual([mark.visible, Int(node.title.width)], [false, node.width - 8])
+            m.top.removeChild(parent)
+        end sub
+
+        @it("gives a program that a search found room for its time, inside the card")
+        sub _()
+            theme.install()
+            parent = m.top.createChild("Group")
+            node = tv.onNowCard.create(parent, false)
+            model = { key: "c", tile: { fill: "", logo: "" }, channel: "One", title: "Short", line: "Drama · 2026", chips: "", range: "", left: "", progress: -1, next: "A late film with a long name, Tomorrow 6:00 AM", found: true }
+            tv.onNowCard.draw(node, model)
+            m.assertEqual([node.line.text, node.following.maxLines], ["Drama · 2026", 2])
+            model.title = "A title that is far too long for one line of a card and runs over two"
+            tv.onNowCard.draw(node, model)
+            m.assertEqual([node.line.text, node.following.maxLines], ["", 2], "the facts make way")
+            m.assertTrue(node.following.translation[1] + node.following.height <= node.height)
+            model.found = false
+            tv.onNowCard.draw(node, model)
+            m.assertEqual([node.line.text, node.following.maxLines, node.following.wrap], ["Drama · 2026", 1, false], "a recycled card")
             m.top.removeChild(parent)
         end sub
 

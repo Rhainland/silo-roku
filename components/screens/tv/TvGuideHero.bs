@@ -1,17 +1,23 @@
+import "pkg:/components/theme/browse.bs"
 import "pkg:/components/theme/helpers.bs"
 import "pkg:/components/theme/tv.bs"
 import "pkg:/components/tv/programMark.bs"
+import "pkg:/source/platform/client.bs"
 import "pkg:/source/util/i18n.bs"
 import "pkg:/source/util/values.bs"
+
+const OVERVIEW_LINE = 28
 
 sub init()
     width = theme.tv.HERO_ART_WIDTH
     height = theme.tv.HERO_ART_HEIGHT
     m.tint = m.top.findNode("tint")
-    m.tint.setFields({ width: width, height: height })
+    m.tint.setFields({ uri: theme.browseArt.SECTION_FILL, width: width, height: height })
     m.art = m.top.findNode("art")
     ' The decode size is set before any uri.
     m.art.setFields({ width: width, height: height, loadWidth: width, loadHeight: height })
+    ' Rounded where the cards' pictures are (tv.onNowCard).
+    if theme.ambientWash(platform.current().memory.tier = "low") then theme.attachEffect(m.art, theme.roundedEffect([theme.size.CARD_RADIUS]))
     m.textX = 0
     m.fallback = m.top.findNode("fallback")
     m.fallback.size = 86
@@ -24,11 +30,11 @@ sub init()
     m.channel = m.top.findNode("channel")
     m.channel.setFields({ font: theme.font(theme.textStyle.INFO_LINE), color: theme.color.TEXT_SECONDARY, height: theme.tv.HERO_TILE, translation: [m.textX + theme.tv.HERO_TILE + 14, 0] })
     m.title = m.top.findNode("title")
-    m.title.setFields({ color: theme.color.TEXT, wrap: true, maxLines: 2, translation: [m.textX, theme.tv.HERO_TILE + 4] })
+    m.title.setFields({ color: theme.color.TEXT, wrap: true, maxLines: 2, lineSpacing: 0, translation: [m.textX, theme.tv.HERO_TILE + 4] })
     m.facts = m.top.findNode("facts")
     m.facts.setFields({ font: theme.font(theme.textStyle.INFO_LINE), color: theme.color.TEXT_SECONDARY, height: theme.tv.HERO_LINE_HEIGHT, translation: [m.textX, theme.tv.HERO_TILE + 6 + theme.tv.INFO_TITLE_HEIGHT + 2] })
     m.overview = m.top.findNode("overview")
-    m.overview.setFields({ font: theme.font(theme.textStyle.MENU_SECTION), color: theme.color.TEXT_SECONDARY, maxLines: 1, lineSpacing: 2 })
+    m.overview.setFields({ font: theme.font(theme.textStyle.MENU_SECTION), color: theme.color.TEXT_SECONDARY, lineSpacing: 2 })
     m.mark = invalid
     m.following = m.top.findNode("next")
     m.following.setFields({ font: theme.font(theme.textStyle.MENU_SECTION), color: theme.color.TEXT_TERTIARY, height: 28, translation: [m.textX, height - 28] })
@@ -44,9 +50,9 @@ sub draw()
     m.art.translation = [x, 0]
     accent = util.text(model.accent)
     if accent = ""
-        m.tint.setFields({ color: theme.color.WHITE, opacity: theme.tv.PROGRAM_FILL })
+        m.tint.setFields({ blendColor: theme.color.WHITE, opacity: theme.tv.PROGRAM_FILL })
     else
-        m.tint.setFields({ color: accent, opacity: theme.tv.CARD_TINT })
+        m.tint.setFields({ blendColor: accent, opacity: theme.tv.CARD_TINT })
     end if
     m.fallback.model = model.tile
     art = util.text(model.art)
@@ -87,8 +93,15 @@ sub draw()
     m.facts.setFields({ text: facts, width: room, visible: facts <> "", translation: [0, top] })
     if facts <> "" then top = top + theme.tv.HERO_LINE_HEIGHT
     overview = util.text(model.overview)
-    if top + 56 > theme.tv.HERO_ART_HEIGHT and util.text(model.next) <> "" then overview = ""
-    m.overview.setFields({ height: 28, text: overview, width: room, translation: [0, top] })
-    if overview <> "" then top = top + 28
+    ' Two lines, or one and what follows, where both fit.
+    roomy = top + 2 * OVERVIEW_LINE <= theme.tv.HERO_ART_HEIGHT
+    lines = 1
+    if util.text(model.next) = ""
+        if roomy then lines = 2
+    else if not roomy
+        overview = ""
+    end if
+    m.overview.setFields({ maxLines: lines, height: lines * OVERVIEW_LINE, text: overview, width: room, translation: [0, top] })
+    if overview <> "" then top = top + OVERVIEW_LINE
     m.following.setFields({ text: util.text(model.next), width: room, translation: [0, top] })
 end sub

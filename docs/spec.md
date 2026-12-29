@@ -909,7 +909,8 @@ their existing HD/FHD assets.
     leave the action to the detail page, as the marquee takes no focus.
     One translation runs at a time (5.9).
   - With focus in the top bar, the hero keeps the last focused card: after the
-    rows are read again, the same card wherever it moved.
+    rows are read again, the same card wherever it moved. A new On Now shelf at
+    the top of the page is the exception: the hero then shows its first card.
 - **Rows.**
   - Band: rows appear in server order, the band's top at y 596. The focused
     row aligns to that top, so one row and the top of the next show.
@@ -924,9 +925,12 @@ their existing HD/FHD assets.
     channel opens it through Live TV (5.12). Explore all opens On Now with
     the same filter. Off-air scheduled cards open that list without tuning.
     Empty or failed TV rows leave the other Home sections available. A shelf
-    that has loaded keeps its cards through a failed refresh and asks again
+    that has loaded keeps its cards, and focus its card, while Home or the
+    shelf is read again and when that read fails. After a failure it asks again
     after a minute; an ended program then shows no time left. It goes when the
-    answer is empty, `403` or `404`.
+    answer is empty, `403` or `404`. A shelf that comes in above the first row
+    shows as soon as it has cards while the top bar has focus. With focus in
+    the rows, focus and the page stay where they are.
     The shelf uses the On Now card with a single line for the program
     title. The station, favorite, progress, facts and next program remain
     visible while focus moves. The Home hero shows the program rating
@@ -3205,15 +3209,17 @@ the preferred view, stored locally in `silo.tv`.
 
 Filter and Search sit below the tabs. OK on the selected Live tab or Down
 past the last menu choice reaches Filter. Right reaches Search. Down enters
-the cards or the time control. Up returns to the tab. The filter offers All,
-Favorites, visible collections, server groups and collection management.
+the cards or the time control. Up returns to the tab. Back does what it does
+in the cards: it goes to the tab, or leaves a page opened from Home. The filter
+offers All, Favorites, collection management, visible collections and server
+groups. Management comes before the groups, since a playlist can have hundreds.
 Search combines `q` with the filter on the server. A native
 `DynamicMiniKeyboard` accepts text and voice on the left. The panel on the
 right previews up to seven matching stations. Under a station found by a
 program it shows the title, and the time and day as well when that program is
 still to come. A search takes up to 200 characters. Both panels sit below the
 Roku keyboard banner. Play or leaving the keyboard at its right or bottom edge
-applies the search. Back cancels. When a link, a phone or a Watch Party puts
+applies the search. Back cancels and returns to Search. When a link, a phone or a Watch Party puts
 another page over this one, an open sheet or the search closes, so the page
 comes back with focus on its content. An empty result shows the filter and query
 together. While the server is still reading what is coming up
@@ -3221,8 +3227,9 @@ together. While the server is still reading what is coming up
 empty result says "Checking program titles…" instead, and the search is asked
 again every 1.5 s, for half a minute at most. Results found meanwhile stay as
 they are (`components/tv/searchCheck.bs`; the same in the preview and the
-player's channel list). Clear search keeps the current filter. Clear filters
-restores All. The page keeps the focused channel when it belongs to the new
+player's channel list). A clear button follows Search while a search or a
+filter is on. Clear search keeps the current filter. Clear filters restores
+All. The page keeps the focused channel when it belongs to the new
 results.
 
 **Channel branding.** A channel is known by a square tile wherever it shows:
@@ -3251,9 +3258,10 @@ audio guide says the mark after the title. Scheduled channels have none.
 
 **On Now.** Two complete rows fit four cards each. Each shows the time left,
 progress, station and favorite status, title, program facts or schedule, and
-what follows. An off air card shows the reason in place of a program and omits
-the play symbol. Cards use the catalog backdrop, a fitted poster or a program
-image. A station mark stays behind the image while it loads and when it fails.
+what follows. A card that a search found by a program still to come names that
+program and its time instead, on two lines where they need them. An off air
+card shows the reason in place of a program and omits the play symbol. Cards
+use the catalog backdrop, a fitted poster or a program image. A station mark stays behind the image while it loads and when it fails.
 Focus on another visible card only restyles the previous and current
 selection. The remote's Options key opens actions and details.
 
@@ -3280,7 +3288,7 @@ and a page that could not be read is asked for again after two seconds.
 - A channel marked `unplayable` stays in every list, dimmed, with "Can't be
   played". OK still asks the server, whose mark may be out of date.
 - A run of short programs (a `block` cell) reads "12 short programs" with the
-  run's own times. OK plays the channel.
+  run's own times. OK plays the channel while the run is on.
 
 - The cards and the station list hold a moving window of 100 channels
   (`GET /tv/on-now`, `GET /tv/channels`), placed by the answer's `position`.
@@ -3307,7 +3315,7 @@ and a page that could not be read is asked for again after two seconds.
   program without one, the card shows a flat tile in the channel's colour.
   Decoding a hash to a texture costs a node and a bitmap a card on the render
   thread for a blur that a ten-foot screen shows for a fraction of a second.
-- Arrows move through the cards. Up from the first row goes to the Live tab.
+- Arrows move through the cards. Up from the first row goes to Filter.
   OK watches the channel: a card is what the channel shows now. Play opens the
   program's details, as on Apple TV. `*` opens the channel's options, where
   Program details, the favorite toggle and Collections are; a card has no
@@ -3318,13 +3326,20 @@ and a page that could not be read is asked for again after two seconds.
 
 **Full Guide.** The focused program's text sits to the left of a picture. A
 half hour ruler and channel column stay in place while eight rows show two
-hours. A red line tracks the server clock. The hero gives the channel, time,
+hours. A red line tracks the server clock. It runs behind the programs, as on
+Apple TV: it shows between cells and through their fill, never over a title or
+the cell in focus. The hero gives the channel, time,
 title, available details, an overview when space allows and the following
-program. It uses the summaries the guide page carries (`include=summary`), and
-the schedule's own text on the low memory tier, which reads the guide without
-them. A program cell is text only on every channel, as on Apple TV, so the
-rows match and the title has the space. Pictures show in the hero, program
-details and On Now.
+program. The overview has two lines when nothing follows. It uses the summaries
+the guide page carries (`include=summary`), and the schedule's own text on the
+low memory tier, which reads the guide without them. A live program without a
+summary has its description in `GET /tv/programs/{id}` alone: the hero reads it
+once focus has rested on the program for 0.3 s, and drops the read when focus
+moves on. The page keeps the last 200 for the hero and the details, and an
+empty line holds the place of one on its way. The picture has rounded corners
+where the cards' pictures do. A program cell is text only on every channel, as
+on Apple TV, so the rows match and the title has the space. Pictures show in
+the hero, program details and On Now.
 
 - The grid is the app's own, not Roku's `TimeGrid` node: `TimeGrid` places its
   now-bar by the device's clock and writes its times in the device's zone,
@@ -3333,8 +3348,9 @@ details and On Now.
   untitled unavailable blocks or episode lines; and the app's own grid runs
   under the headless tests. Rows and tiles are pooled: the node count follows
   what is on screen, at most 14 tiles a row, never the lineup or the schedule.
-  Programs too short to draw side by side share one tile ("5 short programs",
-  a run the server grouped counted by its programs);
+  Programs too short for a title, under about eight minutes, share one tile
+  where they stand side by side ("5 short programs", a run the server grouped
+  counted by its programs), so a row never shows a run of blank boxes;
   Left and Right still step through each, and the line above names the one in
   focus.
 - Data is read lazily. The lineup (`GET /tv/channels`, with the filter) gives
@@ -3345,13 +3361,17 @@ details and On Now.
   page the server cut short in time is continued by a new request from that
   `end`, joined row by row. `400 invalid_cursor` starts the block again, at
   most three times, and reads the lists again. At most the blocks in view and
-  their neighbours are kept.
+  their neighbours are kept, and the one that holds now while focus is on a
+  channel.
 - Focus follows the channel ID and instant. Up from the first channel
   reaches the clock. Down goes to the first channel, Right to its program,
   and Left from the first visible program back to the channel. OK on a
   channel or current program watches it. OK on another program opens
   details. Play opens the details of the program in focus, and on a channel
-  those of its current program. Rewind and Fast Forward move
+  those of its current program. Both also open them for time with nothing
+  scheduled and for a run of short programs, which have a title and a time.
+  On a channel the hero names what is on now, whatever time the grid shows; the
+  block that holds now is read for that. Rewind and Fast Forward move
   two hours, a screen of time. OK on the clock opens Now, Earlier and Later with the target
   times. Cancel returns focus to the clock. Replay or selecting Now jumps
   to the current program. Its selection advances when the program changes,
@@ -3366,11 +3386,16 @@ details and On Now.
   the row in its place. In a lineup longer than a page nothing shows until the
   settings name that channel and the part of the lineup around it is read, for
   ten seconds at most.
+- Program details show the channel's tile, "On now" and a progress bar while
+  the program is on, what follows it, and its picture or, without one and until
+  it has loaded, the channel's plate. The bar stands as it was when the details
+  opened.
 - Program details show the summary's overview at once, with Watch channel,
   the favorite toggle and Open in library, then the catalog item's whole
   description (the summary names the item). For a program read without a
   summary they show what the guide knows, then read `GET /tv/programs/{id}`
-  for `media_item_id`, then the item. A failed item read leaves the
+  for `media_item_id`, then the item. A program without an item shows the
+  description of that answer, if it has one. A failed item read leaves the
   summary's text.
 - Favorites (`PUT`/`DELETE /tv/favorites/{id}`) show at once and are put back
   if the write fails. A collection is hidden from the options menu or the

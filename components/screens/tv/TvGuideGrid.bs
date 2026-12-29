@@ -149,7 +149,7 @@ function newTile(layer as Object) as Object
     fill = layer.createChild("Poster")
     fill.setFields({ uri: theme.browseArt.SECTION_FILL, height: theme.tv.ROW_HEIGHT })
     title = layer.createChild("Label")
-    title.vertAlign = "center"
+    title.setFields({ vertAlign: "center", lineSpacing: 0 })
     detail = layer.createChild("Label")
     detail.setFields({ font: theme.font(theme.textStyle.MENU_SECTION), height: theme.tv.TILE_DETAIL_HEIGHT, vertAlign: "center" })
     return { fill: fill, title: title, detail: detail, mark: invalid, style: "" }

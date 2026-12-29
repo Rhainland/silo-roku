@@ -48,6 +48,9 @@
         <Timer id="nowTimer" repeat="true" duration="10" />
         <!-- A burst of change frames is answered once (tv.events). -->
         <Timer id="eventsTimer" repeat="false" />
+        <!-- How long focus rests on a live program before the hero reads its
+             description (describe). -->
+        <Timer id="descriptionTimer" repeat="false" duration="0.3" />
         <Timer id="tvSocketPoll" />
     </children>
 </component>

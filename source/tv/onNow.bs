@@ -133,13 +133,23 @@ namespace tv.onNow
         return { cards: cards }
     end function
 
+    ' The program a search found a channel by: its title, with the time when
+    ' it is still to come ("Morning News, Tomorrow 6:00 AM"); "" for none.
+    function matchText(channel as Object, clock as Object, strings as Object) as String
+        title = util.text(channel.matchedTitle)
+        if title = "" or not util.isNumber(channel.matchedAt) then return title
+        starts = tv.time.startText(clock.shown, channel.matchedAt, clock.now, clock.clock24, strings)
+        return i18n.format(i18n.lookup(strings, "tv.search.upcoming"), { title: title, time: starts })
+    end function
+
     ' One card: { key, tile, channel, favorite, art, accent, title, line,
-    ' chips, range, left, progress, next, inactive, unplayable, muted }.
+    ' chips, range, left, progress, next, found, inactive, unplayable, muted }.
     ' progress is 0 to 1, or -1 for a card with no bar; an inactive card
     ' (nothing to play) keeps its place with the reason as its title; an
     ' unplayable one is dimmed, with the words in place of the time left;
     ' muted dims the title alone ("No listings"). mark is the program's
-    ' (tv.mark), or not there.
+    ' (tv.mark), or not there. found is true when next names the program to
+    ' come that a search found the channel by, in place of the one that follows.
     function card(item as Object, clock as Object, strings as Object, baseUrl as String) as Object
         channel = item.channel
         out = {
@@ -156,12 +166,17 @@ namespace tv.onNow
             left: "",
             progress: -1,
             next: "",
+            found: util.isNumber(channel.matchedAt),
             inactive: item.on = invalid,
             unplayable: util.isTrue(channel.unplayable),
             muted: false
         }
         if out.unplayable then out.left = i18n.lookup(strings, "tv.live.unplayable")
-        if item.next <> invalid then out.next = i18n.format(i18n.lookup(strings, "tv.onNow.next"), { time: tv.time.clockText(clock.shown, item.next.s, clock.clock24, strings), title: item.next.title })
+        if out.found
+            out.next = matchText(channel, clock, strings)
+        else if item.next <> invalid
+            out.next = i18n.format(i18n.lookup(strings, "tv.onNow.next"), { time: tv.time.clockText(clock.shown, item.next.s, clock.clock24, strings), title: item.next.title })
+        end if
         if item.on = invalid
             out.title = i18n.lookup(strings, "tv.onNow.offAir")
             out.line = i18n.lookup(strings, "tv.onNow.reason.noProgram")
@@ -173,7 +188,7 @@ namespace tv.onNow
             ' its bar and what follows say nothing.
             out.title = i18n.lookup(strings, "tv.guide.noListings")
             out.muted = true
-            out.next = ""
+            if not out.found then out.next = ""
             return out
         end if
         about = programText(program, item.on.sum, strings)
@@ -185,7 +200,7 @@ namespace tv.onNow
         if not named then out.title = i18n.lookup(strings, "tv.player.live")
         mark = tv.mark.besideName(tv.mark.at(program, clock.now, strings), named)
         if mark <> invalid then out.mark = mark
-        if item.next <> invalid and item.next.title = program.title then out.next = ""
+        if not out.found and item.next <> invalid and item.next.title = program.title then out.next = ""
         out.range = tv.time.rangeText(clock.shown, program.s, program.e, clock.clock24, strings)
         updateProgress(out, program.s, program.e, clock.now, strings)
         return out
