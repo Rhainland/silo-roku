@@ -65,7 +65,7 @@ namespace tests
         @it("asks for the home sections, the libraries, the settings, the branding, the personal lists', Requests', Live TV's, and description translation's capabilities, and the account's profile list, spinning over the rows' band")
         sub _()
             probe = m.opened()
-            m.assertEqual(tests.scene.paths(), [catalog.request.libraries().path, mainShell.settingsRequest().path, catalog.request.branding().path, catalog.personal.capabilityRequest().path, mediaRequests.request.status().path, tv.api.capabilities().path, api.auth.profiles.LIST_PATH, catalog.request.homeLayout(false).path, catalog.translation.capabilityRequest().path])
+            m.assertEqual(tests.scene.paths(), [catalog.request.homeLayout(false).path, catalog.request.libraries().path, mainShell.settingsRequest().path, catalog.request.branding().path, catalog.personal.capabilityRequest().path, mediaRequests.request.status().path, tv.api.capabilities().path, api.auth.profiles.LIST_PATH, catalog.translation.capabilityRequest().path])
             ' The profile list goes with the account's credentials alone; the session keeps its answer.
             m.assertEqual(tests.scene.last(api.auth.profiles.LIST_PATH).request.auth, "account")
             rows = probe.findNode("rows")

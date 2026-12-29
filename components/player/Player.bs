@@ -692,10 +692,12 @@ sub loadWatch(firstWatch = invalid as Dynamic)
         m.requests[api.send(nav.player.watchRequest(m.itemId), handleFor("onWatch"))] = "watch"
     else
         m.requests[firstWatch.requestId] = "watch"
-        firstWatch.observeField("status", "onWatch")
+        ' A result already on the handle won't notify a new observer.
+        if firstWatch.status = "" then firstWatch.observeField("status", "onWatch")
     end if
     loadPreferences()
     refreshChrome()
+    if firstWatch <> invalid and firstWatch.status <> "" and m.requests.DoesExist(firstWatch.requestId) then watchRead(firstWatch)
 end sub
 
 ' The profile's playback preferences, once per session and in parallel with

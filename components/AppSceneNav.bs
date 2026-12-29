@@ -385,7 +385,7 @@ function navCreate(entry as Object) as Dynamic
     borrowed = nav.player.identityOf(entry.params)
     if borrowed <> invalid then m.apiFences[owner] = borrowed
     ' Overlap the player's fresh watch read with construction of its Video
-    ' and controls. ApiTask answers on this thread after onShow subscribes.
+    ' and controls. The owner and any phone identity fence must exist first.
     firstWatch = invalid
     if component = "Player" and m.apiSession <> invalid and m.apiSession.status = "signed_in" and util.isObject(m.apiSession.profile)
         wanted = nav.player.intentOf(entry.params)
