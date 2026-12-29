@@ -595,6 +595,11 @@ function channelHoldsStart() as Boolean
     return true
 end function
 
+' How long the start handed over now is good for: until its slot ends.
+function channelStartWithin() as Dynamic
+    return tv.tuner.slotBoundaryMs(channelLiveTune()) - m.channel.wallMs()
+end function
+
 ' The stop was answered, its time is up, or the tuner answered: the play that
 ' waits starts. A slot that ended meanwhile is left for the tune after it,
 ' which names what plays now.
@@ -713,6 +718,15 @@ sub channelRefused(command as Object, retryable as Boolean)
         c.scheduledOnly = true
         c.pending = { playKey: c.playKey, tuned: channelLiveTune() }
         channelRestart()
+        return
+    end if
+    if command.reason = "slot_over"
+        ' Nothing failed. The tune after the slot names what plays now; one that
+        ' names this program again is tried again.
+        c.startFailed = ""
+        c.retryAt = c.wallMs() + tv.tuner.MIN_RETUNE_MS
+        channelChrome()
+        channelSchedule()
         return
     end if
     ' The server's own words, as for a title, but where every version is 4K:

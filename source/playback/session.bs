@@ -602,6 +602,9 @@ namespace playback.session
             restart(state, env, out, { refreshCapabilities: true })
         else if kind = "notFound"
             showError(state, env, out, { reason: "not_found", retryable: false })
+        else if kind = "unsent"
+            ' The channel's program ended before the start could go out.
+            showError(state, env, out, { reason: "slot_over", retryable: false })
         else if playback.values.isText(event.reason)
             showError(state, env, out, { reason: event.reason, retryable: true })
         else

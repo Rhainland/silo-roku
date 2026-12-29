@@ -29,7 +29,8 @@ import "pkg:/source/tv/player.bs"
 '   ownUntil     until then a session that ends as replaced was ended by the
 '                viewer's own changes; restarts: how often this channel was
 '                started again for that
-'   starts       starts without an answer yet, counted by generation
+'   starts       starts without an answer yet, counted by generation; out: their
+'                handles
 '   loaded       Video has this session's playlist; shown: and has shown a
 '                picture of it. tail: Video still plays what it buffered of a
 '                session that is over.
@@ -119,7 +120,7 @@ sub surfStart(channel as Object)
         m.liveVideo.observeField("state", "onLiveState")
         m.hud = m.surfLayer.createChild("TvStreamHud")
         ' From a scheduled channel the button that was pressed there stays.
-        m.stream = { selected: tv.player.stepButton(channel.step), held: invalid, before: channel.before, cleared: false, starts: {}, ownUntil: 0#, captionsRaised: false, gone: "" }
+        m.stream = { selected: tv.player.stepButton(channel.step), held: invalid, before: channel.before, cleared: false, starts: {}, out: [], ownUntil: 0#, captionsRaised: false, gone: "" }
         m.liveBitrate = invalid
         tuneStream(channel)
         m.liveTimer.control = "start"
@@ -278,6 +279,9 @@ sub surfStop()
     if s.held <> invalid and s.held.id <> "" then stopGrant(s.held.id)
     if s.id <> "" then stopGrant(s.id)
     releaseGone(s)
+    for each start in s.out
+        if start.status = "" then streamStopAwait(start.requestId, tv.time.wallMs())
+    end for
     m.top.getScene().callFunc("connectionMedia", false)
     m.zone = ZONE_GRID
 end sub
@@ -307,6 +311,12 @@ function liveHandle(request as Object, operation as String) as Object
         count = 0
         if s.starts.DoesExist(s.generation) then count = s.starts[s.generation]
         s.starts[s.generation] = count + 1
+        waiting = []
+        for each start in s.out
+            if start.status = "" then waiting.Push(start)
+        end for
+        waiting.Push(handle)
+        s.out = waiting
     end if
     handle.observeField("status", "onLiveAnswer")
     request.fence = m.liveFence
@@ -326,7 +336,7 @@ sub sendStart(now as Double)
     s = m.stream
     if s.attempt = invalid
         ' The stream before may still count (streamStop.bs).
-        if not s.cleared and streamStopWait(now, "onLiveTimer") <> invalid then return
+        if not s.cleared and streamStopWait(now, "onLiveTimer", STREAM_STOP_WAIT_MS, false) <> invalid then return
         s.cleared = true
         if not hevcKnown(now) then return
         takes = hevcTakes()
@@ -349,6 +359,11 @@ end sub
 
 sub onLiveAnswer(event as Object)
     handle = event.getRoSGNode()
+    liveAnswered(handle)
+    if handle.operation = "start" then streamStopAnswered(handle.requestId)
+end sub
+
+sub liveAnswered(handle as Object)
     result = api.resultOf(handle)
     s = m.stream
     if handle.operation = "start" and s <> invalid then startAnswered(handle)
@@ -550,8 +565,9 @@ sub liveEnded(body as Object, now as Double)
         onLiveTimer()
         return
     end if
-    ' Play could bring none of the others back: they are over, paused or not.
-    if s.paused and ending.again
+    ' The picture stays while the viewer may watch it. Without access it does
+    ' not, paused or not, and Play has nothing to start.
+    if s.paused and not tv.live.isDenied(reason)
         sleepLive(reason)
         return
     end if

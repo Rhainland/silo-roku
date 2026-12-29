@@ -1059,6 +1059,7 @@ sub begin(intent as Object)
     ' library session's.
     if inChannel()
         playIntent.origin = "tv"
+        playIntent.startWithinMs = channelStartWithin()
         playIntent.contentId = ""
     end if
     if initial.subtitleRule = playback.options.RULE_AUTO

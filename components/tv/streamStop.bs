@@ -6,7 +6,8 @@ import "pkg:/source/tv/ui.bs"
 ' limit, so an account limited to one stream is refused while a stream before
 ' still counts. The player that sent a stop can be gone by then, so m.global
 ' keeps the requests: the children of streamStop, each a RequestHandle with
-' viewer and sentAt added.
+' viewer and sentAt added. A live start without an answer when its player
+' closes counts the same (streamStopAwait): it may still become a stream.
 
 ' A request's own time: after it the server decides whether it admits the
 ' stream.
@@ -27,13 +28,28 @@ function streamStopHandle(now as Double) as Object
     return handle
 end function
 
+' Counts the start requestId, still without an answer, as a stream that closes.
+sub streamStopAwait(requestId as String, now as Double)
+    streamStopHandle(now).addFields({ startId: requestId })
+end sub
+
+' That start was answered, and the stop of a session it brought was sent.
+sub streamStopAnswered(requestId as String)
+    if requestId = "" or not m.global.hasField("streamStop") or m.global.streamStop = invalid then return
+    for each sent in m.global.streamStop.getChildren(-1, 0)
+        if sent.hasField("startId") and sent.startId = requestId then sent.status = "ok"
+    end for
+end sub
+
 ' Until when a start waits for those stops, each for waitMs at most, or
 ' invalid. While it does, callback is called once one of them is answered.
-function streamStopWait(now as Double, callback as String, waitMs = STREAM_STOP_WAIT_MS as Integer) as Dynamic
+' A live start does not wait for a live start before it (starts false): the
+' server ends one player's unfinished start for its next.
+function streamStopWait(now as Double, callback as String, waitMs = STREAM_STOP_WAIT_MS as Integer, starts = true as Boolean) as Dynamic
     if not m.global.hasField("streamStop") or m.global.streamStop = invalid then return invalid
     until = invalid
     for each sent in m.global.streamStop.getChildren(-1, 0)
-        if streamStopCounts(sent, now, waitMs)
+        if streamStopCounts(sent, now, waitMs) and (starts or not sent.hasField("startId"))
             sent.unobserveField("status")
             sent.observeField("status", callback)
             if until = invalid or sent.sentAt + waitMs > until then until = sent.sentAt + waitMs

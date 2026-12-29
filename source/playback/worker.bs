@@ -80,6 +80,8 @@ namespace playback.worker
     const SESSION_PATH = "/api/v2/playback/"
     const REQUEST_TIMEOUT_MS = 15000
     const START_HOLD_MS = 15000
+    ' A title waits this long at most for a start that another player left.
+    const TITLE_HOLD_MS = 2000
     ' Capabilities are reused for this long, then revalidated with
     ' If-None-Match (the server sends a strong ETag).
     const CAPABILITIES_TTL_MS = 600000
@@ -98,9 +100,10 @@ namespace playback.worker
     ' held: { input, since, at } for each progress operation waiting for
     ' another session's request for its title (postProgress).
     ' heldStarts: { input, at, until } for each start waiting for the stop of
-    ' its player's session before.
+    ' its player's session before, or for a start another player left.
+    ' left: the sessions of such starts whose stop may still be out.
     function create() as Object
-        return { ops: {}, nextId: 0, capabilities: invalid, ladders: {}, jobs: playback.jobs.create(), deferred: invalid, refusedAudio: [], contexts: {}, contextOrder: [], starts: [], held: [], heldStarts: [] }
+        return { ops: {}, nextId: 0, capabilities: invalid, ladders: {}, jobs: playback.jobs.create(), deferred: invalid, refusedAudio: [], contexts: {}, contextOrder: [], starts: [], held: [], heldStarts: [], left: [] }
     end function
 
     ' Whether requestId is a request built here, whose result goes to settled().
@@ -130,8 +133,11 @@ namespace playback.worker
         ' nothing new; replays of what is in flight still go.
         if (op = "start" or op = "replan") and departing(state, command.fence) and not playback.values.isText(command.bodyText) then return [reply(answer(input, "fenced", 0))]
         if op = "start"
+            input.at = env.now
             if startWaits(state, command)
-                state.heldStarts.Push({ input: input, at: env.now, until: env.now + START_HOLD_MS })
+                longest = TITLE_HOLD_MS
+                if playback.values.isText(command.ended_session) or (util.isObject(command.intent) and util.text(command.intent.origin) = "tv") then longest = START_HOLD_MS
+                state.heldStarts.Push({ input: input, at: env.now, until: env.now + longest })
                 return [logged("debug", "start waits for the stop of the session before it", invalid)]
             end if
             return startPlayback(state, input, env)
@@ -291,11 +297,25 @@ namespace playback.worker
 
     ' --- Start ----------------------------------------------------------------
 
-    ' Whether a start waits for the stop of its player's session before. A
-    ' replay never does: its first send has waited.
+    ' Whether a start waits for the stop of its player's session before, or
+    ' for a stream of the same account that a player now gone may still get:
+    ' the server refuses an account limited to one. A replay never waits: its
+    ' first send has.
     function startWaits(state as Object, command as Object) as Boolean
-        if playback.values.isText(command.bodyText) or not playback.values.isText(command.ended_session) then return false
-        return playback.jobs.stopUntried(state.jobs, command.ended_session)
+        if playback.values.isText(command.bodyText) then return false
+        if playback.values.isText(command.ended_session) and playback.jobs.stopUntried(state.jobs, command.ended_session) then return true
+        for each entry in state.starts
+            ' Only the first send counts. One asked about again may have been
+            ' lost for good, and holds nothing up.
+            if entry.orphaned and entry.requestId <> "" and entry.fence.server = util.text(command.fence.server) and entry.fence.account = util.text(command.fence.account)
+                op = state.ops[entry.requestId]
+                if op <> invalid and util.isTrue(op.first) then return true
+            end if
+        end for
+        for each sessionId in state.left
+            if playback.jobs.stopUntried(state.jobs, sessionId) then return true
+        end for
+        return false
     end function
 
     ' Sends the held starts whose stop was tried or whose time is up, and
@@ -393,6 +413,11 @@ namespace playback.worker
         command = input.command
         intent = command.intent
         if not util.isObject(intent) then intent = {}
+        ' A channel's program can end while capabilities are read or a stop is
+        ' awaited.
+        if util.isNumber(intent.startWithinMs) and util.isNumber(input.at) and env.now - input.at >= intent.startWithinMs
+            return [logged("info", "no start sent: its program is over", invalid), reply(answer(input, "unsent", 0))]
+        end if
         probe = probeNow(state, env)
         tracks = startTracks(command, intent, playback.capabilities.audioCodecs(probe, caps.features), probe.audio.multichannelAac, caps.features)
         request = {
@@ -643,7 +668,15 @@ namespace playback.worker
         decision = result.body
         if kind = "ok" and util.isObject(decision) and decision.outcome = "playable" and playback.values.isText(decision.session_id)
             entry.sessionId = decision.session_id
-            if entry.orphaned then return stopStart(state, entry, env, "its player left")
+            if entry.orphaned
+                ' The next start waits for this stop too (startWaits), but not
+                ' for that of a start whose first answer was unclear.
+                if util.isTrue(op.first)
+                    state.left.Push(entry.sessionId)
+                    if state.left.Count() > MAX_STARTS then state.left.Shift()
+                end if
+                return stopStart(state, entry, env, "its player left")
+            end if
             if departing(state, entry.fence) then return stopStart(state, entry, env, "its identity is changing")
             return []
         end if

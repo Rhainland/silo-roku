@@ -148,6 +148,37 @@ namespace tests
             m.assertTrue(Instr(1, view.hud.cover.body, "must be converted to play here") > 0, view.hud.cover.body)
         end sub
 
+        @describe("left while its start has no answer")
+
+        ' The streams that whatever plays next still waits for.
+        function closing() as Integer
+            count = 0
+            if not m.global.hasField("streamStop") or m.global.streamStop = invalid then return 0
+            for each sent in m.global.streamStop.getChildren(-1, 0)
+                if sent.status = "" then count = count + 1
+            end for
+            return count
+        end function
+
+        @it("still counts as a stream until that start is answered and its session stopped")
+        sub _()
+            for each created in [true, false]
+                if m.global.hasField("streamStop") then m.global.streamStop = invalid
+                node = m.chosen()
+                start = m.startOf("c0")
+                node.callFunc("onHide")
+                m.assertEqual(m.closing(), 1, "the start is out")
+                if created
+                    tests.scene.answer(start, m.session("c0", "starting"))
+                    m.assertEqual([m.closing(), m.released()], [1, ["grant-c0"]], "now its stop is")
+                    tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
+                else
+                    m.refuseWith(start, 409, "tv_stream_limit_reached", "source")
+                end if
+                m.assertEqual(m.closing(), 0)
+            end for
+        end sub
+
         @describe("a failure that no other try can help")
 
         @it("has no Try again, selects Channels, and Play does nothing")

@@ -64,6 +64,10 @@ sub titleStartHeld()
     if m.waiting <> invalid and not m.closed then beginWaiting()
 end sub
 
+function channelStartWithin() as Dynamic
+    return invalid
+end function
+
 sub channelStartFailed(_retryable as Boolean)
 end sub
 

@@ -943,6 +943,60 @@ namespace tests
             end for
         end sub
 
+        @it("never sends a channel's start once the time it is good for is over")
+        sub _()
+            for each late in [false, true]
+                loop = m.signedIn()
+                command = m.startCommand(loop)
+                command.intent.startWithinMs = 5000
+                tests.sessions.send(loop, { requestId: "p1", playback: "start", command: command })
+                if late then tests.sessions.tick(loop, 5000) else tests.sessions.tick(loop, 4999)
+                tests.sessions.respond(loop, tests.sessions.runningId(loop, "/api/v2/playback/capabilities"), 200, tests.sessions.fixture("playback_capability_available"))
+                m.assertEqual(tests.sessions.count(loop, "start /api/v2/playback/start") = 0, late)
+                if late then m.assertEqual(loop.delivered.p1.body.kind, "unsent")
+            end for
+        end sub
+
+        ' A start of player-1 is out when player-2 replaces it and starts another
+        ' title, or a channel.
+        function replaced(origin = "" as String) as Object
+            loop = m.signedIn()
+            first = m.started(loop, "p1", invalid, "player-1")
+            tests.sessions.cancel(loop, { owner: "player-1" })
+            command = m.startCommand(loop)
+            command.playback_attempt_id = "attempt-0002"
+            command.intent.origin = origin
+            tests.sessions.send(loop, { requestId: "p2", owner: "player-2", playback: "start", command: command })
+            m.assertEqual(tests.sessions.count(loop, "start /api/v2/playback/start"), 1, "the first may still become a stream")
+            return { loop: loop, first: first }
+        end function
+
+        @it("sends the next player's start once the one before was answered and its session stopped")
+        sub _()
+            r = m.replaced()
+            answer = tests.sessions.fixture("playback_start_opaque_ids")
+            answer.session_id = "s-1"
+            tests.sessions.respond(r.loop, r.first, 201, answer)
+            tests.sessions.tick(r.loop)
+            m.assertEqual(tests.sessions.count(r.loop, "start /api/v2/playback/start"), 1, "its session still counts")
+            tests.sessions.respond(r.loop, tests.sessions.runningId(r.loop, "/api/v2/playback/s-1"), 200, {})
+            tests.sessions.tick(r.loop)
+            m.assertEqual(tests.sessions.count(r.loop, "start /api/v2/playback/start"), 2)
+        end sub
+
+        @it("holds a title for two seconds at most, and a channel for fifteen")
+        sub _()
+            for each origin in ["", "tv"]
+                loop = m.replaced(origin).loop
+                limit = 2000
+                if origin = "tv" then limit = 15000
+                tests.sessions.tick(loop, limit - 1)
+                m.assertEqual(tests.sessions.count(loop, "start /api/v2/playback/start"), 1, origin)
+                tests.sessions.tick(loop, 1)
+                m.assertEqual(tests.sessions.count(loop, "start /api/v2/playback/start"), 2, origin)
+            end for
+        end sub
+
         ' The stop of s-1 and a progress post of s-2 for the title c-1.
         function titleStopJob(loop as Object) as Object
             fence = m.fence(loop, "s-1")

@@ -273,6 +273,21 @@ namespace tests
             m.assertFalse(node.callFunc("probeChannel").controls)
         end sub
 
+        @it("shows no failure for a start its slot ran out for, and starts the next program")
+        sub _()
+            node = m.opened()
+            m.onAir("c1", "prog-1", "4217", 600, 60000)
+            m.playable("prog-1", "movie-7", ["4217"])
+            within = m.starts()[0].intent.startWithinMs
+            m.assertTrue(within > 0 and within <= 60000, FormatJson(within))
+            m.startFailed("unsent")
+            m.assertFalse(node.callFunc("probeChannel").card.shown)
+            node.callFunc("probeTuner", { type: "verify" })
+            m.onAir("c1", "prog-2", "4218", 0)
+            m.playable("prog-2", "movie-8", ["4218"])
+            m.assertEqual([m.starts().Count(), m.starts()[1].intent.fileId], [2, "4218"])
+        end sub
+
         @it("tells the next profile nothing of what this one watched")
         sub _()
             for each kept in [true, false]

@@ -219,8 +219,9 @@ sub routeApiResult(result as Object)
         if handle = invalid and result.ok and util.isObject(result.body) and util.text(result.body.id) <> ""
             cleanup = tv.live.session(result.body.id, "stop")
             cleanup.fence = fence
-            apiSend(cleanup, api.newHandle("tvGrantStop"))
+            apiSend(cleanup, streamStopHandle(tv.time.wallMs()))
         end if
+        if handle = invalid then streamStopAnswered(result.requestId)
     end if
     if handle <> invalid then api.router.deliver(handle, result)
 end sub

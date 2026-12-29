@@ -3793,8 +3793,8 @@ the tune's answer.
   after the wait. A further change drops the waiting play at once. A stop
   that fails or has no answer within 15 s ends the wait: the server then
   decides whether to admit the stream. A program that ends during the wait,
-  or while its watch projection is read, is not started; the tune at the
-  slot's end says what plays. The wait outlives the player that sent the
+  while its watch projection is read, or before its start could be sent, is
+  not started; the tune at the slot's end says what plays. The wait outlives the player that sent the
   stop (`components/tv/streamStop.bs`), so it also covers opening a channel
   right after leaving another and switching between a scheduled channel and
   a live channel. It covers every session the player knew, including a live

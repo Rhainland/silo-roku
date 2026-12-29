@@ -136,6 +136,12 @@ namespace tv.live
         return message(KIND_FINAL, "tv.live.refused.error.title", "tv.live.refused.error.body")
     end function
 
+    ' Whether a session ended for reason because this viewer may not watch it
+    ' any more: the server's docs/tv-api.md says to leave the player.
+    function isDenied(reason as String) as Boolean
+        return util.contains(["access_changed", "profile_changed", "signed_out"], reason)
+    end function
+
     ' What follows a session that ended for reason (end_reason). Only an
     ' interruption starts again by itself; a reason this client does not
     ' know never does.
