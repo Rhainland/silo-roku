@@ -109,5 +109,18 @@ namespace tests
             view = node.callFunc("probeSettle")
             m.assertEqual([view.channel, view.drawer], ["c2", false])
         end sub
+
+        @it("starts a channel after leaving one only once that stop was answered, or its time is up")
+        sub _()
+            for each lost in [false, true]
+                node = m.playing()
+                node.callFunc("pressKey", "back")
+                node.callFunc("pressKey", "back")
+                node.callFunc("pressKey", "OK")
+                m.assertEqual(m.waiting("/api/v2/tv/channels/c0/session").Count(), 0)
+                if lost then node.callFunc("probePass", 15500) else tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
+                m.assertEqual(m.waiting("/api/v2/tv/channels/c0/session").Count(), 1, lost.ToStr())
+            end for
+        end sub
     end class
 end namespace

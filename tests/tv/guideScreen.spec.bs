@@ -278,11 +278,20 @@ namespace tests
             key = "https://media.example.com|p-9"
             tv.ui.setAvailable(key, true)
             for each status in [429, 401, 503, 0]
-                m.assertFalse(tv.ui.remember(key, { ok: false, status: status }), status.ToStr())
+                m.assertFalse(tv.ui.remember(key, { ok: false, status: status }, tv.ui.ask()), status.ToStr())
                 m.assertTrue(tv.ui.available(key), status.ToStr())
             end for
             ' A server without the route has no TV channels.
-            m.assertTrue(tv.ui.remember(key, { ok: false, status: 404 }))
+            m.assertTrue(tv.ui.remember(key, { ok: false, status: 404 }, tv.ui.ask()))
+            m.assertFalse(tv.ui.available(key))
+        end sub
+
+        @it("keeps the answer to the capability read asked for last")
+        sub _()
+            key = "https://media.example.com|p-9"
+            first = tv.ui.ask()
+            tv.ui.remember(key, { ok: true, status: 200, body: { state: "available", allowed: false } }, tv.ui.ask())
+            tv.ui.remember(key, { ok: true, status: 200, body: { state: "available", allowed: true } }, first)
             m.assertFalse(tv.ui.available(key))
         end sub
 

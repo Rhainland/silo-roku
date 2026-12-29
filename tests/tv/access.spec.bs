@@ -217,6 +217,16 @@ namespace tests
             m.assertFalse(m.top.callFunc("navOwnerOpen", player.owner))
         end sub
 
+        @it("starts a Live TV page built after access ended, and then opens Home")
+        sub _()
+            host = m.app(nav.route.HOME)
+            m.access(host, false)
+            host.callFunc("navSwitchTab", nav.route.LIVE_TV, {})
+            m.assertEqual(host.callFunc("probeRoutes"), [nav.route.LIVE_TV])
+            tests.scene.answer(tests.scene.last("/api/v2/tv/capabilities"), { state: "available", allowed: false })
+            m.assertEqual(host.callFunc("probeRoutes"), [nav.route.HOME])
+        end sub
+
         @it("stops a live channel's session, and opens Home")
         sub _()
             host = m.app(nav.route.HOME)

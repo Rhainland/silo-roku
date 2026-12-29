@@ -201,6 +201,7 @@ function probePass(ms as Integer) as Object
     if s.end <> invalid then s.end.at = s.end.at - ms
     if m.walk <> invalid then m.walk.readAfter = m.walk.readAfter - ms
     if m.last.dwell <> invalid then m.last.dwell.sinceMs = m.last.dwell.sinceMs - ms
+    if m.global.streamStop <> invalid then m.global.streamStop.stopBy = m.global.streamStop.stopBy - ms
     onLiveTimer()
     return probeLive()
 end function

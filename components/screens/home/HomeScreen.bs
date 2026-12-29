@@ -291,6 +291,7 @@ sub launched()
         row.unobserveField("change")
     end for
     m.launchRows = []
+    if util.isTrue(m.watchChanged) then queueExternalHomeRefresh()
 end sub
 
 sub onLaunchTimeout()

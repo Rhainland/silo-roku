@@ -1,0 +1,33 @@
+import "pkg:/source/api/client.bs"
+import "pkg:/source/tv/ui.bs"
+
+' The stop a channel's next stream waits for (docs/spec.md section 5.12). The
+' server counts scheduled and live channels against one limit, so an account
+' limited to one stream is refused while the stream before still counts. The
+' player that sent the stop can be gone by then, so m.global keeps its request:
+' streamStop, a RequestHandle with viewer and stopBy added.
+
+' A request's own time: after it the server decides whether it admits the
+' stream.
+const STREAM_STOP_WAIT_MS = 15000
+
+' A handle for the request that stops a channel's stream. No screen owns it,
+' so none takes its answer along when it closes. now is this device's clock.
+function streamStopHandle(now as Double) as Object
+    handle = api.newHandle("streamStop")
+    handle.addFields({ viewer: tv.ui.currentKey(), stopBy: now + STREAM_STOP_WAIT_MS })
+    if not m.global.hasField("streamStop") then m.global.addField("streamStop", "node", false)
+    m.global.streamStop = handle
+    return handle
+end function
+
+' Until when a start waits for that stop, or invalid. While it does, callback
+' is called once the stop is answered.
+function streamStopWait(now as Double, callback as String) as Dynamic
+    if not m.global.hasField("streamStop") then return invalid
+    handle = m.global.streamStop
+    if handle = invalid or handle.status <> "" or handle.viewer <> tv.ui.currentKey() or now >= handle.stopBy then return invalid
+    handle.unobserveField("status")
+    handle.observeField("status", callback)
+    return handle.stopBy
+end function

@@ -2,9 +2,11 @@ import "pkg:/source/api/session.bs"
 import "pkg:/source/util/values.bs"
 
 ' The profile's watch state changed somewhere (platform.topic.USER_STATE,
-' AppSceneEvents.bs): a visible Home reads its rows again.
+' AppSceneEvents.bs): a visible Home reads its rows again, one that is still
+' loading once it is ready (launched).
 sub onHomeWatchState(_event as Object)
-    if m.top.ready and homeWatchOwner() <> invalid then queueExternalHomeRefresh()
+    if homeWatchOwner() = invalid then return
+    if m.top.ready then queueExternalHomeRefresh() else m.watchChanged = true
 end sub
 
 function homeWatchOwner() as Dynamic

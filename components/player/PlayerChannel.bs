@@ -1,6 +1,7 @@
 import "pkg:/components/tv/channelWalk.bs"
 import "pkg:/components/tv/keyRepeat.bs"
 import "pkg:/components/tv/lastChannel.bs"
+import "pkg:/components/tv/streamStop.bs"
 import "pkg:/source/api/session.bs"
 import "pkg:/source/calendar/page.bs"
 import "pkg:/source/platform/topics.bs"
@@ -79,9 +80,6 @@ const CHANNEL_TICK_MS = 5000
 ' A Timer that fires this much later than it was set for slept with the
 ' device: the channel is checked again.
 const CHANNEL_SLEEP_MS = 45000
-' A stop is waited for this long, a request's own time: the server then
-' decides whether it admits another stream.
-const CHANNEL_STOP_WAIT_MS = 15000
 
 ' Whether this player plays a TV channel: once its entry's channel began.
 function inChannel() as Boolean
@@ -123,11 +121,9 @@ sub channelBegin(entry as Object)
         ' Why the server refused this play, for the viewer, or "".
         reason: "",
         failedAt: 0#,
-        ' The stop on its way (its request's handle) and until when a start
-        ' waits for it, and whether one does.
-        stopSent: invalid,
-        stopBy: 0#,
-        startHeld: false,
+        ' Until when a play that is ready to start waits for the stop of the
+        ' stream before it, or invalid while none does.
+        heldUntil: invalid,
         ' The version picked for this play is gone from disk.
         scheduledOnly: false,
         retryAt: invalid,
@@ -342,6 +338,8 @@ sub channelShown(shown as Object)
             c.retryAt = invalid
             c.bannerUntil = now + tv.player.BANNER_MS
             channelRestart()
+        else
+            channelStartHeld()
         end if
         if c.drawer <> invalid then c.drawer.program = shown.tune.program
     else
@@ -393,13 +391,14 @@ end function
 ' A plan came in: the channel's position moves with the version it plays,
 ' which can be another than the one asked for or playing before. The place
 ' the plan opens at can still be past the channel: a seek that waited for it
-' was aimed at the version before, and an older server starts another version
-' without moving the position.
+' was aimed at the version before, a session begun again asks for its place in
+' that one, and an older server starts another version without moving the
+' position.
 sub channelPlanLoaded(plan as Object, fileId as String)
     tuned = channelLiveTune()
     length = channelLength(fileId)
     if length = 0 then length = playback.values.number(playback.seek.runtime(plan, invalid), 0)
-    if not tv.tuner.play(tuned, fileId, channelLength(tuned.fileId), length, channelNow(tuned)) then return
+    tv.tuner.play(tuned, fileId, channelLength(tuned.fileId), length, channelNow(tuned))
     position = m.state.player.position
     if util.isNumber(m.state.seekTarget) then position = m.state.seekTarget
     limit = channelLimit()
@@ -493,35 +492,35 @@ end sub
 sub channelDropStart()
     dropRequests()
     m.waiting = invalid
-    m.channel.startHeld = false
+    m.channel.heldUntil = invalid
     m.preferencesTimer.control = "stop"
 end sub
 
-' A session's stop goes to ApiTask, which answers handle once it was tried.
-sub channelStopSent(handle as Object)
-    c = m.channel
-    c.stopSent = handle
-    c.stopBy = c.wallMs() + CHANNEL_STOP_WAIT_MS
-    handle.observeField("status", "onChannelStopped")
-end sub
+' The request of a session's stop, which ApiTask answers once it was tried.
+function channelStopHandle() as Object
+    return streamStopHandle(m.channel.wallMs())
+end function
 
-sub onChannelStopped(event as Object)
-    c = m.channel
-    if c.stopSent = invalid or not c.stopSent.isSameNode(event.getRoSGNode()) then return
-    c.stopSent = invalid
-    if c.startHeld then beginWaiting()
-end sub
-
-' Whether a play that is ready to start waits for the stop before it: a
-' server that still counts that stream would refuse a one-stream account.
-' The start's position is worked out after the wait. Another change of
-' channel drops the play that waits, and its own waits for the same stop.
+' Whether a play that is ready to start waits for the stop before it
+' (streamStop.bs). The start's position is worked out after the wait. Another
+' change of channel drops the play that waits, and its own waits for the same
+' stop.
 function channelHoldsStart() as Boolean
     c = m.channel
-    c.startHeld = c.stopSent <> invalid and c.wallMs() < c.stopBy
-    if c.startHeld then channelSchedule()
-    return c.startHeld
+    c.heldUntil = streamStopWait(c.wallMs(), "channelStartHeld")
+    if c.heldUntil = invalid then return false
+    channelSchedule()
+    return true
 end function
+
+' The stop was answered, its time is up, or the tuner answered: the play that
+' waits starts. A slot that ended meanwhile is left for the tune after it,
+' which names what plays now.
+sub channelStartHeld()
+    c = m.channel
+    if c = invalid or c.leaving or c.heldUntil = invalid or m.waiting = invalid then return
+    if c.wallMs() < tv.tuner.slotBoundaryMs(channelLiveTune()) then beginWaiting()
+end sub
 
 ' The program's catalog item, which the player's own start reads next.
 sub onChannelProgram(event as Object)
@@ -1115,7 +1114,7 @@ sub channelSchedule()
     if c.bannerUntil <> invalid and c.bannerUntil > now then wake = sooner(wake, c.bannerUntil)
     wake = sooner(wake, tv.events.nextWake(c.events))
     wake = sooner(wake, channelPreloadAt(now))
-    if c.startHeld then wake = sooner(wake, c.stopBy)
+    if c.heldUntil <> invalid and c.heldUntil > now then wake = sooner(wake, c.heldUntil)
     if m.state <> invalid and not m.done then wake = sooner(wake, now + CHANNEL_TICK_MS)
     m.channelTimer.control = "stop"
     c.wakeAt = wake
@@ -1159,7 +1158,7 @@ sub onChannelTimer()
             channelRestart()
         end if
     end if
-    if c.startHeld and now >= c.stopBy then beginWaiting()
+    if c.heldUntil <> invalid and now >= c.heldUntil then channelStartHeld()
     preloadAt = channelPreloadAt(now)
     if preloadAt <> invalid and now >= preloadAt then channelPreload(now)
     if stepWaits() then walkAim()

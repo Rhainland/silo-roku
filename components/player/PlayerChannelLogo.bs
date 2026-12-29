@@ -45,6 +45,7 @@ sub channelLogoRead(logo as Dynamic)
     if logo = invalid then return
     handle = api.newHandle(m.top.owner)
     handle.observeField("status", "onChannelLogoSetting")
+    m.channelLogo.setting = handle
     api.send(tv.api.onScreenLogosRequest(), handle)
     if m.channelLogo.hdrPercent <> invalid then return
     handle = api.newHandle(m.top.owner)
@@ -52,9 +53,11 @@ sub channelLogoRead(logo as Dynamic)
     api.send(tv.prefs.logoHdrRequest(tv.ui.currentKey()), handle)
 end sub
 
-' A read that failed keeps what an earlier one said.
+' The latest read counts. One that failed keeps what an earlier one said, as
+' on Apple TV.
 sub onChannelLogoSetting(event as Object)
-    result = api.resultOf(event.getRoSGNode())
+    if not m.channelLogo.setting.isSameNode(event.getRoSGNode()) then return
+    result = api.resultOf(m.channelLogo.setting)
     if not result.ok then return
     m.channelLogo.allowed = tv.api.onScreenLogosOf(result.body)
     channelChrome()

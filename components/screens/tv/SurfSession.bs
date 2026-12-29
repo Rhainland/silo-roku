@@ -1,5 +1,6 @@
 import "pkg:/components/theme/helpers.bs"
 import "pkg:/components/tv/lastChannel.bs"
+import "pkg:/components/tv/streamStop.bs"
 import "pkg:/source/platform/client.bs"
 import "pkg:/source/tv/guide.bs"
 import "pkg:/source/tv/live.bs"
@@ -262,17 +263,17 @@ sub surfStop()
     m.liveVideo = invalid
     m.hud = invalid
     m.black = invalid
-    if s.id <> "" then stopGrant(s.id)
     if s.held <> invalid and s.held.id <> "" then stopGrant(s.held.id)
+    if s.id <> "" then stopGrant(s.id, streamStopHandle(tv.time.wallMs()))
     releaseGone(s)
     m.top.getScene().callFunc("connectionMedia", false)
     m.zone = ZONE_GRID
 end sub
 
-sub stopGrant(id as String)
+sub stopGrant(id as String, handle = api.newHandle("tvGrantStop") as Object)
     request = tv.live.session(id, "stop")
     request.fence = m.liveFence
-    api.send(request, api.newHandle("tvGrantStop"))
+    api.send(request, handle)
 end sub
 
 ' ---- Requests
@@ -310,7 +311,8 @@ end function
 sub sendStart(now as Double)
     s = m.stream
     if s.attempt = invalid
-        if not hevcKnown(now) then return
+        ' The stream before may still count (streamStop.bs).
+        if streamStopWait(now, "onLiveTimer") <> invalid or not hevcKnown(now) then return
         takes = hevcTakes()
         s.form = { hevc: takes.Count() > 0, pictured: false, leftOut: s.form.leftOut }
         replaced = s.gone

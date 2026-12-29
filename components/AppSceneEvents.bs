@@ -29,7 +29,7 @@ sub eventsInit()
     ' The account signed in; whose connection it is ("" for nobody's); the
     ' ticket's request, the Task, and the capability read in flight; and
     ' whether a frame came during that read.
-    m.events = { account: "", key: "", identity: invalid, mint: invalid, task: invalid, live: false, backoff: 1, tvRead: invalid, tvAgain: false }
+    m.events = { account: "", key: "", identity: invalid, mint: invalid, task: invalid, live: false, backoff: 1, tvRead: invalid, tvAsked: 0, tvAgain: false }
     m.eventsTimer = m.top.findNode("eventsTimer")
     m.eventsTimer.observeField("fire", "eventsOpen")
     m.eventsPoll = m.top.findNode("eventsPoll")
@@ -150,6 +150,7 @@ sub eventsReadTv()
     e = m.events
     e.tvAgain = e.tvRead <> invalid
     if e.tvAgain then return
+    e.tvAsked = tv.ui.ask()
     e.tvRead = eventsSend(tv.api.capabilities(), "onEventsTv")
 end sub
 
@@ -159,9 +160,9 @@ sub onEventsTv(event as Object)
     if e.tvRead = invalid or not e.tvRead.isSameNode(event.getRoSGNode()) then return
     result = api.resultOf(e.tvRead)
     e.tvRead = invalid
-    if e.tvAgain then eventsReadTv()
     key = tv.ui.sessionKey(m.apiSession)
-    tv.ui.remember(key, result)
+    tv.ui.remember(key, result, e.tvAsked)
+    if e.tvAgain then eventsReadTv()
     if tv.ui.resolved(key) and not tv.ui.available(key) then eventsLeaveTv()
 end sub
 

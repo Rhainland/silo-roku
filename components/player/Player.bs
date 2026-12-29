@@ -1126,10 +1126,9 @@ sub execute(command as Object)
             m.top.getScene().callFunc("connectionRecovery", Val(command.body.diagnostics.headroom_kbps), Val(command.body.diagnostics.clean_played_ms))
         end if
     else if t = "job"
-        handle = api.newHandle(m.top.owner)
-        ' A channel's next start waits for the stop (PlayerChannel.bs).
+        ' A channel's next start waits for the stop (streamStop.bs).
         awaited = inChannel() and command.job.kind = "stop"
-        if awaited then channelStopSent(handle)
+        if awaited then handle = channelStopHandle() else handle = api.newHandle(m.top.owner)
         api.playback.job(command, handle, awaited)
     else if t = "orphanStart"
         api.playback.orphanStart(command, api.newHandle(m.top.owner))

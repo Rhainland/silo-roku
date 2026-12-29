@@ -3409,7 +3409,8 @@ what changed while the connection was away. Frames that arrive during that read
 ask for one more read after it. On a Roku without `roWebSocket`, or while the
 connection is down, the capability is read every two minutes instead. A server
 that refuses the `tv` channel gives Home its watch state as before, and pages
-with the bar read the capability when they open.
+with the bar read the capability when they open. Of several reads, the answer to
+the one asked for last counts.
 
 The guide and the channel player also answer the frames: on a snapshot or
 `tv.guide_changed` the guide's blocks are read again, the lists too when the
@@ -3714,6 +3715,10 @@ the tune's answer.
   meanwhile, and its position is worked out after the wait. A further change
   drops the waiting play at once. A stop that fails, or has no answer within
   15 s, ends the wait: the server then decides whether it admits the stream. A
+  program that ends during the wait is not started: the tune after it says what
+  plays. The wait outlives the player that sent the stop
+  (`components/tv/streamStop.bs`), so it also covers a channel opened right after
+  leaving another, and a change between a scheduled and a live channel. A
   start that got no clear answer (no response, or a `5xx`) holds up
   nothing: the next program, another channel and Back go ahead at once, and
   the request task replays the start and stops the session it finds.

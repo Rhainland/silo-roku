@@ -30,7 +30,7 @@ namespace tests
         sub takesStalls(yes as Dynamic)
             body = { state: "available", allowed: true, supported_modes: ["live"] }
             if yes <> invalid then body.live_stall_reports = yes
-            tv.ui.remember(tv.ui.currentKey(), { ok: true, status: 200, body: body })
+            tv.ui.remember(tv.ui.currentKey(), { ok: true, status: 200, body: body }, tv.ui.ask())
         end sub
 
         ' The body of c0's next heartbeat.

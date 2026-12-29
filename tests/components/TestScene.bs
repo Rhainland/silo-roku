@@ -194,6 +194,7 @@ function sceneLog(_args = invalid as Dynamic) as Object
 end function
 
 function sceneReset(_args = invalid as Dynamic) as Boolean
+    if m.global.hasField("streamStop") then m.global.streamStop = invalid
     m.requests = 0
     m.navHost = invalid
     m.session = invalid

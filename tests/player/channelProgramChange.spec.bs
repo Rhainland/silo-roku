@@ -105,6 +105,25 @@ namespace tests
             m.assertEqual(m.screen(node)[0], "s-3")
         end sub
 
+        @it("leaves a program that ended during the wait to the tune after it")
+        sub _()
+            node = m.playing()
+            node.callFunc("probeAdvance", 60500)
+            m.onAir("c1", "prog-2", "4218", 1, 5000)
+            m.pump()
+            m.readNext()
+            node.callFunc("probeAdvance", 6000)
+            m.stops("s-1")
+            m.assertEqual(m.wire(), ["start", "stop s-1"], "prog-2 is over")
+            m.onAir("c1", "prog-3", "4219", 1)
+            m.pump()
+            m.playable("prog-3", "movie-9", ["4219"])
+            m.pump()
+            m.assertEqual(m.wire(), ["start", "stop s-1", "start"])
+            m.accepts("s-3")
+            m.assertEqual(m.screen(node)[4], "2 · Channel c1 / Program prog-3")
+        end sub
+
         @it("sends the old stop before the new start, and a stop or an answer that comes late changes nothing")
         sub _()
             node = m.playing()

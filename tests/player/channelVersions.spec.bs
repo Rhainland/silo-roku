@@ -107,6 +107,16 @@ namespace tests
             m.near(node.callFunc("probePlace"), 600)
         end sub
 
+        @it("goes back to the channel when a session begun again opens the same version past it")
+        sub _()
+            node = m.chosen()
+            m.started("s-1", { fileId: "new", seconds: 7260, start: 660 })
+            node.callFunc("probePlaying")
+            node.callFunc("probeQuality", "2160p")
+            m.replanned("s-1", { fileId: "new", seconds: 7260, start: 760 })
+            m.near(node.callFunc("probePlace"), 660)
+        end sub
+
         @it("keeps the place in a version the title no longer lists, by the plan's own length")
         sub _()
             node = m.chosen()

@@ -46,32 +46,44 @@ namespace tv.ui
     ' server error, a rate limit, a refused token) says nothing about TV
     ' channels and keeps what was known. Gives whether the entry's showing
     ' changed.
-    function remember(key as String, result as Dynamic) as Boolean
+    function remember(key as String, result as Dynamic, asked as Integer) as Boolean
         if key = "" or not util.isObject(result) then return false
+        ' Several pages and the scene read the capability: an answer asked for
+        ' before the one kept says less.
+        kept = storedGate(key)
+        if kept <> invalid and kept.asked > asked then return false
         shown = false
         if util.isTrue(result.ok)
             shown = tv.api.entryShown(result.body)
         else if not util.isNumber(result.status) or result.status <> 404
             return false
         end if
-        if not shown then return setAvailable(key, false)
+        if not shown then return setAvailable(key, false, false, false, { asked: asked })
         ' stallReports: heartbeats may carry stall totals. liveHevc:
         ' starts may ask for HEVC and HDR. bufferDefault: the
         ' administrator's live buffer in seconds, invalid on a server without
         ' that setting.
-        more = { stallReports: util.isTrue(result.body.live_stall_reports), liveHevc: util.isTrue(result.body.live_hevc), bufferDefault: result.body.live_buffer_default_seconds }
+        more = { stallReports: util.isTrue(result.body.live_stall_reports), liveHevc: util.isTrue(result.body.live_hevc), bufferDefault: result.body.live_buffer_default_seconds, asked: asked }
         return setAvailable(key, true, util.contains(result.body.supported_modes, "live"), util.isTrue(result.body.home_rows), more)
     end function
 
     ' A TV read answered 409 capability_disabled: the entry goes at once.
     function disabled(key as String) as Boolean
-        return setAvailable(key, false)
+        return setAvailable(key, false, false, false, { asked: ask() })
+    end function
+
+    ' The place of a capability read about to be sent among all of them, for
+    ' remember.
+    function ask() as Integer
+        if not m.global.hasField("tvAsked") then m.global.addFields({ tvAsked: 0 })
+        m.global.tvAsked = m.global.tvAsked + 1
+        return m.global.tvAsked
     end function
 
     function setAvailable(key as String, shown as Boolean, live = false as Boolean, homeRows = false as Boolean, more = {} as Object) as Boolean
         before = storedGate(key)
         if not m.global.hasField("tvGate") then m.global.addFields({ tvGate: {} })
-        gate = { key: key, available: shown, live: live, homeRows: homeRows }
+        gate = { key: key, available: shown, live: live, homeRows: homeRows, asked: 0 }
         gate.Append(more)
         m.global.tvGate = gate
         return before = invalid or util.isTrue(before.available) <> shown

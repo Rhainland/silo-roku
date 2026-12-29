@@ -165,6 +165,21 @@ namespace tests
             m.assertFalse(m.isUp(node))
         end sub
 
+        @it("follows the latest read of the viewer's setting, whichever answer comes last")
+        sub _()
+            node = m.watching()
+            reads = []
+            for i = 1 to 2
+                node.callFunc("probePoll")
+                tests.scene.answer(m.one("/api/v2/tv/on-now"), m.nowBody())
+                reads.Push(m.waiting("/api/v2/settings/values/effective").Peek())
+            end for
+            for each entry in [[reads[1], false], [reads[0], true]]
+                tests.scene.answer(entry[0], { items: [{ key: "tv.on_screen_logos", value: entry[1], source: "profile" }] })
+            end for
+            m.assertFalse(m.upAt(node, 905))
+        end sub
+
         @it("makes no node while the setting is off or was never read")
         sub _()
             for each on in [false, invalid]

@@ -131,8 +131,8 @@ sub shellStart()
     ' administrator can turn TV channels on or off. What the last page
     ' learned for this profile shows until the answer.
     m.shellTvKey = tv.ui.currentKey()
-    shellApplyTv()
-    shellSend(tv.api.capabilities(), "onShellTv")
+    shellShowTv()
+    shellAskTv()
     ' The account's profile list, read again each time a page with the bar
     ' starts: the session keeps it and the account's profile limit, which
     ' the avatar menu's profile row follows as it opens
@@ -170,8 +170,19 @@ sub shellPersonalListsRead(result as Dynamic)
     if m.menu <> invalid and m.menuItem = mainShell.barItem.FOR_YOU then m.menu.menu = shellForYouModel()
 end sub
 
+sub shellAskTv()
+    handle = api.newHandle(m.top.owner)
+    handle.addFields({ asked: tv.ui.ask() })
+    handle.observeField("status", "onShellTv")
+    api.send(tv.api.capabilities(), handle)
+end sub
+
+' A page rebuilt after its profile lost Live TV leaves now, not while it
+' starts: that would take it apart under its own first requests.
 sub onShellTv(event as Object)
-    tv.ui.remember(m.shellTvKey, api.resultOf(event.getRoSGNode()))
+    handle = event.getRoSGNode()
+    tv.ui.remember(m.shellTvKey, api.resultOf(handle), handle.asked)
+    shellApplyTv()
 end sub
 
 ' Shows or hides the Live TV tab for what is known of this profile. The
@@ -181,6 +192,12 @@ end sub
 sub shellApplyTv()
     ' A page taken out can still hear the gate.
     if m.top.getScene() = invalid then return
+    shellShowTv()
+    if m.shellSelected = mainShell.barItem.LIVE_TV and tv.ui.resolved(m.shellTvKey) and not tv.ui.available(m.shellTvKey) then nav.switchTab(nav.route.HOME, { bar: true })
+end sub
+
+' The tab alone.
+sub shellShowTv()
     shown = tv.ui.available(m.shellTvKey)
     tabs = m.bar.tabs
     if not util.isObject(tabs) then tabs = {}
@@ -194,7 +211,6 @@ sub shellApplyTv()
         ' The other tabs moved over, and an open menu goes with its tab.
         if m.menu <> invalid and m.menuItem <> mainShell.barItem.AVATAR then m.menu.anchor = m.bar.callFunc("itemCentre", m.menuItem)
     end if
-    if m.shellSelected = mainShell.barItem.LIVE_TV and tv.ui.resolved(m.shellTvKey) and not shown then nav.switchTab(nav.route.HOME, { bar: true })
 end sub
 
 sub shellSend(request as Object, callback as String)
