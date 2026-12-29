@@ -206,6 +206,7 @@ namespace tests
                 m.sheet.model = model
                 m.onScreen(view)
                 card = m.card()
+                if view = "onNow" then m.assertTrue(model.anchor.y < 1080, "the row on screen, not in the list")
                 m.assertTrue(card.left >= model.anchor.x or card.right <= model.anchor.left or model.anchor.x + 450 > 1880, view + " beside it " + FormatJson([card, model.anchor]))
             end for
         end sub

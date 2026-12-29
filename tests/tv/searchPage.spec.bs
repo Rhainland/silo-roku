@@ -103,6 +103,21 @@ namespace tests
             m.assertEqual([card.title, card.name, card.time], ["Late News", "1 Channel l0", tv.time.startText(utc, m.startsAt, now, true, i18n.table())])
         end sub
 
+        @it("reads on while channels found by name fill a page, for the programs after them")
+        sub _()
+            node = m.page()
+            first = m.found(2, 0, 0)
+            first.position.total = 4
+            tests.scene.answer(m.reads().Peek(), first)
+            m.assertEqual([m.reads().Count(), m.reads().Peek().request.query.offset], [2, 2])
+            second = m.found(0, 1, 1)
+            second.position = { offset: 2, total: 9 }
+            tests.scene.answer(m.reads().Peek(), second)
+            m.assertEqual(m.reads().Count(), 2, "programs were reached")
+            rows = node.callFunc("probePage").rows
+            m.assertEqual([rows[0].ids, rows[1].ids, rows[2].ids], [["n0", "n1"], ["o0"], ["l0"]])
+        end sub
+
         @it("has no row for what was not found, and says so when nothing was")
         sub _()
             node = m.page()
@@ -288,61 +303,6 @@ namespace tests
             tests.scene.answer(m.reads().Peek(), m.found(3, 0, 0))
             choice = m.chosen(node, ["down", "OK"])[0]
             m.assertEqual([choice.channel.id, choice.everywhere], ["n0", true])
-        end sub
-
-        @describe("the page beneath")
-
-        @it("shows a later program in the guide, on its channel at its time, from either view")
-        sub _()
-            for each view in ["guide", "onNow"]
-                if view = "guide" then node = m.shown(3) else node = m.onNow(3)
-                node.callFunc("probeType", "late")
-                starts = tv.time.floorTo(tv.time.secondsOf(tv.time.wallMs()), 1800) + 6 * 3600
-                node.callFunc("probeFound", { kind: "program", query: "late", everywhere: false, channel: { id: "c2" }, at: starts })
-                if view = "onNow" then tests.scene.answer(m.one("/api/v2/tv/channels"), m.lineupBody(3))
-                covered = false
-                for i = 1 to 3
-                    for each read in m.waiting("/api/v2/tv/guide")
-                        if tv.time.parseSeconds(read.request.query.start) <= starts and starts < tv.time.parseSeconds(read.request.query.end) then covered = true
-                        tests.scene.answer(read, m.pageBody(read.request, 0, 2))
-                    end for
-                end for
-                now = node.callFunc("probeView")
-                m.assertEqual([now.view, now.focusChannel, now.column, now.gridFocused], ["guide", "c2", false, true], view)
-                m.assertTrue(covered, view + ": the schedule there is read, not the one shown before")
-                m.assertEqual(now.focusAt, starts, view)
-                m.assertTrue(now.viewStart <= starts and starts < now.viewStart + tv.grid.SPAN_SECONDS, view)
-                m.assertEqual(now.selected, "all")
-            end for
-        end sub
-
-        @it("plays a channel found, and leaves its filter when the search went past it")
-        sub _()
-            for each everywhere in [false, true]
-                node = m.shown(3)
-                node.callFunc("probeFilter", "favorites")
-                tests.scene.answer(m.one("/api/v2/tv/channels"), m.lineupBody(1, ["c0"]))
-                node.callFunc("probeType", "two")
-                node.callFunc("probeFound", { kind: "watch", query: "two", everywhere: everywhere, channel: { id: "c2", number: "3", name: "Channel c2", live: false } })
-                m.assertEqual(tests.scene.nav().Peek().params.channel.channelId, "c2")
-                selected = "favorites"
-                if everywhere then selected = "all"
-                m.assertEqual(node.callFunc("probeView").selected, selected)
-                m.assertFalse(node.callFunc("backContext").overlay)
-            end for
-        end sub
-
-        @it("is narrowed to the search, in all channels when that was chosen")
-        sub _()
-            for each everywhere in [false, true]
-                node = m.shown(3)
-                node.callFunc("probeFilter", "favorites")
-                tests.scene.answer(m.one("/api/v2/tv/channels"), m.lineupBody(1, ["c0"]))
-                node.callFunc("probeType", "two")
-                node.callFunc("probeFound", { kind: "list", query: "two", everywhere: everywhere })
-                query = m.one("/api/v2/tv/channels").request.query
-                m.assertEqual([query.q, query.favorites_only = true], ["two", not everywhere])
-            end for
         end sub
     end class
 end namespace

@@ -77,6 +77,12 @@ namespace tests
             node.callFunc("pressKey", "back")
             node.callFunc("pressKey", "right")
             m.assertEqual(node.callFunc("probeLive").hud.selected, "pause")
+            node.callFunc("pressKey", "back")
+            ' Reconnecting, there is no picture to pause.
+            node.callFunc("probeVideo", { state: "buffering" })
+            node.callFunc("pressKey", "right")
+            m.assertEqual(node.callFunc("probeLive").hud.selected, "channels")
+            node.callFunc("probeVideo", { state: "playing" })
             ' A rewind buffers without a picture, and Pause stays where it is.
             node.callFunc("pressKey", "replay")
             node.callFunc("probeSettle")

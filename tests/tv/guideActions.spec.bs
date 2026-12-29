@@ -83,6 +83,23 @@ namespace tests
             m.assertEqual(tests.scene.nav().Peek().params.channel.channelId, "c1")
         end sub
 
+        @it("reads nothing more once it is covered or taken out")
+        sub _()
+            for each way in ["onHide", "onRelease"]
+                node = m.opened()
+                tests.scene.answer(m.one("/api/v2/tv/channels"), m.lineupBody(3))
+                for each entry in m.waiting("/api/v2/settings/values/effective")
+                    tests.scene.fail(entry)
+                end for
+                timers = [node.findNode("settingsTimer"), node.findNode("holdTimer"), node.findNode("descriptionTimer"), node.findNode("nowTimer")]
+                m.assertEqual(timers[0].control, "start", "the settings are asked for again")
+                if way = "onHide" then node.callFunc("onHide", invalid) else node.callFunc("onRelease")
+                for each timer in timers
+                    m.assertNotEqual(timer.control, "start", way + " " + timer.id)
+                end for
+            end for
+        end sub
+
         @it("moves the guide a screen of time with the clock menu and returns to the current program")
         sub _()
             node = m.shown(3)
@@ -93,8 +110,8 @@ namespace tests
             m.assertEqual([sheet.selected, sheet.rows[1].key, sheet.rows[2].key], ["now", "earlier", "later"])
             node.callFunc("probeChoose", "later")
             after = node.callFunc("probeView")
-            m.assertEqual([after.gridFocused, after.focusChannel, after.viewStart], [true, initial.focusChannel, initial.viewStart + tv.grid.SPAN_SECONDS])
-            node.callFunc("pressKey", "up")
+            m.assertEqual([after.nowFocused, after.focusChannel, after.viewStart], [true, initial.focusChannel, initial.viewStart + tv.grid.SPAN_SECONDS])
+            ' Focus is back on the clock, for another step.
             node.callFunc("pressKey", "OK")
             node.callFunc("probeChoose", "now")
             m.assertEqual(node.callFunc("probeView").viewStart, initial.viewStart)

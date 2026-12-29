@@ -3,11 +3,9 @@
      logo and has a Task look at its pixels, one logo at a time. -->
 <component name="LogoTints" extends="Node">
     <interface>
-        <!-- tintOf(logo): its colour, or "" while it is not known, which it then
-             finds out, and for a logo that has none. -->
+        <!-- tintOf(logo): its colour, "" for a logo that has none, or, while it
+             is not known, a node whose tint field gets it. -->
         <function name="tintOf" />
-        <!-- The logo whose colour has just been found. -->
-        <field id="done" type="string" alwaysNotify="true" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/tv/LogoTints.bs" />
 </component>

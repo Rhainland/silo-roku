@@ -192,7 +192,7 @@ end sub
 ' the tab that goes.
 sub shellApplyTv()
     ' A page taken out can still hear the gate.
-    if m.top.getScene() = invalid then return
+    if m.top.getParent() = invalid then return
     shellShowTv()
     if m.shellSelected = mainShell.barItem.LIVE_TV and tv.ui.resolved(m.shellTvKey) and not tv.ui.available(m.shellTvKey) then nav.switchTab(nav.route.HOME, { bar: m.bar.isInFocusChain() or (m.menu <> invalid and m.menu.isInFocusChain()) })
 end sub

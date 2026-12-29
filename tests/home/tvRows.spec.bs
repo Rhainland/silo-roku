@@ -121,6 +121,23 @@ namespace tests
             m.assertTrue(tests.scene.last("/api/v2/tv/on-now").handle.isSameNode(read.handle))
         end sub
 
+        @it("reads nothing more once a tab chosen in the bar takes the page out")
+        sub _()
+            home = m.opened()
+            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), { sections: [] })
+            tests.scene.answer(m.readRows(), { items: [{ id: "s", source: "favorites", item_limit: 2, available: true }] })
+            tests.scene.answer(tests.scene.last("/api/v2/tv/on-now"), m.cards())
+            timer = home.findNode("rows").findNode("tvRowTimer")
+            m.assertEqual(timer.control, "start")
+            home.callFunc("onRelease")
+            m.top.removeChild(home)
+            m.assertEqual(timer.control, "stop")
+            count = tests.scene.sent().Count()
+            tv.ui.setAvailable(tv.ui.currentKey(), false, false)
+            tv.ui.setAvailable(tv.ui.currentKey(), true, true)
+            m.assertEqual(tests.scene.sent().Count(), count)
+        end sub
+
         @it("opens a chosen station or shelf once, also when it changes later")
         sub _()
             home = m.opened()

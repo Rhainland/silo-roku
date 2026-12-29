@@ -12,6 +12,8 @@ import "pkg:/source/tv/ui.bs"
 ' A request's own time: after it the server decides whether it admits the
 ' stream.
 const STREAM_STOP_WAIT_MS = 15000
+' A title waits no longer than this for the stop of a channel just left.
+const TITLE_STOP_WAIT_MS = 2000
 
 ' A handle for the request that stops a channel's stream. No screen owns it,
 ' so none takes its answer along when it closes. now is this device's clock.

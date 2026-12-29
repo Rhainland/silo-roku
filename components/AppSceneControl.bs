@@ -42,12 +42,14 @@ sub controlInit()
     m.controlTimer = m.top.findNode("controlTimer")
     m.controlTimer.observeField("fire", "onControlTick")
     m.controlPollTimer = m.top.findNode("controlPollTimer")
+    m.controlStopTimer = m.top.findNode("controlStopTimer")
     m.controlLaunchTimer = m.top.findNode("controlLaunchTimer")
     m.remoteNotice = m.top.findNode("remoteNotice")
     m.remoteNoticeTimer = m.top.findNode("remoteNoticeTimer")
     m.remoteNoticeTimer.observeField("fire", "onRemoteNoticeTimer")
     #if handoff
         m.controlPollTimer.observeField("fire", "onControlPoll")
+        m.controlStopTimer.observeField("fire", "controlBorrow")
         m.controlLaunchTimer.observeField("fire", "onControlLaunchTimeout")
     #end if
 end sub
@@ -919,7 +921,14 @@ end function
         end if
         controlTransitionProgress(pending.controllerId, pending.requestId)
         controlStopPlayer()
-        if streamStopWait(tv.time.wallMs(), "controlBorrow") <> invalid then return
+        now = tv.time.wallMs()
+        until = streamStopWait(now, "controlBorrow", TITLE_STOP_WAIT_MS)
+        if until <> invalid
+            m.controlStopTimer.duration = (until - now) / 1000
+            m.controlStopTimer.control = "start"
+            return
+        end if
+        m.controlStopTimer.control = "stop"
         handle = api.newHandle(CONTROL_OWNER)
         handle.observeField("status", "onControlBorrowed")
         pending.handle = handle
@@ -979,6 +988,7 @@ end function
         controlCancelTransition(pending.controllerId, pending.requestId)
         m.remote.handoff = invalid
         m.controlPollTimer.control = "stop"
+        m.controlStopTimer.control = "stop"
         if pending.handle <> invalid then pending.handle.unobserveField("status")
         ' A start still in flight is withdrawn by its key.
         if pending.handoffId <> ""

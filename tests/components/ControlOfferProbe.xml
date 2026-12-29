@@ -21,6 +21,7 @@
              a command, or an offer that is then approved. -->
         <function name="probeLive" />
         <function name="probeStopAnswered" />
+        <function name="probeStopLate" />
         <function name="surfOpen" />
         <function name="surfChannel" />
         <function name="surfClose" />

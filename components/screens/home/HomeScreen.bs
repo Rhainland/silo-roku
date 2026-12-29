@@ -101,6 +101,15 @@ sub onHide()
     hideHeroTranslation()
 end sub
 
+' A tab chosen in the bar takes the page out without hiding it first.
+sub onRelease()
+    m.refreshTimer.control = "stop"
+    m.launchTimer.control = "stop"
+    m.rows.callFunc("cancelQuietRefresh")
+    cancelHomeTvRead()
+    hideHeroTranslation()
+end sub
+
 sub onPressure(_level as String)
     nav.textures.detach(m.textures)
 end sub
@@ -327,7 +336,7 @@ sub clearHomeTv()
 end sub
 
 sub onHomeTvGate()
-    if m.top.getScene() = invalid or not m.top.visible or m.source.surface <> "home" then return
+    if m.top.getParent() = invalid or not m.top.visible or m.source.surface <> "home" then return
     if not homeTvAllowed()
         clearHomeTv()
         return

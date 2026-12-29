@@ -303,27 +303,30 @@ function playerWord(event as Object) as Dynamic
 end function
 
 sub onHide()
+    m.covered = true
+    goQuiet()
+    releasePictures()
+end sub
+
+' A tab chosen in the bar takes the page out without hiding it first.
+sub onRelease()
+    m.covered = true
+    goQuiet()
+end sub
+
+' Nothing more is read, shown or played.
+sub goQuiet()
     keyRepeatStop()
+    dropHold()
     closeSearch()
     dropSheet()
     tvCancelStation()
     stopDescribing()
-    m.covered = true
     endSearchCheck(m.searchCheck)
     surfStop()
     m.nowTimer.control = "stop"
     m.eventsTimer.control = "stop"
-    tvSocketClose()
-    releasePictures()
-end sub
-
-sub onRelease()
-    keyRepeatStop()
-    closeSearch()
-    endSearchCheck(m.searchCheck)
-    surfStop()
-    m.nowTimer.control = "stop"
-    m.eventsTimer.control = "stop"
+    m.settingsTimer.control = "stop"
     tvSocketClose()
 end sub
 
@@ -1778,12 +1781,15 @@ sub onSearchChoice()
         shellFocusContent()
         return
     end if
-    ' The page goes where the choice is, past its own filter if that hides it.
-    if choice.everywhere and m.chosenFilter <> invalid then setFilter(invalid)
     if choice.kind = "watch"
+        ' The page keeps the channels it had.
         shellFocusContent()
         watchChannel(choice.channel)
     else
+        ' The guide shows the program, past a search or a filter that hides it.
+        filter = invalid
+        if not choice.everywhere then filter = tv.view.filterOf(tv.view.filterKey(m.chosenFilter))
+        if searchTerm() <> "" or (choice.everywhere and m.chosenFilter <> invalid) then setFilter(filter)
         showProgram(choice.channel.id, choice.at)
     end if
 end sub
@@ -1921,7 +1927,7 @@ end sub
 function menuAnchor(cell as Dynamic) as Object
     if onNowView()
         x = 100 + 440 * (m.onIndex mod tv.onNow.COLUMNS)
-        return { left: x - 14, x: x + 416, y: 214 + 395 * ((m.onIndex - m.onTop) \ tv.onNow.COLUMNS) }
+        return { left: x - 14, x: x + 416, y: 214 + 395 * (m.onIndex \ tv.onNow.COLUMNS - m.onTop) }
     end if
     y = theme.tv.GRID_TOP + (m.focusRow - m.rowTop) * theme.tv.ROW_PITCH
     if m.column or cell = invalid then return { left: 80, x: 478, y: y }
@@ -2117,9 +2123,10 @@ sub onSheetChosen()
             jumpNow()
         else
             m.column = false
-            focusZone(ZONE_GRID)
             if choice = "earlier" then gridKey("rewind") else gridKey("fastforward")
         end if
+        ' Back to the button, for another step.
+        focusZone(ZONE_NOW)
     else if kind = "filters"
         closeSheet()
         if choice = tv.view.FILTER_MANAGE

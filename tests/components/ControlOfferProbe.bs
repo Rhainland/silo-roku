@@ -106,6 +106,7 @@ function probeLive(input as Object) as Object
     m.live = true
     m.sent = []
     m.controlPollTimer = CreateObject("roSGNode", "Timer")
+    m.controlStopTimer = CreateObject("roSGNode", "Timer")
     m.controlLaunchTimer = CreateObject("roSGNode", "Timer")
     m.controlTimer = CreateObject("roSGNode", "Timer")
     task = CreateObject("roSGNode", "Node")
@@ -148,6 +149,16 @@ function probeStopAnswered(_args = invalid as Dynamic) as Object
     return m.sent
 end function
 
+' The live channel's stop has been out for ms without an answer, and the timer
+' set for it fires. Gives { sent, wait: that timer's seconds }.
+function probeStopLate(ms as Integer) as Object
+    wait = m.controlStopTimer.duration
+    m.stopHandle.sentAt = tv.time.wallMs() - ms
+    controlBorrow()
+    m.global.streamStop = invalid
+    return { sent: m.sent, wait: wait }
+end function
+
 function probeOffer(input as Object) as Object
     m.party = util.isTrue(input.party)
     task = CreateObject("roSGNode", "Node")
@@ -181,6 +192,7 @@ function probeApproval(input as Object) as Object
     m.party = false
     m.sent = []
     m.controlPollTimer = CreateObject("roSGNode", "Timer")
+    m.controlStopTimer = CreateObject("roSGNode", "Timer")
     m.controlLaunchTimer = CreateObject("roSGNode", "Timer")
     task = CreateObject("roSGNode", "Node")
     task.addField("command", "assocarray", false)

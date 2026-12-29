@@ -3397,7 +3397,7 @@ and the title has room. Pictures show in the hero, program details and On Now.
   names what is on now, whatever time the grid shows; the block holding now
   is read for that. Rewind and Fast Forward move two hours, a screen of time.
   OK on the clock opens Now, Earlier, Later and Cancel. Cancel
-  returns focus to the clock. Replay or selecting Now jumps to the current
+  or any choice returns focus to the clock. Replay or selecting Now jumps to the current
   program. Its selection advances when the program changes, including within
   one half hour.
   Choosing a past or future slot keeps that instant selected.

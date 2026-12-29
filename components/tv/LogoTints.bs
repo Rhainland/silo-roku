@@ -8,23 +8,30 @@ const WAITING_KEPT = 16
 
 sub init()
     m.known = {}
+    ' The node that hears about each logo not looked at yet.
+    m.answers = {}
     m.waiting = []
     m.logo = ""
     m.download = invalid
     m.task = invalid
 end sub
 
-function tintOf(logo as String) as String
+function tintOf(logo as String) as Dynamic
     known = m.known[logo]
     if known <> invalid then return known
-    if logo = m.logo then return ""
+    if m.answers[logo] = invalid
+        m.answers[logo] = CreateObject("roSGNode", "Node")
+        m.answers[logo].addFields({ tint: "" })
+    end if
+    answer = m.answers[logo]
+    if logo = m.logo then return answer
     for i = m.waiting.Count() - 1 to 0 step -1
         if m.waiting[i] = logo then m.waiting.Delete(i)
     end for
     m.waiting.Push(logo)
-    if m.waiting.Count() > WAITING_KEPT then m.waiting.Shift()
+    if m.waiting.Count() > WAITING_KEPT then m.answers.Delete(m.waiting.Shift())
     nextLogo()
-    return ""
+    return answer
 end function
 
 sub nextLogo()
@@ -61,6 +68,8 @@ sub found(tint as String)
     m.logo = ""
     if m.known.Count() >= LOGOS_KEPT then m.known = {}
     m.known[logo] = tint
-    if tint <> "" then m.top.done = logo
+    answer = m.answers[logo]
+    m.answers.Delete(logo)
+    if answer <> invalid then answer.tint = tint
     nextLogo()
 end sub

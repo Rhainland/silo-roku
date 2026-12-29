@@ -159,6 +159,7 @@
         <Timer id="controlTimer" repeat="true" duration="0.5" />
         <!-- A handoff's next poll, and the wait for a launch after one. -->
         <Timer id="controlPollTimer" repeat="false" />
+        <Timer id="controlStopTimer" repeat="false" />
         <Timer id="controlLaunchTimer" repeat="false" duration="60" />
         <!-- "<phone> connected" over every screen for a few seconds
              (docs/silocontrol.md section 4.2), and a screen's showNotice;

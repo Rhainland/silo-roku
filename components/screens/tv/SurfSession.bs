@@ -1354,7 +1354,7 @@ end sub
 ' nothing plays. Never Full Guide, which closes the channel.
 function liveEntry(buttons as Object) as String
     if buttons[0].key = "retry" then return "retry"
-    if not m.stream.failed and (m.stream.playing or m.stream.asleep or m.stream.seen) then return "pause"
+    if not m.stream.failed and (m.stream.playing or m.stream.asleep) then return "pause"
     return "channels"
 end function
 
