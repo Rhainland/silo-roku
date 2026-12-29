@@ -665,9 +665,7 @@ namespace playback.session
             endSession(state, env, out, "paused_timeout")
         else if kind = "installationChanged"
             restart(state, env, out, { refreshCapabilities: true })
-        else if kind = "notFound"
-            restart(state, env, out, { sessionEnded: true })
-        else if kind = "conflict" or kind = "idempotencyConflict" or mutation.reconnect
+        else if kind = "notFound" or kind = "conflict" or kind = "idempotencyConflict" or mutation.reconnect
             restart(state, env, out, {})
         else if request.op = "seek_reanchor"
             seekFailed(state, request.position, playback.recovery.REANCHOR_FAILED, kind, env, out)
@@ -731,7 +729,7 @@ namespace playback.session
         else if kind = "notFound"
             ' The session ended (expiry, a server stop, a restart without Redis).
             ' Android counts this as a failed post; Roku starts again (plan section 5).
-            restart(state, env, out, { sessionEnded: true })
+            restart(state, env, out, {})
         else if kind = "ended"
             endSession(state, env, out, "session_ended")
         else if kind = "pausedTimeout"
@@ -758,7 +756,7 @@ namespace playback.session
         end if
         a = state.attempt
         if a = invalid or not playback.values.isText(a.sessionId)
-            restart(state, env, out, { sessionEnded: true })
+            restart(state, env, out, {})
             return
         end if
         probe = { load: state.plan.load, sequence: invalid }
@@ -806,7 +804,7 @@ namespace playback.session
             return true
         end if
         out.Push({ type: "log", level: "info", message: "the server did not end the session the media did; starting again", fields: { kind: kind } })
-        restart(state, env, out, { sessionEnded: true })
+        restart(state, env, out, {})
         return true
     end function
 
@@ -1575,7 +1573,11 @@ namespace playback.session
 
     sub send(state as Object, request as Object, env as Object, out as Object)
         if request.op = "play"
-            retire(state, env, out, not util.isTrue(request.sessionEnded))
+            ' Also a session the server answered 404 for: after its restart it
+            ' forgets the session but counts its stream until the stop, and
+            ' would refuse this start at the account's limit. One that is
+            ' really gone answers the stop 404 too, which ends the job.
+            retire(state, env, out, true)
             beginAttempt(state, request, env, out)
             return
         end if
@@ -2046,7 +2048,6 @@ namespace playback.session
         apply(state, playback.buffering.feed(state.buffering, { type: "new_attempt" }, env.now()), env, out)
         request.stereoAacRestart = a.stereoAacRestart or util.isTrue(options.stereoAacRestart)
         request.refreshCapabilities = util.isTrue(options.refreshCapabilities)
-        request.sessionEnded = util.isTrue(options.sessionEnded)
         submit(state, request, env, out)
     end sub
 
@@ -2067,7 +2068,6 @@ namespace playback.session
         request.Delete("estimate")
         request.requestedAt = invalid
         request.restarts = 0
-        request.sessionEnded = false
         request.refreshCapabilities = false
         if state.plan <> invalid
             request.startPosition = state.player.position

@@ -1,5 +1,10 @@
 ' Task thread only: it reads and writes files with roBitmap.
 namespace tv.whiteLogo
+    ' Roku keeps draw calls until Finish() and drops the whole picture, without
+    ' an error, past 32,768 of them (seen on a 55R625, Roku OS 16.0.4). Soft
+    ' edges need more, so they are finished in batches.
+    const DRAWS_PER_FINISH = 8192
+
     ' Draws each row's runs of equal alpha in white. AlphaEnable false writes a
     ' colour as it is, over the clear bitmap.
     function make(path as String, out as String) as Boolean
@@ -10,13 +15,18 @@ namespace tv.whiteLogo
         white = CreateObject("roBitmap", { width: width, height: height, AlphaEnable: false })
         if white = invalid then return false
         white.Clear(0)
+        draws = 0
         for y = 0 to height - 1
             pixels = source.GetByteArray(0, y, width, 1)
             start = 0
             for x = 1 to width
                 alpha = pixels[start * 4 + 3]
                 if x = width or pixels[x * 4 + 3] <> alpha
-                    if alpha > 0 then white.DrawRect(start, y, x - start, 1, &hFFFFFF00 or alpha)
+                    if alpha > 0
+                        white.DrawRect(start, y, x - start, 1, &hFFFFFF00 or alpha)
+                        draws = draws + 1
+                        if draws mod DRAWS_PER_FINISH = 0 then white.Finish()
+                    end if
                     start = x
                 end if
             end for

@@ -59,10 +59,14 @@ namespace tests
             m.assertEqual([hud.channel, hud.selected], ["3 · Channel c2", "channelUp"])
         end sub
 
-        @it("opens on Full Guide for a channel chosen another way")
+        @it("starts on Channels while tuning and on Pause over the picture, never on Full Guide, which closes the channel")
         sub _()
             node = m.playing()
-            m.assertEqual(node.callFunc("probeLive").hud.selected, "guide")
+            m.assertEqual(node.callFunc("probeLive").hud.selected, "channels")
+            node.callFunc("pressKey", "back")
+            node.callFunc("pressKey", "OK")
+            view = node.callFunc("probeLive")
+            m.assertEqual([view.open, view.hud.shown, view.hud.selected], [true, true, "pause"])
         end sub
 
         @it("shows no live mark beside a channel that is not tuned yet")

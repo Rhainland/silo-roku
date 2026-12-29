@@ -3603,6 +3603,9 @@ the rules in `source/tv/live.bs`.
   paused, tuning or failed, Back leaves at once.
 - OK reveals the controls, in the order of the Apple TV player: Pause and Go
   to live, then the channel arrows, Full Guide, Channels, History and Close.
+  Pause is selected first, or Channels when there is nothing to pause or while
+  a channel is tuning, as on Apple TV. Full Guide is never preselected, since
+  pressing it closes the channel.
 - Down, or Left with controls hidden, opens Channels at the playing station.
   The waveform marks it independently of focus. Left from a row reaches
   the filter and search controls. Search opens the native keyboard and
@@ -4729,11 +4732,13 @@ would then appear in URLs that proxies and server logs may record.
   the network task, which replays an uncertain start up to five times to
   find it. Back closes the player at once when its start got no clear answer
   (no response, or a `5xx`), and that start goes the same way; a start that
-  may still be answered is waited for. A session the client gave up because
-  the server no longer had it (a replan or progress post answered `404` or
-  `410`, or the player started a new attempt in its place) is never stopped later: the server would
-  rebuild it from its stored attempt and write its last progress over the
-  newer session's position (hardware run 8, T2c). Nor is a start the
+  may still be answered is waited for. A session the
+  server no longer holds (a replan or progress post answers `404`) is stopped
+  once, before the new attempt starts: a restarted server still counts its
+  stream until that stop arrives, and would refuse the new attempt on an
+  account limited to one stream. It is never stopped later: the server would
+  rebuild the session from its stored attempt and write that attempt's last
+  progress over the newer session's position (hardware run 8, T2c). Nor is a start the
   player gave up for a newer attempt replayed, whatever its answer was, nor
   one that Back let go of once the viewer starts the same title again: a
   session it did create is left to the server's expiry (hardware run 9,
@@ -4801,9 +4806,9 @@ throughout: its first `track_change` goes at once, and when the plan that
 brings fails again (a drop, or a stall), the next waits protocol section
 6.2's delay (1 s doubling to 15 s). A `track_change` the server does not
 answer is replayed on the same schedule: an answer of no response, `5xx`,
-`408`, or `429` waits for the next try, and a `404` (a server restart lost
-the session) starts a new attempt at the position. Two minutes after the
-outage began, without a load that has played since, the client shows "Can't
+`408`, or `429` waits for the next try, and a `404` (such as after a server
+restart) stops the lost session, then starts a new attempt at the position. Two
+minutes after the outage began, without a load that has played since, the client shows "Can't
 reach the server" with Retry, whatever its reconnects are doing then: a try
 waiting, a replan the server has not answered, or a load that is not on the
 `Video` node yet or still buffers (its media restarting the stall timeout).

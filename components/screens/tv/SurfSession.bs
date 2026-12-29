@@ -120,7 +120,7 @@ sub surfStart(channel as Object)
     s.refused = invalid
     cancelStep()
     ' A press on a channel button leaves the selection there, for the next.
-    if not util.contains(["channelDown", "channelUp"], util.text(s.selected)) then s.selected = "guide"
+    if not util.contains(["channelDown", "channelUp"], util.text(s.selected)) then s.selected = "channels"
     s.show = true
     s.hideAt = tv.time.wallMs() + 4000
     m.hud.setFocus(true)
@@ -1024,7 +1024,7 @@ sub showLiveHud()
     for each button in s.buttons
         if s.selected = button.key then found = true
     end for
-    if not found then s.selected = "guide"
+    if not found then s.selected = liveEntry(s.buttons)
     title = s.program
     station = s.channel
     mark = s.mark
@@ -1078,6 +1078,14 @@ sub raiseCaptions()
     if raised then area = { mode: "override", x: 160, y: 340, width: 1600, height: 290, scaleFonts: "off" }
     m.liveVideo.captionRenderArea = area
 end sub
+
+' The button the controls open on, as on Apple TV: Pause, or Channels while
+' there is nothing to pause. Never Full Guide, which closes the channel.
+function liveEntry(buttons as Object) as String
+    first = buttons[0].key
+    if first = "pause" or first = "retry" then return first
+    return "channels"
+end function
 
 function liveButtons() as Object
     s = m.stream

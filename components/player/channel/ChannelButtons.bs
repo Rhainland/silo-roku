@@ -50,7 +50,7 @@ sub drawChannelHeading(nodes as Object, model as Object, clearance = 0 as Intege
     nodes.following.setFields({ width: 1600 - clearance, text: model.following })
 end sub
 
-function newChannelButton(layer as Object, key as String, text as String, maxWidth = 320 as Integer) as Object
+function newChannelButton(layer as Object, key as String, text as String, maxWidth = 400 as Integer) as Object
     group = layer.createChild("Group")
     fill = group.createChild("Poster")
     ring = group.createChild("Poster")

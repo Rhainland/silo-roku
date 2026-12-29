@@ -445,9 +445,8 @@ namespace playback.worker
     ' --- Starts that outlive their player ---------------------------------------
 
     ' A player's newer attempt means its reducer has settled every earlier
-    ' start of that player: it handed over the stops of their sessions,
-    ' learned they had ended (restart() after a session the server lost),
-    ' or gave up a start whose answer stayed uncertain (an error after its
+    ' start of that player: it handed over the stops of their sessions, or
+    ' gave up a start whose answer stayed uncertain (an error after its
     ' replays, then Retry or Try Anyway). None is stopped or replayed here.
     ' Replaying a superseded start once its player had left created a session
     ' only to stop it without a sample (hardware run 9, T3d), which could

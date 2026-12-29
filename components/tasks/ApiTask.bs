@@ -63,6 +63,9 @@ sub setup()
     m.identities = {}
     m.files = CreateObject("roFileSystem")
     m.fileCount = 0
+    ' Roku keeps a decoded picture under its file's name past the app's exit,
+    ' so no launch uses a name of the one before.
+    m.downloadName = DOWNLOAD_DIR + "/" + CreateObject("roDeviceInfo").GetRandomUUID() + "-"
     m.downloads = []
     clearBodyFiles()
     ' The worker's clock is never reset: its jobs keep absolute times.
@@ -439,7 +442,7 @@ sub start(request as Object)
         name = BODY_DIR + "/" + m.fileCount.ToStr()
         entry.responseFile = name + ".response"
         if mode = "download"
-            entry.responseFile = DOWNLOAD_DIR + "/" + m.fileCount.ToStr() + "." + request.download
+            entry.responseFile = m.downloadName + m.fileCount.ToStr() + "." + request.download
             entry.keep = true
             entry.budget = downloadBudget(request)
             issued = transfer.AsyncGetToFile(entry.responseFile)

@@ -72,7 +72,7 @@ namespace tests
         @it("steps from live to scheduled at a lineup boundary and drops a step when the channel list opens")
         sub _()
             m.tune()
-            for each key in ["left", "left", "OK"]
+            for each key in ["left", "left", "left", "OK"]
                 m.guide.callFunc("pressKey", key)
             end for
             m.guide.callFunc("probeSettle")
@@ -148,7 +148,6 @@ namespace tests
         @it("stops playback when the drawer's station read denies TV access")
         sub _()
             m.tune()
-            m.guide.callFunc("pressKey", "right")
             m.guide.callFunc("pressKey", "OK")
             m.refuse(m.one("/api/v2/tv/on-now"), 409, "capability_disabled")
             m.assertFalse(tv.ui.available("https://media.example.com|p-1"))
