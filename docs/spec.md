@@ -3330,11 +3330,16 @@ hours. A red line tracks the server clock. It runs behind the programs, as on
 Apple TV: it shows between cells and through their fill, never over a title or
 the cell in focus. The hero gives the channel, time,
 title, available details, an overview when space allows and the following
-program. It uses the summaries the guide page carries (`include=summary`), and
-the schedule's own text on the low memory tier, which reads the guide without
-them. A program cell is text only on every channel, as on Apple TV, so the
-rows match and the title has the space. Pictures show in the hero, program
-details and On Now.
+program. The overview has two lines when nothing follows. It uses the summaries
+the guide page carries (`include=summary`), and the schedule's own text on the
+low memory tier, which reads the guide without them. A live program without a
+summary has its description in `GET /tv/programs/{id}` alone: the hero reads it
+once focus has rested on the program for 0.3 s, and drops the read when focus
+moves on. The page keeps the last 200 for the hero and the details, and an
+empty line holds the place of one on its way. The picture has rounded corners
+where the cards' pictures do. A program cell is text only on every channel, as
+on Apple TV, so the rows match and the title has the space. Pictures show in
+the hero, program details and On Now.
 
 - The grid is the app's own, not Roku's `TimeGrid` node: `TimeGrid` places its
   now-bar by the device's clock and writes its times in the device's zone,
@@ -3381,11 +3386,16 @@ details and On Now.
   the row in its place. In a lineup longer than a page nothing shows until the
   settings name that channel and the part of the lineup around it is read, for
   ten seconds at most.
+- Program details show the channel's tile, "On now" and a progress bar while
+  the program is on, what follows it, and its picture or, without one and until
+  it has loaded, the channel's plate. The bar stands as it was when the details
+  opened.
 - Program details show the summary's overview at once, with Watch channel,
   the favorite toggle and Open in library, then the catalog item's whole
   description (the summary names the item). For a program read without a
   summary they show what the guide knows, then read `GET /tv/programs/{id}`
-  for `media_item_id`, then the item. A failed item read leaves the
+  for `media_item_id`, then the item. A program without an item shows the
+  description of that answer, if it has one. A failed item read leaves the
   summary's text.
 - Favorites (`PUT`/`DELETE /tv/favorites/{id}`) show at once and are put back
   if the write fails. A collection is hidden from the options menu or the

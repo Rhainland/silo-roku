@@ -5,11 +5,17 @@ import "pkg:/components/tv/keyRepeat.bs"
 import "pkg:/components/tv/programMark.bs"
 import "pkg:/source/tv/brand.bs"
 import "pkg:/source/tv/icons.bs"
+import "pkg:/source/platform/client.bs"
 import "pkg:/source/util/i18n.bs"
 import "pkg:/source/util/speech.bs"
 import "pkg:/source/util/values.bs"
 
 const LINE_HEIGHT = 34
+const ART_WIDTH = 208
+const ART_HEIGHT = 117
+const TILE_SIZE = 40
+const PLATE_TILE_SIZE = 56
+const BAR_HEIGHT = 6
 const LINE_COLOR = "0xEDEDEDBF"
 const DETAIL_COLOR = "0xEDEDED9E"
 const DETAIL_ON_FOCUS = "0x0000009E"
@@ -21,13 +27,25 @@ sub init()
     m.eyebrow = m.top.findNode("eyebrow")
     m.eyebrow.setFields({ font: theme.font(theme.textStyle.MENU_SECTION), color: DETAIL_COLOR })
     m.picture = m.top.findNode("picture")
-    m.picture.setFields({ width: 208, height: 117, loadWidth: 208, loadHeight: 117 })
+    m.picture.setFields({ width: ART_WIDTH, height: ART_HEIGHT, loadWidth: ART_WIDTH, loadHeight: ART_HEIGHT })
+    ' Rounded where the cards' pictures are (tv.onNowCard).
+    if theme.ambientWash(platform.current().memory.tier = "low") then theme.attachEffect(m.picture, theme.roundedEffect([theme.size.CARD_RADIUS]))
+    m.plate = m.top.findNode("plate")
+    ' Made for the first model with one: the channel's tile and the badge.
+    m.tile = invalid
+    m.badge = invalid
     m.heading = m.top.findNode("heading")
-    m.heading.setFields({ font: theme.font(theme.textStyle.DIALOG_TITLE), color: theme.color.TEXT, wrap: true, maxLines: 2 })
+    m.heading.setFields({ font: theme.font(theme.textStyle.DIALOG_TITLE), color: theme.color.TEXT, wrap: true, maxLines: 2, lineSpacing: 0 })
     m.mark = invalid
     m.lineLayer = m.top.findNode("lines")
     m.body = m.top.findNode("body")
     m.body.setFields({ font: theme.font(theme.textStyle.SETTINGS_VALUE), color: LINE_COLOR, maxLines: theme.tv.SHEET_BODY_LINES, lineSpacing: 4 })
+    m.track = m.top.findNode("track")
+    m.track.setFields({ height: BAR_HEIGHT, color: "0xFFFFFF42" })
+    m.elapsed = m.top.findNode("elapsed")
+    m.elapsed.height = BAR_HEIGHT
+    m.following = m.top.findNode("next")
+    m.following.setFields({ font: theme.font(theme.textStyle.SETTINGS_VALUE), color: DETAIL_COLOR, height: LINE_HEIGHT })
     m.rowLayer = m.top.findNode("rows")
     ' The pool of row nodes, { group, fill, title, detail, value }; the
     ' model's rows; the highlighted one and the first one in view.
@@ -49,19 +67,25 @@ sub layout()
     m.passive = util.isTrue(model.passive)
     headWidth = inner
     m.picture.visible = util.text(model.art) <> ""
-    if m.picture.visible
-        m.picture.translation = [theme.tv.SHEET_WIDTH - theme.tv.SHEET_PADDING - 208, y]
+    pictured = m.picture.visible or util.isTrue(model.plate)
+    drawPlate(model, y)
+    if pictured
+        m.picture.translation = [theme.tv.SHEET_WIDTH - theme.tv.SHEET_PADDING - ART_WIDTH, y]
         mode = "scaleToZoom"
         if util.isTrue(model.portrait) then mode = "scaleToFit"
         m.picture.loadDisplayMode = mode
-        headWidth = inner - 232
+        headWidth = inner - ART_WIDTH - 24
     end if
     m.picture.uri = util.text(model.art)
     eyebrow = util.text(model.eyebrow)
     m.eyebrow.visible = eyebrow <> ""
+    indent = drawTile(model.tile, y)
     if eyebrow <> ""
-        m.eyebrow.setFields({ text: eyebrow, width: headWidth, translation: [theme.tv.SHEET_PADDING, y] })
+        height = 0
+        if indent > 0 then height = TILE_SIZE
+        m.eyebrow.setFields({ text: eyebrow, width: headWidth - indent, height: height, vertAlign: "center", translation: [theme.tv.SHEET_PADDING + indent, y] })
         y = y + 30
+        if indent > 0 then y = y + 18
     end if
     m.heading.setFields({ text: util.text(model.title), width: headWidth, translation: [theme.tv.SHEET_PADDING, y] })
     m.heading.visible = m.heading.text <> ""
@@ -70,17 +94,35 @@ sub layout()
     m.lineLayer.removeChildrenIndex(m.lineLayer.getChildCount(), 0)
     spoken = [eyebrow, util.text(model.title)]
     if model.mark <> invalid then spoken.Push(model.mark.text)
+    badge = util.text(model.badge)
+    if m.badge <> invalid then m.badge.group.visible = false
     if type(model.lines) = "roArray"
-        for each line in model.lines
-            if util.text(line) <> ""
+        for i = 0 to model.lines.Count() - 1
+            line = util.text(model.lines[i])
+            if line <> ""
+                indent = 0
+                if badge <> "" and i = model.lines.Count() - 1
+                    indent = drawBadge(badge, y)
+                    spoken.Push(badge)
+                end if
                 label = m.lineLayer.createChild("Label")
-                label.setFields({ text: line, font: theme.font(theme.textStyle.SETTINGS_VALUE), color: LINE_COLOR, width: headWidth, height: LINE_HEIGHT, vertAlign: "center", translation: [theme.tv.SHEET_PADDING, y] })
+                label.setFields({ text: line, font: theme.font(theme.textStyle.SETTINGS_VALUE), color: LINE_COLOR, width: headWidth - indent, height: LINE_HEIGHT, vertAlign: "center", translation: [theme.tv.SHEET_PADDING + indent, y] })
                 y = y + LINE_HEIGHT
                 spoken.Push(line)
             end if
         end for
     end if
-    if m.picture.visible and y < theme.tv.SHEET_PADDING + 117 then y = theme.tv.SHEET_PADDING + 117
+    if pictured and y < theme.tv.SHEET_PADDING + ART_HEIGHT then y = theme.tv.SHEET_PADDING + ART_HEIGHT
+    m.track.visible = util.isNumber(model.progress)
+    m.elapsed.visible = m.track.visible
+    if m.track.visible
+        y = y + 14
+        color = util.text(model.accent)
+        if color = "" then color = theme.tv.NOW_COLOR
+        m.track.setFields({ width: inner, translation: [theme.tv.SHEET_PADDING, y] })
+        m.elapsed.setFields({ width: Int(inner * model.progress + 0.5), color: color, translation: [theme.tv.SHEET_PADDING, y] })
+        y = y + BAR_HEIGHT + 4
+    end if
     body = util.text(model.body)
     m.body.visible = body <> ""
     if body <> ""
@@ -88,6 +130,14 @@ sub layout()
         m.body.setFields({ text: body, width: inner, translation: [theme.tv.SHEET_PADDING, y] })
         y = y + Int(m.body.boundingRect().height)
         spoken.Push(body)
+    end if
+    following = util.text(model.next)
+    m.following.visible = following <> ""
+    if m.following.visible
+        y = y + 8
+        m.following.setFields({ text: following, width: inner, translation: [theme.tv.SHEET_PADDING, y] })
+        y = y + LINE_HEIGHT
+        spoken.Push(following)
     end if
     m.spokenHead = util.speech.sentences(spoken)
     if y > theme.tv.SHEET_PADDING then y = y + 22
@@ -122,6 +172,53 @@ sub layout()
     draw()
     if m.top.isInFocusChain() then announce(true)
 end sub
+
+' The channel's plate, in the picture's place until that has loaded, and for a
+' program without one.
+sub drawPlate(model as Object, y as Integer)
+    m.plate.visible = util.isTrue(model.plate)
+    if not m.plate.visible then return
+    if m.plate.getChildCount() = 0
+        m.plate.createChild("Poster").setFields({ uri: theme.browseArt.SECTION_FILL, width: ART_WIDTH, height: ART_HEIGHT })
+        m.plate.createChild("TvChannelTile").setFields({ size: PLATE_TILE_SIZE, translation: [(ART_WIDTH - PLATE_TILE_SIZE) \ 2, (ART_HEIGHT - PLATE_TILE_SIZE) \ 2] })
+    end if
+    m.plate.translation = [theme.tv.SHEET_WIDTH - theme.tv.SHEET_PADDING - ART_WIDTH, y]
+    fill = { blendColor: theme.color.WHITE, opacity: theme.tv.PROGRAM_FILL }
+    if util.text(model.accent) <> "" then fill = { blendColor: model.accent, opacity: theme.tv.CARD_TINT }
+    m.plate.getChild(0).setFields(fill)
+    m.plate.getChild(1).model = model.tile
+end sub
+
+' The channel's tile before the eyebrow. Gives the width it takes, 0 for a
+' sheet without one.
+function drawTile(tile as Dynamic, y as Integer) as Integer
+    if m.tile <> invalid then m.tile.visible = tile <> invalid
+    if tile = invalid then return 0
+    if m.tile = invalid
+        m.tile = m.card.createChild("TvChannelTile")
+        m.tile.size = TILE_SIZE
+    end if
+    m.tile.setFields({ model: tile, translation: [theme.tv.SHEET_PADDING, y] })
+    return TILE_SIZE + 12
+end function
+
+' The badge before the time. Gives the width it takes.
+function drawBadge(text as String, y as Integer) as Integer
+    if m.badge = invalid
+        group = m.card.createChild("Group")
+        fill = group.createChild("Poster")
+        fill.setFields({ uri: "pkg:/images/player/capsule_36_fill_$$RES$$.9.png", height: 36, blendColor: theme.tv.MARK_LIVE_FILL })
+        label = group.createChild("Label")
+        label.setFields({ font: theme.font(theme.textStyle.MENU_SECTION), color: theme.color.WHITE, height: 36, horizAlign: "center", vertAlign: "center" })
+        m.badge = { group: group, fill: fill, label: label }
+    end if
+    m.badge.label.setFields({ text: i18n.upper(text), width: 0 })
+    width = Int(m.badge.label.boundingRect().width) + 28
+    m.badge.label.width = width
+    m.badge.fill.width = width
+    m.badge.group.setFields({ visible: true, translation: [theme.tv.SHEET_PADDING, y - 1] })
+    return width + 14
+end function
 
 function newRow(index as Integer, width as Integer) as Object
     group = m.rowLayer.createChild("Group")

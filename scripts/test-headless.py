@@ -145,7 +145,7 @@ SHARDS = [
     ("tv-live-offline", ["tv/liveOffline.spec.bs"]),
     ("tv-live-controls", ["tv/liveControls.spec.bs"]),
     ("tv-opening", ["tv/opening.spec.bs"]),
-    ("tv-marks", ["tv/marks.spec.bs"]),
+    ("tv-marks", ["tv/marks.spec.bs", "tv/programDetails.spec.bs"]),
     ("tv-search", ["tv/searchPartial.spec.bs", "tv/guideFocus.spec.bs"]),
     ("tv-live-changes", ["tv/liveChanges.spec.bs"]),
     ("tv-live-uneven", ["tv/liveUneven.spec.bs"]),

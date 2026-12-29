@@ -12,13 +12,18 @@
 <component name="TvSheet" extends="Group">
     <interface>
         <!-- { title, eyebrow, lines: [text], body, rows: [{ key, title,
-             detail, value, icon, tile, dim }], focus, selected, right, passive, art, portrait }.
+             detail, value, icon, tile, dim }], focus, selected, right, passive, art, portrait,
+             tile, badge, plate, accent, progress, next }.
              A passive preview has no highlight. Eyebrow is a small line over the
              title, each line is one line and cut at the sheet's width,
              body a wrapped paragraph (a description) after the lines,
              focus the key of the row to highlight ("" keeps the one
              highlighted before). selected marks the current choice. A
-             player sets right to keep the sheet over its drawer. -->
+             player sets right to keep the sheet over its drawer. A program's
+             details have more: tile (TvChannelTile's model) before the
+             eyebrow, badge ("On now") before the last line, plate (the
+             channel's own where art is "" or on its way), progress (0 to 1)
+             as a bar, both in accent, and next, the line after the body. -->
         <field id="model" type="assocarray" onChange="layout" />
         <field id="chosen" type="string" alwaysNotify="true" />
     </interface>
@@ -27,11 +32,16 @@
         <Rectangle id="shade" width="1920" height="1080" color="0x0000009E" />
         <Group id="card">
             <Poster id="panel" />
+            <!-- The channel's plate, made for the first model with one. -->
+            <Group id="plate" visible="false" />
             <Poster id="picture" visible="false" />
             <Label id="eyebrow" />
             <Label id="heading" />
             <Group id="lines" />
+            <Rectangle id="track" visible="false" />
+            <Rectangle id="elapsed" visible="false" />
             <Label id="body" wrap="true" />
+            <Label id="next" vertAlign="center" />
             <Group id="rows" />
         </Group>
     </children>
