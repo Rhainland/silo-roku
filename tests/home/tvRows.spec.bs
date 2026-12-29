@@ -302,6 +302,47 @@ namespace tests
             m.top.removeChild(rows)
         end sub
 
+        @it("keeps a loaded shelf and its focused card while Home is read again, and when that read fails")
+        sub _()
+            m.opened()
+            rows = CreateObject("roSGNode", "BrowseRowsProbe")
+            rows.owner = "home-tv"
+            m.top.appendChild(rows)
+            owner = { server: "https://media.example.com", account: "a", profile: "p-1" }
+            rows.callFunc("load", { surface: "home", lowTier: false, tvOwner: owner })
+            sections = "/api/v2/home/sections"
+            tests.scene.answer(tests.scene.last(sections), tests.catalogData.fixture("list_home_sections_ok"))
+            shelf = { key: "tv:s", title: "On Now", after: "", filter: { favoritesOnly: true }, limit: 2, zoneSetting: invalid }
+            rows.callFunc("setTvRows", [shelf])
+            path = "/api/v2/tv/on-now"
+            tests.scene.answer(tests.scene.last(path), m.cards())
+            list = rows.findNode("list")
+            m.assertEqual(rows.callFunc("focusKey").item, "tv:7")
+            for each fails in [true, false]
+                read = tests.scene.last(path)
+                rows.callFunc("refresh")
+                tests.scene.answer(tests.scene.last(sections), tests.catalogData.fixture("list_home_sections_ok"))
+                m.assertEqual([list.content.getChildCount(), list.content.getChild(0).getChild(0).caption], [2, "First Light"], "while it is read")
+                m.assertEqual(rows.callFunc("focusKey").item, "tv:7")
+                again = tests.scene.last(path)
+                m.assertFalse(again.handle.isSameNode(read.handle), "On Now is read again")
+                body = m.cards()
+                body.items[0].now.program.title = "Second Light"
+                if fails then tests.scene.refuse(again, 502) else tests.scene.answer(again, body)
+                m.assertEqual(list.content.getChildCount(), 2)
+                m.assertEqual(rows.callFunc("focusKey").item, "tv:7")
+            end for
+            m.assertEqual(list.content.getChild(0).getChild(0).caption, "Second Light")
+            ' Other channels, or another account's, never stand in for them.
+            rows.callFunc("setTvRows", [{ key: "tv:s", title: "On Now", after: "", filter: { group: "East" }, limit: 2, zoneSetting: invalid }])
+            m.assertEqual(list.content.getChild(0).getChild(0).id, "")
+            tests.scene.answer(tests.scene.last(path), m.cards())
+            rows.callFunc("load", { surface: "home", lowTier: false, tvOwner: { server: "https://media.example.com", account: "b", profile: "p-1" } })
+            tests.scene.answer(tests.scene.last(sections), tests.catalogData.fixture("list_home_sections_ok"))
+            m.assertEqual(list.content.getChild(0).getChild(0).id, "")
+            m.top.removeChild(rows)
+        end sub
+
         @it("restores the last catalog row when a top shelf has no stations at the row limit")
         sub _()
             home = m.opened()
@@ -335,6 +376,25 @@ namespace tests
             kept = rows.callFunc("focusKey")
             m.assertNotInvalid(kept, "focus went to the new shelf")
             m.assertEqual([kept.section, kept.item], [card.section, card.item])
+            tests.scene.answer(tests.scene.last("/api/v2/tv/on-now"), m.cards())
+            m.assertEqual(rows.callFunc("focusKey").item, card.item, "nor once it has cards")
+        end sub
+
+        @it("shows a shelf that comes in at the top once it has cards, while the top bar has focus")
+        sub _()
+            home = m.opened()
+            tests.scene.answer(tests.scene.last("/api/v2/home/sections"), tests.catalogData.fixture("list_home_sections_ok"))
+            tests.scene.answer(tests.scene.last("/api/v2/tv/capabilities"), { state: "available", allowed: false })
+            rows = home.findNode("rows")
+            card = rows.callFunc("focusKey")
+            home.findNode("bar").setFocus(true)
+            tv.ui.remember(tv.ui.currentKey(), { ok: true, status: 200, body: { state: "available", allowed: true, home_rows: true } }, tv.ui.ask())
+            tests.scene.answer(tests.scene.last(tv.api.settingsRequest().path), { items: [] })
+            tests.scene.answer(tests.scene.last("/api/v2/tv/home-rows"), { items: [{ id: "f", source: "favorites", available: true, item_limit: 8 }] })
+            m.assertEqual(rows.callFunc("focusKey").item, card.item, "nothing moves for a shelf without cards")
+            tests.scene.answer(tests.scene.last("/api/v2/tv/on-now"), m.cards())
+            m.assertEqual(rows.callFunc("focusKey").item, "tv:7")
+            m.assertTrue(home.findNode("bar").isInFocusChain())
         end sub
 
         @it("does not fetch a shelf when the server omits discovery support")

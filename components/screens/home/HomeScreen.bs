@@ -15,7 +15,7 @@ sub init()
     shellInit()
     m.hero = m.top.findNode("hero")
     m.rows = m.top.findNode("rows")
-    m.rows.translation = [0, theme.browse.BAND_TOP]
+    m.rows.setFields({ translation: [0, theme.browse.BAND_TOP], bar: m.bar })
     m.rows.observeField("state", "onRowsState")
     m.rows.observeField("focusedItem", "onRowsFocus")
     m.rows.observeField("selectedItem", "onRowsSelected")

@@ -909,7 +909,8 @@ their existing HD/FHD assets.
     leave the action to the detail page, as the marquee takes no focus.
     One translation runs at a time (5.9).
   - With focus in the top bar, the hero keeps the last focused card: after the
-    rows are read again, the same card wherever it moved.
+    rows are read again, the same card wherever it moved. A new On Now shelf at
+    the top of the page is the exception: the hero then shows its first card.
 - **Rows.**
   - Band: rows appear in server order, the band's top at y 596. The focused
     row aligns to that top, so one row and the top of the next show.
@@ -924,9 +925,12 @@ their existing HD/FHD assets.
     channel opens it through Live TV (5.12). Explore all opens On Now with
     the same filter. Off-air scheduled cards open that list without tuning.
     Empty or failed TV rows leave the other Home sections available. A shelf
-    that has loaded keeps its cards through a failed refresh and asks again
+    that has loaded keeps its cards, and focus its card, while Home or the
+    shelf is read again and when that read fails. After a failure it asks again
     after a minute; an ended program then shows no time left. It goes when the
-    answer is empty, `403` or `404`.
+    answer is empty, `403` or `404`. A shelf that comes in above the first row
+    shows as soon as it has cards while the top bar has focus. With focus in
+    the rows, focus and the page stay where they are.
     The shelf uses the On Now card with a single line for the program
     title. The station, favorite, progress, facts and next program remain
     visible while focus moves. The Home hero shows the program rating
