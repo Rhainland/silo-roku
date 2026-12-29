@@ -908,9 +908,10 @@ their existing HD/FHD assets.
     "Translated by AI", on any card. Other rows, and the `button` mode,
     leave the action to the detail page, as the marquee takes no focus.
     One translation runs at a time (5.9).
-  - With focus in the top bar, the hero keeps the last focused card: after the
-    rows are read again, the same card wherever it moved. A new On Now shelf at
-    the top of the page is the exception: the hero then shows its first card.
+  - With focus in the top bar, the hero keeps the last focused card: after
+    the rows are read again, the same card wherever it moved. A new On Now
+    shelf at the top of the page is the exception: the hero then shows its
+    first card.
 - **Rows.**
   - Band: rows appear in server order, the band's top at y 596. The focused
     row aligns to that top, so one row and the top of the next show.
@@ -924,13 +925,13 @@ their existing HD/FHD assets.
     up to the row's limit or 20 cards, whichever is smaller. OK on a playable
     channel opens it through Live TV (5.12). Explore all opens On Now with
     the same filter. Off-air scheduled cards open that list without tuning.
-    Empty or failed TV rows leave the other Home sections available. A shelf
-    that has loaded keeps its cards, and focus its card, while Home or the
-    shelf is read again and when that read fails. After a failure it asks again
-    after a minute; an ended program then shows no time left. It goes when the
-    answer is empty, `403` or `404`. A shelf that comes in above the first row
-    shows as soon as it has cards while the top bar has focus. With focus in
-    the rows, focus and the page stay where they are.
+    Empty or failed TV rows leave the other Home sections available. A loaded
+    shelf keeps its cards and keeps focus on its card while Home or the shelf
+    is read again and when that read fails. After a failure it asks again
+    after a minute; an ended program then shows no time left. The shelf
+    disappears when the answer is empty, `403` or `404`. A shelf added above
+    the first row shows as soon as it has cards while focus is in the top
+    bar; with focus in the rows, focus and the page stay put.
     The shelf uses the On Now card with a single line for the program
     title. The station, favorite, progress, facts and next program remain
     visible while focus moves. The Home hero shows the program rating
@@ -2705,9 +2706,9 @@ Settings and retains its seven-row scrolling window.
   applies until cleared); and, while that switch is on, Logo brightness in HDR
   (Off, 20% to 100%, 60% by default), stored on this Roku for each profile
   (`source/tv/prefs.bs`) because the right level depends on the screen. Reset
-  playback also restores both logo rows. These rows follow a change of the
-  profile's access while Settings is open: rows that go do so at once, and
-  focus stays on its row or moves to the next one. Overridden Playback
+  playback also restores both logo rows. These rows follow changes to the
+  profile's access while Settings is open: removed rows disappear at once,
+  and focus stays on its row or moves to the next one. Overridden Playback
   `profile_device` rows show a quiet `Custom` badge beside their value or
   switch; when any Playback device override exists, a scoped **Reset playback
   for this device** row appears at the bottom (`"Use your profile’s playback
@@ -3186,25 +3187,26 @@ The server supplies the channel list, artwork and schedule. A scheduled
 channel plays a library file. A live channel uses the server's HLS session.
 Both follow the server's `docs/tv-api.md` and the Apple TV guide design.
 
-**Entry.** The top bar shows a Live tab after Calendar only while `GET
-/api/v2/tv/capabilities` answers `state: available` and `allowed: true` for the
-acting profile. The client follows `allowed` and never counts channels. Every
-page with the bar reads it again, and so does the app on each change
-notification (below), whatever screen shows. The answer is stored once per server and profile (`tv.ui`) for the tab, Home's
-On Now rows, Settings and deep links, and cleared when the account changes so a
-switch shows nothing from the previous profile. A read that fails, or brings no
-capability document, keeps the last answer and does not count as newer than a
-read sent before it. A profile that
-may not use TV channels sees no tab; a `409 capability_disabled` on any TV read
-hides the tab at once and returns the Live TV page to Home.
+**Entry.** The top bar shows a Live tab after Calendar only while
+`GET /api/v2/tv/capabilities` answers `state: available` and `allowed: true`
+for the acting profile. The client follows `allowed` and never counts
+channels. Every page with the top bar reads it again, and so does the app on
+each change notification (below), whatever screen shows. The answer is stored
+once per server and profile (`tv.ui`) for the tab, Home's On Now rows,
+Settings and deep links, and cleared when the account changes so a switch
+shows nothing from the previous profile. A read that fails or brings no
+capability document keeps the last answer and does not count as newer than an
+earlier read. A profile that may not use TV channels sees no tab; a
+`409 capability_disabled` on any TV read hides the tab at once and returns
+the Live TV page to Home.
 
-When the tab appears or disappears, focus stays on the current card or tab, and
-an open menu stays open and shifts with its tab. Focus moves only if it was on
-the Live tab or in its menu, shifting to the selected tab. When an open Home
-gains its first On Now rows, focus stays on the current card. When any read
-reports that access ended, whoever sent it, the Live TV page and any scheduled
-channel player close (ending their sessions) and Home opens, with focus on its
-content unless focus was in the bar. If another page covers
+When the tab appears or disappears, focus stays on the current card or tab,
+and an open menu stays open and shifts with its tab. Focus moves only if it
+was on the Live tab or in its menu, shifting to the selected tab. When an
+open Home gains its first On Now rows, focus stays on the current card. When
+any read reports that access ended, whoever sent it, the Live TV page and any
+scheduled channel player close (ending their sessions) and Home opens, with
+focus on its content unless focus was in the top bar. If another page covers
 them, they close when the viewer returns to them. When only live channels are
 withdrawn (`supported_modes` without `live`), the live player closes and the
 guide stays.
@@ -3217,27 +3219,27 @@ the preferred view, stored locally in `silo.tv`.
 Filter and Search sit below the tabs. OK on the selected Live tab or Down
 past the last menu choice reaches Filter. Right reaches Search. Down enters
 the cards or the time control. Up returns to the tab. Back does what it does
-in the cards: it goes to the tab, or leaves a page opened from Home. The filter
-offers All, Favorites, collection management, visible collections and server
-groups. Management comes before the groups, since a playlist can have hundreds.
-Search combines `q` with the filter on the server. A native
+in the cards: it goes to the tab, or leaves a page opened from Home. The
+filter offers All, Favorites, collection management, visible collections and
+server groups. Management comes before the groups, since a playlist can have
+hundreds. Search combines `q` with the filter on the server. A native
 `DynamicMiniKeyboard` accepts text and voice on the left. The panel on the
 right previews up to seven matching stations. Under a station found by a
 program it shows the title, and the time and day as well when that program is
 still to come. A search takes up to 200 characters. Both panels sit below the
 Roku keyboard banner. Play or leaving the keyboard at its right or bottom edge
-applies the search. Back cancels and returns to Search. When a link, a phone or a Watch Party puts
-another page over this one, an open sheet or the search closes, so the page
-comes back with focus on its content. An empty result shows the filter and query
-together. While the server is still reading what is coming up
-(`search_partial`, a few seconds on the first search after a quiet time) an
-empty result says "Checking program titles…" instead, and the search is asked
-again every 1.5 s, for half a minute at most. Results found meanwhile stay as
-they are (`components/tv/searchCheck.bs`; the same in the preview and the
-player's channel list). A clear button follows Search while a search or a
-filter is on. Clear search keeps the current filter. Clear filters restores
-All. The page keeps the focused channel when it belongs to the new
-results.
+applies the search. Back cancels and returns to Search. When a link, a phone
+or a Watch Party puts another page over this one, an open sheet or the search
+closes, so the page comes back with focus on its content. An empty result
+shows the filter and query together. While the server is still reading what
+is coming up (`search_partial`, a few seconds on the first search after a
+quiet time) an empty result says "Checking program titles…" instead, and the
+search is asked again every 1.5 s, for half a minute at most. Results found
+meanwhile stay as they are (`components/tv/searchCheck.bs`; the same in the
+preview and the player's channel list). A clear button follows Search while a
+search or a filter is on. Clear search keeps the current filter. Clear
+filters restores All. The page keeps the focused channel when it belongs to
+the new results.
 
 **Channel branding.** A channel is known by a square tile wherever it shows:
 on a card, in the grid's channel column, in the hero, and in the player's
@@ -3265,12 +3267,13 @@ audio guide says the mark after the title. Scheduled channels have none.
 
 **On Now.** Two complete rows fit four cards each. Each shows the time left,
 progress, station and favorite status, title, program facts or schedule, and
-what follows. A card that a search found by a program still to come names that
-program and its time instead, on two lines where they need them. An off air
-card shows the reason in place of a program and omits the play symbol. Cards
-use the catalog backdrop, a fitted poster or a program image. A station mark stays behind the image while it loads and when it fails.
-Focus on another visible card only restyles the previous and current
-selection. The remote's Options key opens actions and details.
+what follows. When a search matches a program still to come, the card names
+that program and its time instead, on two lines if needed. An off air card
+shows the reason in place of a program and omits the play symbol. Cards use
+the catalog backdrop, a fitted poster or a program image. A station mark
+stays behind the image while it loads and when it fails. Focus on another
+visible card only restyles the previous and current selection. The remote's
+Options key opens actions and details.
 
 **Held keys.** A held direction keeps moving in the cards, the guide, the
 channel list and the sheets: a repeat after 0.4 s, then every 0.1 s, by two
@@ -3333,20 +3336,19 @@ and a page that could not be read is asked for again after two seconds.
 
 **Full Guide.** The focused program's text sits to the left of a picture. A
 half hour ruler and channel column stay in place while eight rows show two
-hours. A red line tracks the server clock. It runs behind the programs, as on
-Apple TV: it shows between cells and through their fill, never over a title or
-the cell in focus. The hero gives the channel, time,
-title, available details, an overview when space allows and the following
-program. The overview has two lines when nothing follows. It uses the summaries
-the guide page carries (`include=summary`), and the schedule's own text on the
-low memory tier, which reads the guide without them. A live program without a
-summary has its description in `GET /tv/programs/{id}` alone: the hero reads it
-once focus has rested on the program for 0.3 s, and drops the read when focus
-moves on. The page keeps the last 200 for the hero and the details, and an
-empty line holds the place of one on its way. The picture has rounded corners
-where the cards' pictures do. A program cell is text only on every channel, as
-on Apple TV, so the rows match and the title has the space. Pictures show in
-the hero, program details and On Now.
+hours. A red line tracks the server clock behind the programs, as on Apple TV:
+it shows between cells and through their fill, never over a title or the cell
+in focus. The hero gives the channel, time, title, available details, an
+overview when space allows (two lines when nothing follows) and the following
+program. It uses the summaries the guide page carries (`include=summary`),
+and the schedule's own text on the low memory tier, which reads the guide
+without them. A live program without a summary has its description only in
+`GET /tv/programs/{id}`: the hero reads it after focus rests on the program
+for 0.3 s, and drops the read if focus moves on. The page keeps the last 200
+for the hero and program details, and an empty line holds the place while one
+loads. The picture has rounded corners where the cards' pictures do. A
+program cell is text only on every channel, as on Apple TV, so the rows match
+and the title has room. Pictures show in the hero, program details and On Now.
 
 - The grid is the app's own, not Roku's `TimeGrid` node: `TimeGrid` places its
   now-bar by the device's clock and writes its times in the device's zone,
@@ -3368,21 +3370,21 @@ the hero, program details and On Now.
   page the server cut short in time is continued by a new request from that
   `end`, joined row by row. `400 invalid_cursor` starts the block again, at
   most three times, and reads the lists again. At most the blocks in view and
-  their neighbours are kept, and the one that holds now while focus is on a
+  their neighbours are kept, plus the block holding now while focus is on a
   channel.
-- Focus follows the channel ID and instant. Up from the first channel
-  reaches the clock. Down goes to the first channel, Right to its program,
-  and Left from the first visible program back to the channel. OK on a
-  channel or current program watches it. OK on another program opens
-  details. Play opens the details of the program in focus, and on a channel
-  those of its current program. Both also open them for time with nothing
-  scheduled and for a run of short programs, which have a title and a time.
-  On a channel the hero names what is on now, whatever time the grid shows; the
-  block that holds now is read for that. Rewind and Fast Forward move
-  two hours, a screen of time. OK on the clock opens Now, Earlier and Later with the target
-  times. Cancel returns focus to the clock. Replay or selecting Now jumps
-  to the current program. Its selection advances when the program changes,
-  including within one half hour.
+- Focus follows the channel ID and instant. Up from the first channel reaches
+  the clock. Down goes to the first channel, Right to its program, and Left
+  from the first visible program back to the channel. OK on a channel or
+  current program watches it. OK on another program opens details. Play opens
+  the details of the program in focus, and on a channel those of its current
+  program. Both also open details for time with nothing scheduled and for a
+  run of short programs, which have a title and a time. On a channel the hero
+  names what is on now, whatever time the grid shows; the block holding now
+  is read for that. Rewind and Fast Forward move two hours, a screen of time.
+  OK on the clock opens Now, Earlier and Later with the target times. Cancel
+  returns focus to the clock. Replay or selecting Now jumps to the current
+  program. Its selection advances when the program changes, including within
+  one half hour.
   Choosing a past or future slot keeps that instant selected.
   Options opens program details, favorites and collection actions.
 - A shelf on Home and a link to a channel open the page with their own view
@@ -3394,15 +3396,15 @@ the hero, program details and On Now.
   settings name that channel and the part of the lineup around it is read, for
   ten seconds at most.
 - Program details show the channel's tile, "On now" and a progress bar while
-  the program is on, what follows it, and its picture or, without one and until
-  it has loaded, the channel's plate. The bar stands as it was when the details
-  opened.
-- Program details show the summary's overview at once, with Watch channel,
-  the favorite toggle and Open in library, then the catalog item's whole
+  the program is on, what follows it, and its picture (or, without one and
+  until it loads, the channel's plate). The bar stays where it was when the
+  details opened.
+- The details show the summary's overview at once, with Watch channel, the
+  favorite toggle and Open in library, then the catalog item's whole
   description (the summary names the item). For a program read without a
   summary they show what the guide knows, then read `GET /tv/programs/{id}`
-  for `media_item_id`, then the item. A program without an item shows the
-  description of that answer, if it has one. A failed item read leaves the
+  for `media_item_id` and then the item. A program without an item shows the
+  description from that answer, if it has one. A failed item read leaves the
   summary's text.
 - Favorites (`PUT`/`DELETE /tv/favorites/{id}`) show at once and are put back
   if the write fails. A collection is hidden from the options menu or the
@@ -3468,12 +3470,12 @@ profile, and with every poll while nothing plays. A guide page that fails keeps
 the rows the block showed and is read again on the 10 s tick. The guide keeps
 the lineup it has during a failed refresh and retries after 5, 15, 30 and then
 60 seconds. A `409 capability_disabled` on a TV read hides the tab and closes
-the channel picker. Scheduled playback stops, the guide releases any live
+the channel list. Scheduled playback stops, the guide releases any live
 session, and Home opens.
 
-`tv.session_ended` is for the live player alone, and reads no capability. When
-it names the session on screen, the player acts on its `reason` at once, as on
-the `end_reason` that a heartbeat's `410` leads to. For an unfinished start it
+`tv.session_ended` is for the live player alone and reads no capability. When
+it names the session on screen, the player acts on its `reason` at once, as
+on the `end_reason` from a heartbeat's `410`. For an unfinished start it
 reads the session, which alone says why it was refused. A session held for a
 refused change is forgotten. Any other session is ignored.
 
@@ -3580,21 +3582,22 @@ the rules in `source/tv/live.bs`.
 - **Final answers** are not tried again: a stream limit, a stream the server
   cannot play, a repeating clip, an administrator's stop, a replaced session,
   a change of access, sign-in or profile, and any end this version does not
-  know. The panel gives the reason, and Try again where another try can help.
-  As on Apple TV there is none, and Channels is selected, for a stream the
-  server cannot play or whose source it refuses, conversion that is turned off,
-  a channel that is gone, and a change of access, sign-in or profile. The
-  server's own `detail` is never shown.
+  know. The panel gives the reason, and Try again where another try can
+  help. As on Apple TV, Try again is omitted and Channels is selected for a
+  stream the server cannot play or whose source it refuses, conversion
+  turned off, a channel that is gone, and a change of access, sign-in or
+  profile. The server's own `detail` is never shown.
 - **Changing channel** works at any time: while a channel opens, with the
   controls up, and after a failure. The new start is sent at once. The last
-  session that was `ready` is named as the one to replace, whether or not its
-  picture had shown, and is kept alive until the new one is `ready`; an
+  session that was `ready` is named as the one to replace, whether or not
+  its picture had shown, and is kept alive until the new one is `ready`; an
   unfinished start is released. If the new channel is refused, at once or
   after `starting` (`refusal` on the ended session), the player goes back to
-  the one before, starting it again if the server had to close it, and a card
-  names the channel asked for and says why. The same goes for a scheduled
-  channel: its own player opens again with the card, unless nothing was playing
-  there either, and steps count from the refused channel as below.
+  the one before, starting it again if the server had to close it, and a
+  card names the requested channel and says why. The same goes for a
+  scheduled channel: its own player opens again with the card, unless
+  nothing was playing there either, and steps count from the refused channel
+  as below.
 - **Starts that overtake each other.** A start without an answer (none in
   time, or a proxy's) is sent again with the same `attempt_id`, and so is one
   still out when the network returns. All of them give one session: the first
@@ -3635,42 +3638,43 @@ the rules in `source/tv/live.bs`.
   behind it. Play starts the channel at live and says why, or shows why the
   server refuses. Pause while a rewind buffers keeps the session and stops the
   picture once it is there.
-- **Leaving closes the channel.** A channel is on only while its player is on
-  screen, live or scheduled, and nothing plays behind the page (Apple's
-  silo-apple#1661). Back, Close and the player's Full Guide button all stop the
-  stream and release the server's session at once. Focus returns to the last watched channel, including after channel changes in
-  the player and when the page must load another part of the lineup for it. A
-  channel the profile hides from its lists (`listed: false`) is in none of them,
-  so the page keeps its place and does not ask for one around it. When the page's
-  filter leaves the channel out, the server answers 404 and the page reads its
-  own place again. Back and Close keep the page's view
-  and time; the Full Guide button opens the guide on that channel, at now.
-  Watching the channel again tunes it again. A phone's Stop closes a live channel
-  as Back does. While the picture plays with the
-  controls visible, Back hides them first, as on Apple TV. While a channel is
-  paused, tuning or failed, Back leaves at once.
+- **Leaving closes the channel.** A channel is on only while its player is
+  on screen, live or scheduled, and nothing plays behind the page (Apple's
+  silo-apple#1661). Back, Close and the player's Full Guide button all stop
+  the stream and release the server's session at once. Focus returns to the
+  last watched channel, including after channel changes in the player and
+  when the page must load another part of the lineup for it. A channel the
+  profile hides from its lists (`listed: false`) is in none of them, so the
+  page keeps its place and does not ask for one around it. When the page's
+  filter leaves the channel out, the server answers 404 and the page reads
+  its own place again. Back and Close keep the page's view and time; the
+  Full Guide button opens the guide on that channel, at now. Watching the
+  channel again tunes it again. A phone's Stop closes a live channel as Back
+  does. While the picture plays with the controls visible, Back hides them
+  first, as on Apple TV. While a channel is paused, tuning or failed, Back
+  leaves at once.
 - OK reveals the controls, in the order of the Apple TV player: Pause and Go
   to live, then the channel arrows, Full Guide, Channels, History and Close.
   Pause is selected first, or Channels when there is nothing to pause or while
   a channel is tuning, as on Apple TV. Full Guide is never preselected, since
   pressing it closes the channel.
 - Down, or Left with controls hidden, opens Channels at the playing station.
-  The waveform marks it independently of focus. The list has the page's filter
-  and search, also on a visit from Home, and a filter or search chosen in it is
-  the page's afterwards. For a channel that is not in the list it opens where
-  the page was. The times of programs a search found are in the guide's zone.
-  Left from a row reaches
-  the filter and search controls. Search opens the native keyboard and
-  moves the results below Roku’s keyboard notice. Clear reloads the
-  current filter without the query. Cancel returns to Search and Done
-  returns to Channels. History holds up to seven previous stations, live and
-  scheduled, during the visit. It empties when `lineup_revision` changes, since a
-  station in it may be hidden or gone by then. Controls stay visible on pause and with Audio Guide
-  enabled.
-- Audio Guide says the channel and its program after a tune, each channel that
-  a step names, and after a rewind the distance behind live that the controls
-  show. Nothing is said twice in a row, and a button that shows by itself waits
-  for the end of what is being said.
+  The waveform marks it independently of focus. The channel list uses the
+  page's filter and search, including on a visit from Home, and a filter or
+  search chosen in it becomes the page's afterwards. For a channel not in
+  the channel list, it opens where the page was. The times of programs a
+  search found are in the guide's zone. Left from a row reaches the filter
+  and search controls. Search opens the native keyboard and moves the
+  results below Roku’s keyboard notice. Clear reloads the current filter
+  without the query. Cancel returns to Search and Done returns to Channels.
+  History holds up to seven previous stations, live and scheduled, during
+  the visit. It clears when `lineup_revision` changes, since a station in it
+  may be hidden or gone by then. Controls stay visible on pause and with
+  Audio Guide enabled.
+- Audio Guide says the channel and its program after a tune, each channel
+  named by a step, and after a rewind the distance behind live that the
+  controls show. Nothing is said twice in a row, and a button that shows by
+  itself waits until the current speech ends.
 - Rewind, Fast Forward and Replay move ten seconds. Presses add up into one
   seek, sent 0.4 s after the last and kept inside the session's window, and
   the controls show how far behind live it lands. Live is where the load
@@ -3739,8 +3743,8 @@ the tune's answer.
 - A tune that answers 404 shows "This channel isn't available", reads the
   lineup around the channel again for Up and Down, and asks again when the
   lineup changes.
-- While a channel tunes, the card shows its tile and name, the title it shows
-  now when the guide or On Now has read it, and the same buttons as the cards
+- While a channel tunes, the card shows its tile and name, its current title
+  when the guide or On Now has read it, and the same buttons as the cards
   below. The arrow that chose the channel stays selected, else Channels.
 - `unavailable` identifies the station and tunes again after
   `retry_after_seconds`. Channels starts focused. Left reaches Full Guide,
@@ -3755,12 +3759,12 @@ the tune's answer.
   program.". If the server answers `no_alternate_version` and every version of
   the title is 4K, the card says it is only available in 4K and 4K transcoding
   is off; otherwise it shows `terminal.message`, as for a title.
-- A start the server or network failed shows "Can't reach the channel" and is
-  tried again after 5, 15, 30, then 60 s; a refusal waits for the next
-  program. The next program's start keeps that distance from the failure too,
-  under the tuning card, so a channel of short programs that all fail does not
-  ask the server faster and faster. A picture or another channel starts the
-  waits over. When the event connection or the network comes back, the wait ends
+- A start the server or network failed shows "Can't reach the channel" and
+  is tried again after 5, 15, 30, then 60 s; a refusal waits for the next
+  program. The next program's start keeps that same wait after the failure,
+  under the tuning card, so a channel of short failing programs does not
+  ask the server faster and faster. A picture or another channel resets the
+  waits. When the event connection or the network comes back, the wait ends
   5 s after the last try, so a connection that comes and goes causes no
   more than one start in 5 s. There is no full-screen error in channel mode,
   and the channel keys work under every card.
@@ -3779,32 +3783,33 @@ the tune's answer.
   it is at most 30 s old; otherwise the projection is read as always. A channel
   change, the end of playback or a schedule change cancels it, and so does
   memory pressure, which empties that lane.
-- A new play starts only after the server answers the previous session's stop,
-  so an account limited to one stream is not refused on a quick channel change.
-  If a start is still in flight when the channel changes, the player waits for
-  it and for the stop of any session it returns. A start that was not sent yet
-  is dropped, and nothing waits for it. Meanwhile, the player tunes
-  and reads the next program, and computes its start position after the wait. A further change
-  drops the waiting play at once. A stop that fails, or has no answer within
-  15 s, ends the wait: the server then decides whether it admits the stream. A
-  program that ends during the wait, or while its watch projection is read, is
-  not started; the tune at the slot's end says what plays. The wait outlives the player that sent the stop
-  (`components/tv/streamStop.bs`), so it also covers opening a channel right
-  after leaving another and switching between a scheduled and a live channel. It
-  is for every session the player knew, a live one held for a refused change
-  included, but not for a live start without an answer. A title that starts
-  over a channel, as from a phone, waits too, for 2 s at most. A
-  start that got no clear answer (no response, or a `5xx`) holds up
+- A new play starts only after the server answers the previous session's
+  stop, so an account limited to one stream is not refused on a quick
+  channel change. If a start is still in flight when the channel changes,
+  the player waits for it and for the stop of any session it returns. A
+  start not yet sent is dropped, and nothing waits for it. Meanwhile, the
+  player tunes and reads the next program, and computes its start position
+  after the wait. A further change drops the waiting play at once. A stop
+  that fails or has no answer within 15 s ends the wait: the server then
+  decides whether to admit the stream. A program that ends during the wait,
+  or while its watch projection is read, is not started; the tune at the
+  slot's end says what plays. The wait outlives the player that sent the
+  stop (`components/tv/streamStop.bs`), so it also covers opening a channel
+  right after leaving another and switching between a scheduled channel and
+  a live channel. It covers every session the player knew, including a live
+  one held for a refused change, but not a live start without an answer. A
+  title that starts over a channel, as from a phone, waits too, for 2 s at
+  most. A start with no clear answer (no response, or a `5xx`) holds up
   nothing: the next program, another channel and Back go ahead at once, and
   the request task replays the start and stops the session it finds.
-- Pause and rewind are allowed. No seek passes the channel's position, on any
-  path: the one function every seek reaches clamps it (remote, voice, a
+- Pause and rewind are allowed. No seek passes the channel's position, on
+  any path: the one function every seek reaches clamps it (remote, voice, a
   phone, a chapter), and the controls stop a skip or scan there. A viewer
   more than 20 s behind sees Go to live among the controls. A pause lasts
-  across programs, as on Apple TV: the next one opens paused at its first
-  picture with the controls shown, and Play joins the channel where it is by
-  then. Play goes on from a place the viewer chose in that program instead.
-  Play before the picture, Go to live and another channel end the pause.
+  across programs, as on Apple TV: the next program opens paused at its
+  first picture with the controls shown, and Play joins the channel where it
+  is by then, or resumes from a place the viewer chose in that program. Play
+  before the picture, Go to live and another channel end the pause.
 - Scheduled files use the library transport. Both players show the
   station, airing time, title and following program when available.
 - The channel list advances on its own: when a visible program ends, its row
@@ -3812,10 +3817,10 @@ the tune's answer.
   follows the program the player shows. A program end triggers a refresh at
   most every 20 s; otherwise the list refreshes every 30 s (`TvDrawer`).
 - Down and Left with controls hidden open Channels. Up and channel keys
-  step the lineup after 300 ms. Opening Channels cancels a pending step.
-  A selection that needs a live session returns to the guide to start it. A
-  phone's Stop while this player closes ends that change, and so does any other
-  screen that opens in its place: the guide then starts nothing.
+  step the lineup after 300 ms. Opening Channels cancels a pending step. A
+  selection that needs a live session returns to the guide to start it. A
+  phone's Stop while this player closes ends that change, and so does any
+  other screen that opens in its place: the guide then starts nothing.
   Before the first frame OK opens Channels too. A channel keeps the name it
   was chosen with when the lineup does not list it.
 - Off in channel mode: Up Next and auto-play next, Skip Intro, Skip Recap,
@@ -3842,17 +3847,26 @@ the tune's answer.
   hidden opens Channels. The Audio, Subtitles and Playback buttons follow
   the channel buttons, as on tvOS. When a language's names don't fit the
   row, all three show their picture alone.
+- In the players, Up goes to the next channel, also while the controls show;
+  tvOS's Up goes to the previous channel and its Down to the next. Down opens
+  the channel list on Roku, so only one direction is left for a direct step.
+- The players' guide button is named Full Guide, as in the Live menu; tvOS
+  calls it Guide.
 - Back from the page's content goes to the Live tab, whose menu with On Now
   and Full Guide opens under it. Apple TV stops at a view switch on the page
   first. On Roku that switch is the tab's menu.
+- Coming back to the Live page from another tab starts at the channel watched
+  last, at now; tvOS keeps the exact place in the guide. A Roku tab change
+  builds the page anew.
 - Home closes an app without telling it (AG-572), so a live session outlives
   it until the server has heard nothing for 45 s.
 - The scrubber does not mark the channel's position; the seek stops there.
 - "Next" in the banner, and the program's start and end beside its episode
-  line, come from the channel's own On Now item (`GET /tv/on-now?channel_id=`),
-  which names the next program also inside a run of short ones, and whose
-  `utc_offsets` cover those times; they show in the zone the guide uses. A
-  read that fails is tried again after 20 s, as on Apple TV.
+  line, come from the channel's own On Now item
+  (`GET /tv/on-now?channel_id=`), which names the next program also inside a
+  run of short ones, and whose `utc_offsets` cover those times; they show in
+  the zone the guide uses. A read that fails is tried again after 20 s, as on
+  Apple TV.
 - A session the server ends after a long pause leaves the player for the
   guide with the paused-timeout notice, as for a title.
 - Home station cards and external links open the guide and use its normal
@@ -4806,21 +4820,20 @@ would then appear in URLs that proxies and server logs may record.
   find it. Back closes the player at once when its start got no clear answer
   (no response, or a `5xx`), and that start goes the same way; a start that
   may still be answered is waited for. A start the network task has not sent
-  yet, because it waits for a stop or for the capabilities, is dropped as soon
-  as the player leaves it, and the player closes or goes on at once. A session the
-  server no longer holds (a replan or progress post answers `404`) is stopped
-  once, before the new attempt starts: a restarted server still counts its
-  stream until that stop arrives, and would refuse the new attempt on an
+  yet, because it waits for a stop or for capabilities, is dropped as soon as
+  the player leaves it, and the player closes or goes on at once. A session
+  the server no longer holds (a replan or progress post answers `404`) is
+  stopped once, before the new attempt starts: a restarted server still counts
+  its stream until that stop arrives, and would refuse the new attempt on an
   account limited to one stream. Every new attempt that replaces a session
   waits until that session's stop has been tried, for at most 15 seconds. The
   session the server no longer holds is never stopped later: an older server
   would rebuild it from its stored attempt and write that attempt's last
   progress over the newer session's position (hardware run 8, T2c); current
-  servers do not. Nor is a start the
-  player gave up for a newer attempt replayed, whatever its answer was, nor
-  one that Back let go of once the viewer starts the same title again: a
-  session it did create is left to the server's expiry (hardware run 9,
-  T3d).
+  servers do not. Nor is a start the player gave up for a newer attempt
+  replayed, whatever its answer was, nor one that Back let go of once the
+  viewer starts the same title again: a session it did create is left to the
+  server's expiry (hardware run 9, T3d).
 - A title's queued progress and stop jobs from an older session are dropped
   once a newer session of that title has a position queued or a progress
   post accepted, and while one session's job or live progress post for a
