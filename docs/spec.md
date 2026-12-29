@@ -3188,16 +3188,19 @@ acting profile. The client follows `allowed` and never counts channels. Every
 page with the bar reads it again, and so does the app on each change
 notification (below), whatever screen shows. The answer is stored once per server and profile (`tv.ui`) for the tab, Home's
 On Now rows, Settings and deep links, and cleared when the account changes so a
-switch shows nothing from the previous profile. A read that fails keeps the last answer. A profile that
+switch shows nothing from the previous profile. A read that fails, or brings no
+capability document, keeps the last answer and does not count as newer than a
+read sent before it. A profile that
 may not use TV channels sees no tab; a `409 capability_disabled` on any TV read
 hides the tab at once and returns the Live TV page to Home.
 
 When the tab appears or disappears, focus stays on the current card or tab, and
 an open menu stays open and shifts with its tab. Focus moves only if it was on
 the Live tab or in its menu, shifting to the selected tab. When an open Home
-gains its first On Now rows, focus stays on the current card. When a capability
-read reports that access ended, the Live TV page and any scheduled channel
-player close (ending their sessions) and Home opens. If another page covers
+gains its first On Now rows, focus stays on the current card. When any read
+reports that access ended, whoever sent it, the Live TV page and any scheduled
+channel player close (ending their sessions) and Home opens, with focus on its
+content unless focus was in the bar. If another page covers
 them, they close when the viewer returns to them.
 
 **Navigation.** Resting on Live TV for a quarter of a second shows On Now
@@ -3438,9 +3441,8 @@ profile, and with every poll while nothing plays. A guide page that fails keeps
 the rows the block showed and is read again on the 10 s tick. The guide keeps
 the lineup it has during a failed refresh and retries after 5, 15, 30 and then
 60 seconds. A `409 capability_disabled` on a TV read hides the tab and closes
-the channel picker. Scheduled playback stops with the "off" card until a
-capability read opens Home.
-The guide releases any live session and returns to Home.
+the channel picker. Scheduled playback stops, the guide releases any live
+session, and Home opens.
 
 **On-screen logo.** A scheduled channel can show its logo over the picture
 (`on_screen_logo`, the server's `docs/tv-api.md`, "On-screen logo").

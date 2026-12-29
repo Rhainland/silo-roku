@@ -36,6 +36,7 @@ sub eventsInit()
     m.eventsPoll.duration = EVENTS_POLL_SECONDS
     m.eventsPoll.observeField("fire", "onEventsPoll")
     if not m.global.hasField("tvGate") then m.global.addFields({ tvGate: {} })
+    m.global.observeField("tvGate", "eventsLeaveTv")
     if not m.global.hasField("tvEventsLive") then m.global.addFields({ tvEventsLive: false })
 end sub
 
@@ -160,19 +161,22 @@ sub onEventsTv(event as Object)
     if e.tvRead = invalid or not e.tvRead.isSameNode(event.getRoSGNode()) then return
     result = api.resultOf(e.tvRead)
     e.tvRead = invalid
-    key = tv.ui.sessionKey(m.apiSession)
-    tv.ui.remember(key, result, e.tvAsked, true)
+    tv.ui.remember(tv.ui.sessionKey(m.apiSession), result, e.tvAsked, true)
     if e.tvAgain then eventsReadTv()
-    if tv.ui.resolved(key) and not tv.ui.available(key) then eventsLeaveTv()
+    ' Also when the answer is the one already known.
+    eventsLeaveTv()
 end sub
 
 ' The profile lost Live TV while a scheduled channel plays: its player closes
 ' and Home opens, at once or when what covers the player goes. The Live TV
 ' page does the same for itself (shellApplyTv).
 sub eventsLeaveTv()
+    if m.apiSession = invalid then return
+    key = tv.ui.sessionKey(m.apiSession)
+    if not tv.ui.resolved(key) or tv.ui.available(key) then return
     for each entry in m.navStack.entries
         if entry.route = nav.route.PLAYER and tv.player.channelOf(entry.params) <> invalid
-            navSwitchTab(nav.route.HOME, { bar: true }, entry.id)
+            navSwitchTab(nav.route.HOME, {}, entry.id)
             return
         end if
     end for

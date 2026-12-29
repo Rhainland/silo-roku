@@ -217,6 +217,83 @@ namespace tests
             m.assertFalse(m.top.callFunc("navOwnerOpen", player.owner))
         end sub
 
+        ' A scheduled channel over the guide, whose own capability read is still
+        ' out. Gives that read.
+        function readBehindPlayer(host as Object) as Object
+            m.access(host, true)
+            host.callFunc("navSwitchTab", nav.route.LIVE_TV, {})
+            read = tests.scene.last("/api/v2/tv/capabilities")
+            host.callFunc("navPush", nav.route.PLAYER, { channel: { channelId: "c1" } })
+            return read
+        end function
+
+        @it("closes a scheduled channel once, whichever read brings the denial")
+        sub _()
+            host = m.app(nav.route.HOME)
+            read = m.readBehindPlayer(host)
+            player = host.callFunc("probeScreen", nav.route.PLAYER)
+            tests.scene.answer(read, { state: "available", allowed: false })
+            m.assertEqual(host.callFunc("probeRoutes"), [nav.route.HOME])
+            m.assertFalse(m.top.callFunc("navOwnerOpen", player.owner))
+            home = host.callFunc("probeScreen", nav.route.HOME)
+            m.access(host, false)
+            m.assertTrue(home.isSameNode(host.callFunc("probeScreen", nav.route.HOME)))
+        end sub
+
+        @it("closes it at once when a TV read says TV channels are off")
+        sub _()
+            host = m.app(nav.route.HOME)
+            m.readBehindPlayer(host)
+            tests.scene.deliver(tests.scene.last("/api/v2/tv/channels/c1/tune").handle, { requestId: "r1", ok: false, status: 409, headers: {}, body: invalid, error: { kind: "http", status: 409, problemType: "capability_disabled" } }, "error")
+            m.assertEqual(host.callFunc("probeRoutes"), [nav.route.HOME])
+        end sub
+
+        @it("waits for the page that covers the channel")
+        sub _()
+            host = m.app(nav.route.HOME)
+            read = m.readBehindPlayer(host)
+            host.callFunc("probeCompanion", true)
+            tests.scene.answer(read, { state: "available", allowed: false })
+            m.assertEqual(host.callFunc("probeRoutes").Peek(), nav.route.COMPANION)
+            host.callFunc("probeCompanion", false)
+            m.assertEqual(host.callFunc("probeRoutes"), [nav.route.HOME])
+        end sub
+
+        @it("opens Home on its content, or on its bar when focus was in the bar")
+        sub _()
+            for each inBar in [false, true]
+                host = m.app(nav.route.HOME)
+                m.access(host, true)
+                host.callFunc("navSwitchTab", nav.route.LIVE_TV, {})
+                page = host.callFunc("probeScreen", nav.route.LIVE_TV)
+                if inBar then page.findNode("bar").setFocus(true) else page.findNode("gridFocus").setFocus(true)
+                m.access(host, false)
+                m.assertEqual(host.callFunc("probeParams").bar = true, inBar)
+            end for
+        end sub
+
+        @it("keeps a denial that a newer read without an answer overtook")
+        sub _()
+            key = "https://media.example.com|p-1"
+            for each nothing in [{ ok: false, status: 503 }, { ok: false, status: 0 }, { ok: true, status: 200, body: "<html>" }, { ok: true, status: 200, body: {} }]
+                tv.ui.setAvailable(key, true, true)
+                older = tv.ui.ask()
+                newer = tv.ui.ask()
+                tv.ui.remember(key, nothing, newer)
+                m.assertTrue(tv.ui.available(key), FormatJson(nothing))
+                tv.ui.remember(key, { ok: true, status: 200, body: { state: "available", allowed: false } }, older)
+                m.assertFalse(tv.ui.available(key), FormatJson(nothing))
+            end for
+            ' A document, or a server without the route, still overtakes.
+            for each answer in [{ ok: true, status: 200, body: { state: "available", allowed: false } }, { ok: false, status: 404 }]
+                tv.ui.setAvailable(key, true, true)
+                older = tv.ui.ask()
+                tv.ui.remember(key, answer, tv.ui.ask())
+                tv.ui.remember(key, { ok: true, status: 200, body: { state: "available", allowed: true } }, older)
+                m.assertFalse(tv.ui.available(key), FormatJson(answer))
+            end for
+        end sub
+
         @it("starts a Live TV page built after access ended, and then opens Home")
         sub _()
             host = m.app(nav.route.HOME)

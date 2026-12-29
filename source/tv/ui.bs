@@ -43,10 +43,10 @@ namespace tv.ui
 
     ' Keeps a capability answer (api.resultOf of tv.api.capabilities) for
     ' key. A server without the route (404) shows no entry, as an answer
-    ' that says off or not allowed does. Any other failure (no answer, a
-    ' server error, a rate limit, a refused token) says nothing about TV
-    ' channels and keeps what was known. Gives whether the entry's showing
-    ' changed.
+    ' that says off or not allowed does. Anything else (no answer, a server
+    ' error, a rate limit, a refused token, a page that is no capability
+    ' document) says nothing about TV channels: it keeps what was known, and
+    ' an older read still counts. Gives whether the entry's showing changed.
     ' With quietly, an answer that changes nothing is not announced, so no page
     ' reads its rows again for it.
     function remember(key as String, result as Dynamic, asked as Integer, quietly = false as Boolean) as Boolean
@@ -54,13 +54,14 @@ namespace tv.ui
         ' Several pages and the scene read the capability: an answer asked for
         ' before the one kept says less.
         if m.global.hasField("tvAnswered") and m.global.tvAnswered > asked and resolved(key) then return false
-        answered(asked)
         shown = false
         if util.isTrue(result.ok)
+            if not util.isObject(result.body) or util.text(result.body.state) = "" then return false
             shown = tv.api.entryShown(result.body)
         else if not util.isNumber(result.status) or result.status <> 404
             return false
         end if
+        answered(asked)
         if not shown then return setAvailable(key, false, false, false, {}, quietly)
         ' stallReports: heartbeats may carry stall totals. liveHevc:
         ' starts may ask for HEVC and HDR. bufferDefault: the
