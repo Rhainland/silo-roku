@@ -294,6 +294,21 @@ namespace tests
             end for
         end sub
 
+        @it("tells the live player which session ended, and reads no access for it")
+        sub _()
+            host = m.app(nav.route.HOME)
+            m.access(host, true)
+            host.callFunc("navSwitchTab", nav.route.LIVE_TV, {})
+            page = host.callFunc("probeScreen", nav.route.LIVE_TV)
+            page.callFunc("surfStart", { id: "c1", number: "1", name: "One", live: true })
+            tests.scene.answer(tests.scene.last("/api/v2/playback/capabilities"), { installation_id: "device" })
+            tests.scene.answer(tests.scene.last("/api/v2/tv/channels/c1/session"), { id: "grant", channel_id: "c1", state: "starting" })
+            before = m.reads()
+            host.callFunc("probeEventsFrame", { kind: tv.events.SESSION_ENDED, sessionId: "grant", reason: "upstream_lost" })
+            m.assertEqual(tests.scene.sent().Peek().request.path, "/api/v2/tv/sessions/grant")
+            m.assertEqual(m.reads(), before)
+        end sub
+
         @it("starts a Live TV page built after access ended, and then opens Home")
         sub _()
             host = m.app(nav.route.HOME)

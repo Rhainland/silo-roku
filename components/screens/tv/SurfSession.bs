@@ -2,6 +2,7 @@ import "pkg:/components/theme/helpers.bs"
 import "pkg:/components/tv/lastChannel.bs"
 import "pkg:/components/tv/streamStop.bs"
 import "pkg:/source/platform/client.bs"
+import "pkg:/source/platform/topics.bs"
 import "pkg:/source/tv/guide.bs"
 import "pkg:/source/tv/live.bs"
 import "pkg:/source/tv/mark.bs"
@@ -113,7 +114,7 @@ sub surfStart(channel as Object)
         m.liveBitrate = invalid
         tuneStream(channel)
         m.liveTimer.control = "start"
-        platform.subscribe(m.top.owner + ":live", [platform.topic.NETWORK], "onLivePlatform")
+        platform.subscribe(m.top.owner + ":live", [platform.topic.NETWORK, platform.topic.TV_SESSION_ENDED], "onLivePlatform")
     else if m.stream.channel.id <> channel.id or m.stream.failed or m.stream.asleep
         unwanted = changeStream(channel)
     end if
@@ -740,11 +741,42 @@ function liveDark(now as Double) as Boolean
     return false
 end function
 
+' Live channels were withdrawn from the profile, and scheduled ones stay: the
+' player closes, and the guide is there. Without either the page itself goes
+' (shellApplyTv).
+sub onLiveGate()
+    if m.stream = invalid or not tv.ui.available(m.profileKey) or util.isTrue(tv.ui.storedGate(m.profileKey).live) then return
+    dropSheet()
+    closeLive()
+end sub
+
+' The events socket says that a session of the profile is over. It is the
+' heartbeat's 410, only sooner. What an unfinished start was refused for only
+' the session itself says.
+sub liveEndedThere(id as String, reason as String)
+    s = m.stream
+    if id = "" or s.failed or s.final <> invalid or not tvIdentityCurrent(m.liveFence) then return
+    if s.held <> invalid and s.held.id = id then s.held.id = ""
+    if s.id <> id then return
+    m.liveRequest = invalid
+    if s.loaded and reason <> ""
+        s.id = ""
+        liveEnded({ end_reason: reason }, tv.time.wallMs())
+    else
+        liveSend(tv.live.session(id, "read"), "read")
+    end if
+end sub
+
 ' The network is back: the next try is now, not at the end of its wait,
 ' unless the server asked for that wait.
 sub onLivePlatform(event as Object)
     s = m.stream
-    if s = invalid or event.type <> platform.topic.NETWORK or not util.isTrue(event.up) then return
+    if s = invalid then return
+    if event.type = platform.topic.TV_SESSION_ENDED
+        liveEndedThere(util.text(event.sessionId), util.text(event.reason))
+        return
+    end if
+    if event.type <> platform.topic.NETWORK or not util.isTrue(event.up) then return
     m.walk.readAfter = 0#
     if s.zap <> invalid then walkAim()
     if s.failed or s.asleep or (s.trouble = invalid and m.liveRequest = invalid) then return

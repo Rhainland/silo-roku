@@ -3201,7 +3201,9 @@ gains its first On Now rows, focus stays on the current card. When any read
 reports that access ended, whoever sent it, the Live TV page and any scheduled
 channel player close (ending their sessions) and Home opens, with focus on its
 content unless focus was in the bar. If another page covers
-them, they close when the viewer returns to them.
+them, they close when the viewer returns to them. When only live channels are
+withdrawn (`supported_modes` without `live`), the live player closes and the
+guide stays.
 
 **Navigation.** Resting on Live TV for a quarter of a second shows On Now
 and Full Guide. Down enters the menu immediately. The checkmark shows the
@@ -3443,6 +3445,12 @@ the lineup it has during a failed refresh and retries after 5, 15, 30 and then
 60 seconds. A `409 capability_disabled` on a TV read hides the tab and closes
 the channel picker. Scheduled playback stops, the guide releases any live
 session, and Home opens.
+
+`tv.session_ended` is for the live player alone, and reads no capability. When
+it names the session on screen, the player acts on its `reason` at once, as on
+the `end_reason` that a heartbeat's `410` leads to. For an unfinished start it
+reads the session, which alone says why it was refused. A session held for a
+refused change is forgotten. Any other session is ignored.
 
 **On-screen logo.** A scheduled channel can show its logo over the picture
 (`on_screen_logo`, the server's `docs/tv-api.md`, "On-screen logo").
