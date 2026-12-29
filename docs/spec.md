@@ -3621,9 +3621,14 @@ the rules in `source/tv/live.bs`.
   screen, live or scheduled, and nothing plays behind the page (Apple's
   silo-apple#1661). Back, Close and the player's Full Guide button all stop the
   stream and release the server's session at once. Focus returns to the last watched channel, including after channel changes in
-  the player and when the page must load another part of the lineup for it. Back and Close keep the page's view
+  the player and when the page must load another part of the lineup for it. A
+  channel the profile hides from its lists (`listed: false`) is in none of them,
+  so the page keeps its place and does not ask for one around it. When the page's
+  filter leaves the channel out, the server answers 404 and the page reads its
+  own place again. Back and Close keep the page's view
   and time; the Full Guide button opens the guide on that channel, at now.
-  Watching the channel again tunes it again. While the picture plays with the
+  Watching the channel again tunes it again. A phone's Stop closes a live channel
+  as Back does. While the picture plays with the
   controls visible, Back hides them first, as on Apple TV. While a channel is
   paused, tuning or failed, Back leaves at once.
 - OK reveals the controls, in the order of the Apple TV player: Pause and Go
@@ -3632,12 +3637,17 @@ the rules in `source/tv/live.bs`.
   a channel is tuning, as on Apple TV. Full Guide is never preselected, since
   pressing it closes the channel.
 - Down, or Left with controls hidden, opens Channels at the playing station.
-  The waveform marks it independently of focus. Left from a row reaches
+  The waveform marks it independently of focus. The list has the page's filter
+  and search, also on a visit from Home, and a filter or search chosen in it is
+  the page's afterwards. For a channel that is not in the list it opens where
+  the page was. The times of programs a search found are in the guide's zone.
+  Left from a row reaches
   the filter and search controls. Search opens the native keyboard and
   moves the results below Roku’s keyboard notice. Clear reloads the
   current filter without the query. Cancel returns to Search and Done
-  returns to Channels. History holds up to seven previous stations
-  during the visit. Controls stay visible on pause and with Audio Guide
+  returns to Channels. History holds up to seven previous stations, live and
+  scheduled, during the visit. It empties when `lineup_revision` changes, since a
+  station in it may be hidden or gone by then. Controls stay visible on pause and with Audio Guide
   enabled.
 - Rewind, Fast Forward and Replay move ten seconds. Presses add up into one
   seek, sent 0.4 s after the last and kept inside the session's window, and
@@ -3768,7 +3778,9 @@ the tune's answer.
   most every 20 s; otherwise the list refreshes every 30 s (`TvDrawer`).
 - Down and Left with controls hidden open Channels. Up and channel keys
   step the lineup after 300 ms. Opening Channels cancels a pending step.
-  A selection that needs a live session returns to the guide to start it.
+  A selection that needs a live session returns to the guide to start it. A
+  phone's Stop while this player closes ends that change, and so does any other
+  screen that opens in its place: the guide then starts nothing.
   Before the first frame OK opens Channels too. A channel keeps the name it
   was chosen with when the lineup does not list it.
 - Off in channel mode: Up Next and auto-play next, Skip Intro, Skip Recap,

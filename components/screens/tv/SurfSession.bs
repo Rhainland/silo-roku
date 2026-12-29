@@ -90,11 +90,17 @@ function surfOpen() as Boolean
     return m.stream <> invalid
 end function
 
+function surfChannel() as Dynamic
+    if m.stream = invalid then return invalid
+    return m.stream.channel
+end function
+
 sub surfStart(channel as Object)
     unwanted = ""
     if m.stream = invalid
         m.liveFence = tvSocketIdentity()
         if m.liveFence = invalid then return
+        keepListing()
         ' No automatic speed test runs while the live player is open.
         m.top.getScene().callFunc("connectionMedia", true)
         m.black = m.surfLayer.createChild("Rectangle")
@@ -793,8 +799,7 @@ sub onLiveState()
         endStall()
         m.top.ready = true
         if s.resumePaused then m.liveVideo.control = "pause"
-        if m.lastPlayed <> invalid and m.lastPlayed.id <> s.channel.id then m.recent = tv.live.recent(m.recent, m.lastPlayed, s.channel.id)
-        m.lastPlayed = s.channel
+        livePlayed(s.channel)
         if not s.playing
             lastChannelShown(s.channel.id)
             s.hideAt = now + 4000

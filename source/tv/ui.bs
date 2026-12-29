@@ -133,4 +133,31 @@ namespace tv.ui
         end if
         m.global.tvFilter = kept
     end sub
+
+    ' What the guide and the channel list in a player share while one is
+    ' open, for key: { filter, near }. filter is the page's, also on a visit
+    ' (which setFilter does not keep), until the list changes it; near is the
+    ' channel the page was at, "" when unknown.
+    function listing(key as String) as Object
+        if m.global.hasField("tvListing")
+            kept = m.global.tvListing
+            if util.isObject(kept) and util.text(kept.key) = key then return kept
+        end if
+        return { filter: filter(key), near: "" }
+    end function
+
+    sub setListing(key as String, chosen as Dynamic, near as String)
+        if not m.global.hasField("tvListing") then m.global.addFields({ tvListing: {} })
+        m.global.tvListing = { key: key, filter: chosen, near: near }
+    end sub
+
+    ' The live channel a closing scheduled player leaves for (tvReturn, set by
+    ' leaveWord in components/player/PlayerChannel.bs) is not wanted any more.
+    sub endHandoff()
+        if not m.global.hasField("tvReturn") then return
+        word = m.global.tvReturn
+        if not util.isObject(word) or word.handoff = invalid then return
+        word.handoff = invalid
+        m.global.tvReturn = word
+    end sub
 end namespace

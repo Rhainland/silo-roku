@@ -1,6 +1,7 @@
 import "pkg:/source/tv/live.bs"
 import "pkg:/source/tv/player.bs"
 import "pkg:/source/tv/prefs.bs"
+import "pkg:/source/tv/ui.bs"
 
 ' The live player over the guide: its nodes, the way back to the page, and
 ' the channel list over it. A live source uses one native Video and a server
@@ -11,6 +12,7 @@ sub surfInit()
     m.stream = invalid
     m.drawer = invalid
     m.recent = []
+    m.recentRevision = ""
     m.lastPlayed = invalid
     walkInit("onLiveStep")
     m.livePlayer = CreateObject("roDeviceInfo").GetRandomUUID()
@@ -35,16 +37,41 @@ end sub
 sub closeLive(guide = false as Boolean)
     channel = m.stream.channel
     surfStop()
-    focusStation(channel.id, guide)
+    takeListing()
+    focusStation(channel.id, guide, channel.listed <> false)
     drawAll()
     shellFocusContent()
 end sub
 
+' callFunc("surfClose"): a phone's Stop. It closes the player as Back does,
+' with whatever sheet is open over it.
+sub surfClose()
+    if m.stream = invalid then return
+    dropSheet()
+    closeLive()
+end sub
+
+' Shares the page's filter and place with the channel list in a player.
+sub keepListing()
+    tv.ui.setListing(m.profileKey, m.chosenFilter, m.focusChannel)
+end sub
+
+' The filter and search chosen in that list become the page's. True when its
+' lists are read for them.
+function takeListing() as Boolean
+    chosen = tv.ui.listing(m.profileKey).filter
+    query = ""
+    if chosen <> invalid then query = util.text(chosen.q)
+    if tv.view.filterKey(chosen) = tv.view.filterKey(m.chosenFilter) and query = searchTerm() then return false
+    setFilter(chosen)
+    return true
+end function
+
 ' Focus goes to the channel that was on last, not to the one that opened the
-' player. The player's Full Guide button (guide) opens the guide there, at
-' now.
-sub focusStation(id as String, guide as Boolean)
-    m.focusChannel = id
+' player. One that is not listed is in none of the lists: focus stays where it
+' was. The player's Full Guide button (guide) opens the guide there, at now.
+sub focusStation(id as String, guide as Boolean, listed as Boolean)
+    if listed then m.focusChannel = id
     m.placed = true
     m.lookedUp = ""
     if guide
@@ -59,7 +86,7 @@ sub focusStation(id as String, guide as Boolean)
     if viewState() <> "ready" then return
     ' Replace a background refresh before it can discard a target outside
     ' the visible page. Navigation may still cancel the jump.
-    if m.windowTotal > viewCount() and viewIndex(id) < 0
+    if m.windowTotal > viewCount() and viewIndex(m.focusChannel) < 0
         if m.onHandle <> invalid then api.cancel(m.onHandle)
         if m.lineupRead <> invalid then api.cancel(m.lineupRead)
         m.onHandle = invalid
@@ -83,7 +110,7 @@ sub openLiveDrawer()
     onLiveSearch()
     m.drawer.observeField("choice", "onLiveChoice")
     m.drawer.observeField("tvDisabled", "turnedOff")
-    m.drawer.callFunc("open", { channel: m.stream.channel, owner: m.top.owner })
+    m.drawer.callFunc("open", { channel: m.stream.channel, owner: m.top.owner, zone: { setting: m.zoneSetting, device: m.deviceZone } })
     showLiveHud()
 end sub
 

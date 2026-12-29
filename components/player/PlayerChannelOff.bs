@@ -17,6 +17,9 @@ end function
 sub channelLeaving()
 end sub
 
+sub channelStopped()
+end sub
+
 function channelPlaysFile(_fileId as String) as Boolean
     return false
 end function

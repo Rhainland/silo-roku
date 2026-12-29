@@ -108,6 +108,30 @@ namespace tests
             m.assertEqual(node.callFunc("probeChannel").zap, "")
         end sub
 
+        @describe("a phone's Stop while this player makes way for the live one")
+
+        @it("ends the change, also for presses that follow")
+        sub _()
+            node = m.opened("c1")
+            m.onAir("c1", "prog-1", "4217")
+            m.lineup(4, "c2")
+            node.callFunc("pressKey", "up")
+            node.callFunc("probeDue", "zap")
+            m.assertEqual(m.global.tvReturn.handoff.id, "c2")
+            m.assertTrue(node.callFunc("remoteCommand", { name: "stop" }).ok)
+            node.callFunc("pressKey", "up")
+            word = m.global.tvReturn
+            m.assertInvalid(word.handoff)
+            m.assertEqual([word.id, word.listed, word.played.Count()], ["c1", true, 0])
+        end sub
+
+        @it("tells the guide of a channel that its lists leave out")
+        sub _()
+            node = m.opened("c9", { id: "c9", number: "9", name: "Hidden Nine", listed: false })
+            node.callFunc("remoteCommand", { name: "stop" })
+            m.assertEqual([m.global.tvReturn.id, m.global.tvReturn.listed], ["c9", false])
+        end sub
+
         @describe("a channel that opens from the live player")
 
         @it("shows the name it came with until the picture, and OK goes on stepping from its button")
