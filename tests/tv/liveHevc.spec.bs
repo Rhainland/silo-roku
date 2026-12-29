@@ -203,6 +203,15 @@ namespace tests
             m.failedHere()
             m.switchTo("c1")
             m.assertEqual(m.released(), ["grant-c0"])
+            node = m.failedHere()
+            node.callFunc("pressKey", "back")
+            before = m.starts()
+            node.callFunc("surfStart", { id: "c0", number: "1", name: "Channel c0", live: true })
+            node.callFunc("probePass", 2000)
+            m.assertEqual(m.starts(), before, "the next start waits for that stop")
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
+            node.callFunc("probePass", 2000)
+            m.assertEqual(m.starts(), before + 1)
         end sub
     end class
 end namespace

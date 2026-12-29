@@ -122,5 +122,39 @@ namespace tests
                 m.assertEqual(m.waiting("/api/v2/tv/channels/c0/session").Count(), 1, lost.ToStr())
             end for
         end sub
+        @it("waits for the stop of every session it knew, not for a start without an answer")
+        sub _()
+            starts = "/api/v2/tv/channels/c1/session"
+            node = m.playing()
+            m.switchTo("c1")
+            node.callFunc("pressKey", "back")
+            m.assertEqual(m.released(), ["grant-c0"])
+            node.callFunc("surfStart", { id: "c1", number: "2", name: "Channel c1", live: true })
+            node.callFunc("probePass", 0)
+            m.assertEqual(m.waiting(starts).Count(), 1, "only the one given up")
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
+            m.assertEqual(m.waiting(starts).Count(), 2)
+            ' Both are known: the older stop is answered last.
+            node = m.playing()
+            m.switchTo("c1")
+            tests.scene.answer(m.startOf("c1"), m.session("c1", "starting"))
+            node.callFunc("pressKey", "back")
+            node.callFunc("surfStart", { id: "c1", number: "2", name: "Channel c1", live: true })
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c1"), {})
+            node.callFunc("probePass", 0)
+            m.assertEqual(m.waiting(starts).Count(), 0)
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
+            m.assertEqual(m.waiting(starts).Count(), 1)
+        end sub
+
+        @it("does not wait for its own stops while it stays open")
+        sub _()
+            m.chosen()
+            tests.scene.answer(m.startOf("c0"), m.session("c0", "starting"))
+            m.switchTo("c1")
+            m.assertEqual(m.waiting("/api/v2/tv/sessions/grant-c0").Count(), 1, "its stop is out")
+            m.switchTo("c2")
+            m.assertEqual(m.waiting("/api/v2/tv/channels/c2/session").Count(), 1)
+        end sub
     end class
 end namespace

@@ -20,6 +20,8 @@ import "pkg:/source/tv/player.bs"
 '                ready once, or a refusal came back to it before
 '   held         { id, channel, beatAt }: while a new channel starts, the last
 '                home. Its session is kept alive until the new one is ready.
+'   cleared      the streams from before the player opened have stopped. Its own
+'                stops hold up none of its starts
 '   ownUntil     until then a session that ends as replaced was ended by the
 '                viewer's own changes; restarts: how often this channel was
 '                started again for that
@@ -107,7 +109,7 @@ sub surfStart(channel as Object)
         m.liveVideo.observeField("state", "onLiveState")
         m.hud = m.surfLayer.createChild("TvStreamHud")
         ' From a scheduled channel the button that was pressed there stays.
-        m.stream = { selected: tv.player.stepButton(channel.step), held: invalid, starts: {}, ownUntil: 0#, captionsRaised: false, gone: "" }
+        m.stream = { selected: tv.player.stepButton(channel.step), held: invalid, cleared: false, starts: {}, ownUntil: 0#, captionsRaised: false, gone: "" }
         m.liveBitrate = invalid
         tuneStream(channel)
         m.liveTimer.control = "start"
@@ -264,16 +266,18 @@ sub surfStop()
     m.hud = invalid
     m.black = invalid
     if s.held <> invalid and s.held.id <> "" then stopGrant(s.held.id)
-    if s.id <> "" then stopGrant(s.id, streamStopHandle(tv.time.wallMs()))
+    if s.id <> "" then stopGrant(s.id)
     releaseGone(s)
     m.top.getScene().callFunc("connectionMedia", false)
     m.zone = ZONE_GRID
 end sub
 
-sub stopGrant(id as String, handle = api.newHandle("tvGrantStop") as Object)
+' Whatever this device plays next after the player waits for the stop
+' (streamStop.bs).
+sub stopGrant(id as String)
     request = tv.live.session(id, "stop")
     request.fence = m.liveFence
-    api.send(request, handle)
+    api.send(request, streamStopHandle(tv.time.wallMs()))
 end sub
 
 ' ---- Requests
@@ -312,7 +316,9 @@ sub sendStart(now as Double)
     s = m.stream
     if s.attempt = invalid
         ' The stream before may still count (streamStop.bs).
-        if streamStopWait(now, "onLiveTimer") <> invalid or not hevcKnown(now) then return
+        if not s.cleared and streamStopWait(now, "onLiveTimer") <> invalid then return
+        s.cleared = true
+        if not hevcKnown(now) then return
         takes = hevcTakes()
         s.form = { hevc: takes.Count() > 0, pictured: false, leftOut: s.form.leftOut }
         replaced = s.gone

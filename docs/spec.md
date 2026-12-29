@@ -3728,7 +3728,10 @@ the tune's answer.
   program that ends during the wait is not started; the tune at the slot's end
   says what plays. The wait outlives the player that sent the stop
   (`components/tv/streamStop.bs`), so it also covers opening a channel right
-  after leaving another and switching between a scheduled and a live channel. A
+  after leaving another and switching between a scheduled and a live channel. It
+  is for every session the player knew, a live one held for a refused change
+  included, but not for a live start without an answer. A title that starts
+  over a channel, as from a phone, waits too, for 2 s at most. A
   start that got no clear answer (no response, or a `5xx`) holds up
   nothing: the next program, another channel and Back go ahead at once, and
   the request task replays the start and stops the session it finds.

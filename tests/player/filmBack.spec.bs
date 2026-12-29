@@ -1,8 +1,11 @@
 import "pkg:/components/theme/helpers.bs"
+import "pkg:/components/tv/streamStop.bs"
 import "pkg:/source/nav/routes.bs"
 import "pkg:/source/tests/helpers/playbackServer.bs"
 import "pkg:/source/tests/helpers/scene.bs"
 import "pkg:/source/tests/helpers/sessions.bs"
+import "pkg:/source/tv/time.bs"
+import "pkg:/source/util/values.bs"
 
 namespace tests
 
@@ -71,6 +74,42 @@ namespace tests
             end while
             return waited
         end function
+
+        @describe("a film started from a phone while a channel closes")
+
+        ' How many starts the player handed to ApiTask.
+        function asked() as Integer
+            count = 0
+            for each entry in tests.scene.sent()
+                if util.text(entry.request.playback) = "start" then count = count + 1
+            end for
+            return count
+        end function
+
+        @it("waits for the channel's stop, two seconds at most")
+        sub _()
+            for each late in [false, true]
+                m.beforeEach()
+                theme.install()
+                tests.scene.reset()
+                m.top.callFunc("sceneSession", m.viewer())
+                closing = streamStopHandle(tv.time.wallMs())
+                node = m.opens({ itemId: "movie-7" }, "player-1")
+                m.assertEqual(m.asked(), 0)
+                m.assertTrue(node.callFunc("probePlay").starting)
+                if late
+                    closing.sentAt = closing.sentAt - 2000
+                    node.callFunc("probeHeldLong")
+                else
+                    tests.scene.deliver(closing, { requestId: "r1", ok: true, status: 204, headers: {}, body: invalid, error: invalid }, "ok")
+                end if
+                m.assertEqual(m.asked(), 1, late.ToStr())
+                m.pump()
+                m.accepts("s-1")
+                m.assertEqual(node.callFunc("probePlay").sessionId, "s-1")
+                m.top.removeChild(node)
+            end for
+        end sub
 
         @describe("after a start without a clear answer")
 
