@@ -36,13 +36,14 @@ import "pkg:/source/playback/options.bs"
 '                                                 intent's audio tracks
 '   { playback: "progress", command }
 '   { playback: "routeEvent", command }
-'   { playback: "job", job }                      a "job" command's job
+'   { playback: "job", job, whenTried }           a "job" command's job
 '   { playback: "orphanStart", command }         an "orphanStart" command
 '   { playback: "refuseAudioCodec", codec }
 '   { playback: "outputContext" }                 re-probe the output
 ' Each gets one envelope whose body is { kind, status, ... }: kind is a
 ' playback.results kind, "fenced" when the command belongs to an identity
-' other than the one whose credentials ApiTask holds, or "queued" for a job.
+' other than the one whose credentials ApiTask holds, or "queued" for a job
+' (with whenTried, the kind its first try ended with, and only then).
 ' A start adds decision, bodyText, and context; a replan decision and
 ' bodyText; outputContext outputContextId. Requests built here run on the
 ' playback lane with no owner, so the player's teardown never cancels them.
@@ -743,8 +744,9 @@ namespace playback.worker
         if not util.isObject(job) or not util.isObject(job.fence) or not playback.values.isText(job.sessionId) or not playback.values.isText(job.bodyText) then return [reply(answer(input, "rejected", 0))]
         if not isLive(job.fence, env) then return [jobLog(playback.jobs.record(job, "identity_changed")), reply(answer(input, "fenced", 0))]
         if job.kind = "stop" then forgetSession(state, job.sessionId)
+        if util.isTrue(input.whenTried) then job.waiter = input.requestId
         decisions = queueJob(state, job, env)
-        decisions.Push(reply(answer(input, "queued", 0)))
+        if not util.isTrue(input.whenTried) then decisions.Push(reply(answer(input, "queued", 0)))
         decisions.Append(tick(state, env))
         return decisions
     end function
@@ -775,9 +777,12 @@ namespace playback.worker
         kind = resultKind(result)
         ' A job sent just before an identity change waits to be released.
         if kind = "fenced" then kind = "offline"
+        decisions = []
+        waiter = playback.jobs.takeWaiter(state.jobs, op.id)
+        if waiter <> "" then decisions.Push(reply(answer({ requestId: waiter }, kind, result.status)))
         record = playback.jobs.finish(state.jobs, op.id, kind, env.now)
-        if record = invalid then return []
-        decisions = [jobLog(record)]
+        if record = invalid then return decisions
+        decisions.Push(jobLog(record))
         ' A remote yield waits for the server answer, even after the
         ' player screen has gone. Queue admission is not a stop.
         if record.kind = "stop" then decisions.Push({ kind: "stopSettled", id: record.id, stopped: record.reason = "done" })

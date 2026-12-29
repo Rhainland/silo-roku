@@ -64,21 +64,23 @@ namespace tests
         end sub
 
         ' Answers the program read with its catalog item, the item's watch
-        ' projection (listing the files given), and the profile's
-        ' preferences, so the player's own start runs.
+        ' projection (listing the files given, by ID or as versions), and the
+        ' profile's preferences, so the player's own start runs.
         sub playable(programId as String, itemId as String, fileIds as Object)
             tests.scene.answer(m.one("/api/v2/tv/programs/" + programId), { id: programId, channel_id: "c1", title: "Program " + programId, media_item_id: itemId })
             m.watchable(itemId, fileIds)
         end sub
 
-        ' The item's part of playable.
-        sub watchable(itemId as String, fileIds as Object)
+        ' The item's part of playable, with the settings (items) given.
+        sub watchable(itemId as String, fileIds as Object, items = [] as Object)
             for each entry in tests.scene.sent()
-                if util.text(entry.request.path) = "/api/v2/settings/values/effective" and entry.handle.status = "" and not util.contains(entry.request.query.keys, "tv.timezone") then tests.scene.answer(entry, { items: [] })
+                if util.text(entry.request.path) = "/api/v2/settings/values/effective" and entry.handle.status = "" and not util.contains(entry.request.query.keys, "tv.timezone") then tests.scene.answer(entry, { items: items })
             end for
             versions = []
             for each fileId in fileIds
-                versions.Push({ file_id: fileId, duration_seconds: 7200, resolution: "1080p", audio_tracks: [{ codec: "aac", channels: 2, language: "eng", default: true }] })
+                version = { duration_seconds: 7200, resolution: "1080p", audio_tracks: [{ codec: "aac", channels: 2, language: "eng", default: true }] }
+                if util.isObject(fileId) then version.Append(fileId) else version.file_id = fileId
+                versions.Push(version)
             end for
             tests.scene.answer(m.one("/api/v2/watch/" + itemId), { type: "movie", title: "A Movie", year: 2020, versions: versions, user_data: { position_seconds: 3000, duration_seconds: 7200 } })
         end sub

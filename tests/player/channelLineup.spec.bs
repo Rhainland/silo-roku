@@ -28,6 +28,39 @@ namespace tests
             m.assertFalse(tv.ui.available("https://media.example.com|p-1"))
         end sub
 
+        ' The channel's On Now item with nothing on, and Late Feature starting
+        ' in seconds.
+        sub waitsFor(seconds as Integer)
+            now = tv.time.secondsOf(tv.time.wallMs())
+            item = tests.tvData.onNowWire("c1", "2", now, now + 60, false)
+            item.next = { program: { id: "late", channel_id: "c1", start_at: tv.time.formatSeconds(now + seconds), end_at: tv.time.formatSeconds(now + seconds + 3600), title: "Late Feature" } }
+            tests.scene.answer(m.one("/api/v2/tv/on-now"), { items: [item], position: { offset: 0, total: 1 }, server_time: tv.time.formatSeconds(now), lineup_revision: "rev" })
+        end sub
+
+        @it("names the program it waits for and when it starts, and offers the guide first for a long wait")
+        sub _()
+            for each entry in [[300, "channels"], [2 * 86400, "guide"]]
+                node = m.opened()
+                now = tv.time.wallMs()
+                tests.scene.answer(m.one("/api/v2/tv/channels/c1/tune"), tests.tvData.offAir(120, now))
+                m.assertEqual(node.callFunc("probeChannel").card.next, "")
+                m.waitsFor(entry[0])
+                strings = i18n.load("en_US")
+                shown = tv.time.zone(invalid, "")
+                first = tv.time.secondsOf(now) + entry[0]
+                clock24 = CreateObject("roDeviceInfo").GetClockFormat() = "24h"
+                card = node.callFunc("probeChannel").card
+                m.assertEqual(card.next, "Up next · " + tv.time.startText(shown, first, tv.time.secondsOf(now), clock24, strings) + " · Late Feature")
+                m.assertEqual(card.selected, entry[1])
+                if entry[1] = "guide"
+                    day = tv.time.dayLabel(shown, first, tv.time.secondsOf(now), strings)
+                    m.assertTrue(day <> "" and Instr(1, card.next, day) > 0, "two days ahead says which day: " + card.next)
+                    node.callFunc("pressKey", "right")
+                    m.assertEqual(node.callFunc("probeChannel").card.selected, "channels", "the viewer's own move stays")
+                end if
+            end for
+        end sub
+
         @it("identifies the waiting station and restores the selected action after dismissing its drawer")
         sub _()
             node = m.opened()
@@ -288,6 +321,29 @@ namespace tests
             drawer.callFunc("pressKey", "OK")
             m.assertEqual(drawer.choice.id, "c2")
             m.assertTrue(drawer.choice.live)
+        end sub
+
+        @it("moves its rows on when a program ends, and the tuned one with the player, before it reads again")
+        sub _()
+            node = m.opened()
+            drawer = node.createChild("TvDrawerProbe")
+            drawer.callFunc("open", { owner: "test", channel: { id: "c1" } })
+            now = tv.time.secondsOf(tv.time.wallMs())
+            ' Read just before c1's and c2's programs ended; what follows c1 is
+            ' not known.
+            tuned = tests.tvData.onNowWire("c1", "2", now - 1800, now - 1)
+            tuned.Delete("next")
+            tests.scene.answer(m.one("/api/v2/tv/on-now"), { items: [tuned, tests.tvData.onNowWire("c2", "3", now - 1800, now - 1)], position: { offset: 0, total: 2 }, server_time: tv.time.formatSeconds(now), lineup_revision: "rev" })
+            rows = drawer.callFunc("probeRows")
+            m.assertEqual([rows[0].title, rows[1].title], ["Show c1", "Later on c2"])
+            drawer.program = { id: "new", title: "New program", sub: "", season: -1, episode: -1, s: now - 1, e: now + 1800 }
+            m.assertEqual(drawer.callFunc("probeRows")[0].title, "New program")
+            ' The program before never comes back over a newer row.
+            drawer.program = { id: "old", title: "Old program", sub: "", season: -1, episode: -1, s: now - 3600, e: now + 1800 }
+            m.assertEqual(drawer.callFunc("probeRows")[0].title, "Show c1")
+            m.assertEqual(m.waiting("/api/v2/tv/on-now").Count(), 0)
+            drawer.callFunc("probeWaited", 20)
+            m.assertEqual(m.waiting("/api/v2/tv/on-now").Count(), 1)
         end sub
 
         @it("ignores a delayed drawer search and lets the viewer act on the newest result")

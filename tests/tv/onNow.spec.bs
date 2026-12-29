@@ -46,6 +46,22 @@ namespace tests
             m.assertInvalid(tv.onNow.changeAt([], 0, 11))
         end sub
 
+        @it("moves an item on to what follows as its time comes")
+        sub _()
+            t = tests.tvData.start()
+            item = tests.tvData.onItem("c", "1", t, t + 3600)
+            item.next = { id: "n", itemId: "i", s: t + 3700, e: t + 7200, title: "Next" }
+            m.assertEqual(tv.onNow.advance(item, t + 3599).on.p.id, item.on.p.id)
+            gap = tv.onNow.advance(item, t + 3600)
+            m.assertEqual([gap.on, gap.next.title], [invalid, "Next"], "a gap before it")
+            later = tv.onNow.advance(item, t + 3700)
+            m.assertEqual([later.on.p.title, later.on.p.e, later.next], ["Next", t + 7200, invalid])
+            m.assertEqual(tv.onNow.advance(gap, t + 3700).on.p.title, "Next", "also on a silent channel")
+            m.assertEqual(tv.onNow.advance(item, t + 7200).on.p.id, item.on.p.id, "nothing is known after both")
+            item.next = invalid
+            m.assertEqual(tv.onNow.advance(item, t + 3600).on.p.id, item.on.p.id)
+        end sub
+
         @it("reads again once a program has ended, at most every twenty seconds")
         sub _()
             t = tests.tvData.start()

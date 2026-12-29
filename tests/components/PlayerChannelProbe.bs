@@ -92,13 +92,20 @@ end function
 
 sub probeAdvance(elapsedMs as Integer)
     c = m.channel
-    if c.nowMs = invalid
-        c.nowMs = c.wallMs()
-        c.wallMs = probeWallMs
-        m.last.wallMs = probeWallMs
-    end if
-    c.nowMs = c.nowMs + elapsedMs
-    m.last.nowMs = c.nowMs
+    if c.nowMs = invalid then c.nowMs = c.wallMs()
+    probeSetClock(c.nowMs + elapsedMs)
+end sub
+
+sub probeClock(seconds as Integer)
+    probeSetClock(seconds * 1000#)
+end sub
+
+sub probeSetClock(nowMs as Double)
+    c = m.channel
+    c.wallMs = probeWallMs
+    m.last.wallMs = probeWallMs
+    c.nowMs = nowMs
+    m.last.nowMs = nowMs
     onChannelTimer()
 end sub
 
@@ -117,6 +124,30 @@ end function
 
 function probeClamp(position as Dynamic) as Dynamic
     return channelSeekLimit(position)
+end function
+
+function probeLive(_args = invalid as Dynamic) as Dynamic
+    return channelLimit()
+end function
+
+function probePlace(_args = invalid as Dynamic) as Dynamic
+    if util.isNumber(m.state.seekTarget) then return m.state.seekTarget
+    return m.state.player.position
+end function
+
+function probeGoLive(_args = invalid as Dynamic) as Boolean
+    channelGoLive()
+    return true
+end function
+
+function probeQuality(quality as String) as Boolean
+    dispatch({ type: "qualityChange", quality: quality })
+    return true
+end function
+
+function probeSeek(position as Dynamic) as Boolean
+    commitSeek(position)
+    return true
 end function
 
 function probePlaying(_args = invalid as Dynamic) as Boolean

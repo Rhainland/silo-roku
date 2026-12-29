@@ -51,6 +51,60 @@ namespace tests
 
         @describe("with a session playing")
 
+        @it("starts the next program only once the old stop was answered, from where the channel is then")
+        sub _()
+            node = m.playing()
+            m.nextProgram(node)
+            m.readNext()
+            m.assertEqual(m.wire(), ["start", "stop s-1"])
+            m.assertEqual(m.screen(node), ["", "stopping", false, true, "2 · Channel c1 / Program prog-2"], "starting, with no card")
+            m.stops("s-1")
+            m.assertEqual(m.wire(), ["start", "stop s-1", "start"])
+            m.accepts("s-2")
+            m.assertEqual(m.server, { "s-1": "ended", "s-2": "on" })
+        end sub
+
+        @it("goes on when the stop is refused, or not answered in the time a request has")
+        sub _()
+            for each lost in [500, invalid]
+                m.beforeEach()
+                node = m.playing()
+                m.nextProgram(node)
+                m.readNext()
+                if lost = invalid
+                    node.callFunc("probeAdvance", 14900)
+                    m.pump()
+                    m.assertEqual(m.wire().Count(), 2)
+                    node.callFunc("probeAdvance", 200)
+                else
+                    tests.sessions.respond(m.loop, m.running("s-1"), lost)
+                end if
+                m.pump()
+                m.assertEqual(m.wire(), ["start", "stop s-1", "start"], FormatJson(lost))
+            end for
+        end sub
+
+        @it("drops the start that waits when the channel changes again, and only the last channel's goes out")
+        sub _()
+            node = m.playing()
+            node.callFunc("pressKey", "up")
+            node.callFunc("probeDue", "zap")
+            m.onAir("c2", "prog-2", "4218", 1)
+            m.pump()
+            m.readNext()
+            m.assertEqual(m.wire(), ["start", "stop s-1"])
+            node.callFunc("pressKey", "channeldown")
+            node.callFunc("probeDue", "zap")
+            m.assertEqual(node.callFunc("probeChannel").status, "tuning", "the wait does not hold up the next change")
+            m.onAir("c1", "prog-3", "4219", 1)
+            m.pump()
+            m.playable("prog-3", "movie-9", ["4219"])
+            m.stops("s-1")
+            m.assertEqual(m.wire(), ["start", "stop s-1", "start"])
+            m.accepts("s-3")
+            m.assertEqual(m.screen(node)[0], "s-3")
+        end sub
+
         @it("sends the old stop before the new start, and a stop or an answer that comes late changes nothing")
         sub _()
             node = m.playing()
@@ -62,10 +116,11 @@ namespace tests
             m.assertEqual(m.wire(), ["start", "stop s-1"], "the stop is on its way before the next program is read")
             node.callFunc("probeVideo", "stopped")
             m.readNext()
-            m.assertEqual(m.wire(), ["start", "stop s-1", "start"], "the start does not wait for the stop's answer")
             ' The stop gets lost, the start is accepted, and the old session's
             ' answers arrive while the new one plays.
             tests.sessions.respond(m.loop, m.running("s-1"), 0)
+            m.pump()
+            m.assertEqual(m.wire(), ["start", "stop s-1", "start"])
             m.accepts("s-2")
             node.callFunc("probeVideo", "playing")
             shown = ["s-2", "playing", false, false, "2 · Channel c1 / Program prog-2"]
@@ -91,6 +146,7 @@ namespace tests
             node.callFunc("probeVideo", "stopped")
             m.readNext()
             m.assertEqual(m.screen(node), ["", "stopped", false, true, named])
+            m.stops("s-1")
             m.accepts("s-2")
             node.callFunc("probeVideo", "playing")
             m.assertEqual(m.screen(node), ["s-2", "playing", false, false, named])
@@ -104,10 +160,10 @@ namespace tests
             m.nextProgram(node)
             m.assertEqual(m.waiting("/api/v2/tv/programs/prog-2").Count(), 0)
             m.accepts("s-1")
-            m.assertEqual(m.wire(), ["start", "stop s-1"])
             m.readNext()
-            m.accepts("s-2")
+            m.assertEqual(m.wire(), ["start", "stop s-1"], "and for that stop")
             m.stops("s-1")
+            m.accepts("s-2")
             m.assertEqual(m.screen(node)[0], "s-2")
             m.assertEqual(m.server, { "s-1": "ended", "s-2": "on" })
         end sub

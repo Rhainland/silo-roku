@@ -28,9 +28,11 @@ namespace api.playback
     end function
 
     ' A reducer "job" command: ApiTask keeps it until it is done, expires, or
-    ' is released by an identity change, whatever happens to the player.
-    function job(command as Object, handle as Object) as String
-        return api.send({ playback: "job", job: command.job }, handle)
+    ' is released by an identity change, whatever happens to the player. It
+    ' answers once the job is queued, or with whenTried once its first try has
+    ' ended, however it ended.
+    function job(command as Object, handle as Object, whenTried = false as Boolean) as String
+        return api.send({ playback: "job", job: command.job, whenTried: whenTried }, handle)
     end function
 
     ' A reducer "orphanStart" command: ApiTask finds out whether the start

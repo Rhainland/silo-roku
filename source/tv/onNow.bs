@@ -60,6 +60,19 @@ namespace tv.onNow
         return currentSeconds >= change and waited >= REFRESH_FLOOR_MS
     end function
 
+    ' An item as it is at currentSeconds, some time after it was read: what
+    ' follows is on once it has started, and nothing is in a gap before it. A
+    ' program that is over with nothing known after it stays until the next
+    ' read.
+    function advance(item as Object, currentSeconds as Integer) as Object
+        following = item.next
+        if following = invalid or (item.on <> invalid and currentSeconds < item.on.p.e) then return item
+        if currentSeconds < following.s then return { channel: item.channel, on: invalid, next: following }
+        if following.e = invalid or currentSeconds >= following.e then return item
+        program = { id: following.id, itemId: following.itemId, title: following.title, sub: "", season: -1, episode: -1, s: following.s, e: following.e }
+        return { channel: item.channel, on: { p: program, sum: invalid }, next: invalid }
+    end function
+
     ' ---- Focus
 
     ' Where focus goes from index for a key among count cards. Down from a

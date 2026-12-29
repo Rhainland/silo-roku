@@ -125,9 +125,7 @@ namespace tv.view
     function matchText(channel as Object, clock as Object, strings as Object) as String
         title = util.text(channel.matchedTitle)
         if title = "" or not util.isNumber(channel.matchedAt) then return title
-        starts = tv.time.clockText(clock.shown, channel.matchedAt, clock.clock24, strings)
-        day = tv.time.dayLabel(clock.shown, channel.matchedAt, clock.now, strings)
-        if day <> "" then starts = day + " " + starts
+        starts = tv.time.startText(clock.shown, channel.matchedAt, clock.now, clock.clock24, strings)
         return i18n.format(i18n.lookup(strings, "tv.search.upcoming"), { title: title, time: starts })
     end function
 

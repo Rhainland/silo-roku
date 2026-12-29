@@ -7,6 +7,20 @@ namespace tests
     ' A channel's player whose starts the spec answers for ApiTask.
     class ChannelSessionSuite extends tests.ChannelPlayerSuite
 
+        ' As the suite before, once the server has answered the stop that the
+        ' next start waits for.
+        override sub watchable(itemId as String, fileIds as Object, items = [] as Object)
+            m.stopped()
+            super.watchable(itemId, fileIds, items)
+        end sub
+
+        ' ApiTask's answer to every stop waiting: it was tried.
+        sub stopped()
+            for each entry in tests.scene.sent()
+                if util.text(entry.request.playback) = "job" and entry.handle.status = "" then tests.scene.deliver(entry.handle, { requestId: "r1", ok: true, status: 200, headers: {}, body: { kind: "ok", status: 200 }, error: invalid }, "ok")
+            end for
+        end sub
+
         ' The start commands the player handed to ApiTask.
         function starts() as Object
             out = []
@@ -26,9 +40,20 @@ namespace tests
         end function
 
         ' ApiTask's answer to the start waiting: a playable plan for
-        ' session sessionId, an HTTP original of the file.
-        sub started(sessionId as String)
-            entry = m.waitingStarts()[0]
+        ' session sessionId, an HTTP original of the file asked for, or
+        ' of played, { fileId, seconds, start }.
+        sub started(sessionId as String, played = invalid as Dynamic)
+            m.decide(m.waitingStarts()[0], sessionId, played)
+        end sub
+
+        ' ApiTask's answer to the replan waiting: a plan for played.
+        sub replanned(sessionId as String, played as Object)
+            for each entry in tests.scene.sent()
+                if util.text(entry.request.playback) = "replan" and entry.handle.status = "" then m.decide(entry, sessionId, played)
+            end for
+        end sub
+
+        sub decide(entry as Object, sessionId as String, played as Dynamic)
             plan = {
                 plan_id: "plan:" + sessionId,
                 plan_attempt_key: "v3:" + sessionId,
@@ -39,6 +64,12 @@ namespace tests
                 subtitle: { mode: "off", inventory: [] },
                 source: { duration_seconds: 7200 }
             }
+            if played <> invalid
+                plan.effective_media_file_id = played.fileId
+                plan.source.duration_seconds = played.seconds
+                plan.timeline.source_start_seconds = played.start
+                plan.timeline.player_start_seconds = played.start
+            end if
             decision = { protocol_version: 3, outcome: "playable", session_id: sessionId, server_features: [], playback_plan: plan }
             body = { kind: "ok", status: 200, decision: decision, context: { installationId: "inst-1", features: [], multichannelAac: false, outputContextId: "out-1" } }
             tests.scene.deliver(entry.handle, { requestId: "r1", ok: true, status: 200, headers: {}, body: body, error: invalid }, "ok")
@@ -48,6 +79,12 @@ namespace tests
         sub startFailed(kind as String)
             entry = m.waitingStarts()[0]
             tests.scene.deliver(entry.handle, { requestId: "r1", ok: true, status: 200, headers: {}, body: { kind: kind, status: 500 }, error: invalid }, "ok")
+        end sub
+
+        ' ApiTask's answer to the start waiting: the server refused it.
+        sub refusedStart(reason as String, message as String)
+            decision = { protocol_version: 3, outcome: "terminal", server_features: [], terminal: { reason: reason, message: message, retryable: false } }
+            tests.scene.deliver(m.waitingStarts()[0].handle, { requestId: "r1", ok: true, status: 201, headers: {}, body: { kind: "ok", status: 201, decision: decision }, error: invalid }, "ok")
         end sub
 
         ' What the player handed ApiTask, in order: "start", "stop <session>",

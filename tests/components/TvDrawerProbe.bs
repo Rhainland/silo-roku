@@ -83,3 +83,9 @@ function editSearch(text as String) as Boolean
     m.keyboard.query = text
     return true
 end function
+
+' Seconds passed since the channels were asked for, and the Timer fires.
+sub probeWaited(seconds as Integer)
+    m.readAt = m.readAt - seconds * 1000#
+    refreshRows()
+end sub

@@ -883,6 +883,7 @@ sub onPreferencesTimer()
 end sub
 
 sub beginWaiting()
+    if inChannel() and channelHoldsStart() then return
     intent = m.waiting
     m.waiting = invalid
     m.preferencesTimer.control = "stop"
@@ -893,7 +894,12 @@ sub beginWaiting()
 end sub
 
 sub onWatch(event as Object)
-    handle = event.getRoSGNode()
+    watchRead(event.getRoSGNode())
+end sub
+
+' The watch projection a handle holds: loadWatch's, or one a channel read
+' ahead (PlayerChannel.bs).
+sub watchRead(handle as Object)
     context = takeRequest(handle)
     ' Back while the next episode's projection was read.
     if m.leaving then return
@@ -933,21 +939,17 @@ sub onWatch(event as Object)
         showLocalError({ title: "Can't play this title", message: i18n.text("watchParty.player.versionUnavailable") }, false)
         return
     end if
-    ' A channel plays the file its schedule was built from or nothing: a
-    ' projection that does not list it is a refusal, and the channel goes
-    ' on with the next program.
+    ' A channel's versions are compared with the file its schedule was built
+    ' from: a projection that does not list it is a refusal, and the channel
+    ' goes on with the next program.
     if inChannel() and not channelPlaysFile(intent.fileId)
         log.warn(LOG_TAG, "the channel's file is not among the title's versions", {})
         channelStartFailed(false)
         return
     end if
     m.watch = result.body
-    if m.preferencesRead
-        begin(intent)
-    else
-        m.waiting = intent
-        m.preferencesTimer.control = "start"
-    end if
+    m.waiting = intent
+    if m.preferencesRead then beginWaiting() else m.preferencesTimer.control = "start"
 end sub
 
 ' Resume starts 7 s before the saved position, Start Over at 0, and a title
@@ -955,6 +957,8 @@ end sub
 ' way, with the carry of the item before, and is an autoplay start unless
 ' the viewer chose it from On Deck.
 sub begin(intent as Object)
+    ' A channel's version follows the saved quality, which is known by now.
+    if inChannel() then intent = channelIntent(intent)
     m.intent = intent
     if partyPreparing()
         m.partyTitle.text = playback.intent.titleOf(m.watch, i18n.text("player.eyebrow.episode"))
@@ -1046,9 +1050,9 @@ sub begin(intent as Object)
     m.picks = nav.player.tracksFor(m.wanted, intent.fileId)
     initial = playback.options.initialTracks(m.watch, m.preferences, m.picks)
     playIntent = { contentId: m.itemId, fileId: intent.fileId, pinsVersion: intent.pinned, audioTracks: intent.audioTracks, effectiveAudioIndex: intent.effectiveAudioIndex, versions: intent.versions, audioIndex: initial.audioIndex, subtitleIndex: initial.subtitleIndex, audioLanguage: util.text(m.preferences.audioLanguage) }
-    ' A channel's play is labelled, owns its progress, and stays on the
-    ' tuned file (playback.capabilities.startBody). It names no title: its
-    ' stop is no library session's.
+    ' A channel's play is labelled and owns its progress
+    ' (playback.capabilities.startBody). It names no title: its stop is no
+    ' library session's.
     if inChannel()
         playIntent.origin = "tv"
         playIntent.contentId = ""
@@ -1122,7 +1126,11 @@ sub execute(command as Object)
             m.top.getScene().callFunc("connectionRecovery", Val(command.body.diagnostics.headroom_kbps), Val(command.body.diagnostics.clean_played_ms))
         end if
     else if t = "job"
-        api.playback.job(command, api.newHandle(m.top.owner))
+        handle = api.newHandle(m.top.owner)
+        ' A channel's next start waits for the stop (PlayerChannel.bs).
+        awaited = inChannel() and command.job.kind = "stop"
+        if awaited then channelStopSent(handle)
+        api.playback.job(command, handle, awaited)
     else if t = "orphanStart"
         api.playback.orphanStart(command, api.newHandle(m.top.owner))
     else if t = "load"
@@ -1278,6 +1286,7 @@ end function
 sub planLoaded(plan as Object)
     fileId = playback.intent.playingFile(plan, m.intent.fileId)
     m.version = playback.intent.versionOf(m.watch, fileId)
+    if inChannel() then channelPlanLoaded(plan, fileId)
     refreshMenus()
     if m.titlePlayed
         followPreviews(fileId)
@@ -2721,6 +2730,11 @@ sub showReducerError(command as Object, retryable as Boolean)
     m.flags.starting = false
     runSlot(playback.slot.halt(m.slot, m.video.state, m.env.now()))
     m.activeLoad = invalid
+    if inChannel()
+        closeOptionsPanel()
+        channelRefused(command, retryable)
+        return
+    end if
     showLocalError(playback.player.errorCopy(command), retryable, util.isTrue(command.serverUnreachable))
 end sub
 

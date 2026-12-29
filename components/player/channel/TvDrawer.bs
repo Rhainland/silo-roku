@@ -10,6 +10,7 @@ import "pkg:/source/tv/api.bs"
 import "pkg:/source/tv/brand.bs"
 import "pkg:/source/tv/icons.bs"
 import "pkg:/source/tv/mark.bs"
+import "pkg:/source/tv/onNow.bs"
 import "pkg:/source/tv/view.bs"
 
 const DRAWER_ROWS = 8
@@ -18,6 +19,9 @@ const ROW_HEIGHT = 104
 const ROW_X = 106
 const TRACK_WIDTH = 630
 const DRAWER_BACKGROUND = "0x29292DFF"
+' The channels are read again this often, and sooner when a program on
+' screen ends (tv.onNow.REFRESH_FLOOR_MS).
+const DRAWER_REFRESH_MS = 30000
 
 sub init()
     m.heading = m.top.findNode("heading")
@@ -62,8 +66,11 @@ sub init()
     keyRepeatInit()
     m.searchCheck = newSearchCheck("onSearchAgain")
     m.refresh = m.top.createChild("Timer")
-    m.refresh.setFields({ duration: 30, repeat: true })
     m.refresh.observeField("fire", "refreshRows")
+    ' When the channels were last asked for, by this device's clock, and the
+    ' server's clock minus it.
+    m.readAt = tv.time.wallMs()
+    m.clock = 0#
 end sub
 
 sub open(config as Object)
@@ -73,16 +80,56 @@ sub open(config as Object)
     m.strings = m.global.strings
     m.keys.setFocus(true)
     readRows(true)
-    m.refresh.control = "start"
     readGroups(m.owner)
     handle = api.newHandle(m.owner)
     handle.observeField("status", "onCollections")
     api.send(tv.api.collections(), handle)
 end sub
 
+' Something on screen changed, or a read is due. The keyboard or a sheet
+' closing draws the rows, and so sets the Timer again.
 sub refreshRows()
-    if not m.closed and m.read = invalid and m.keyboard = invalid and m.sheet = invalid then requestRows(m.offset)
+    if m.closed or m.keyboard <> invalid or m.sheet <> invalid then return
+    now = tv.time.wallMs()
+    change = tv.onNow.changeAt(m.items, m.first, m.first + DRAWER_ROWS - 1)
+    over = change <> invalid and change <= tv.time.serverSeconds(now, m.clock)
+    if m.read = invalid and (now - m.readAt >= DRAWER_REFRESH_MS or (over and now - m.readAt >= tv.onNow.REFRESH_FLOOR_MS)) then requestRows(m.offset)
+    draw()
 end sub
+
+' Sets the Timer for the next read, or for the first change among the rows on
+' screen (shown, as drawn).
+sub scheduleRefresh(shown as Object)
+    if m.closed then return
+    now = tv.time.wallMs()
+    delay = m.readAt + DRAWER_REFRESH_MS - now
+    change = tv.onNow.changeAt(shown, 0, shown.Count() - 1)
+    if change <> invalid
+        at = change * 1000# - m.clock
+        ' A program that is over with nothing known after it: ask again.
+        if at <= now then at = m.readAt + tv.onNow.REFRESH_FLOOR_MS
+        if at - now < delay then delay = at - now
+    end if
+    if delay < 1000 then delay = 1000
+    m.refresh.control = "stop"
+    m.refresh.duration = delay / 1000
+    m.refresh.control = "start"
+end sub
+
+sub onProgram()
+    if m.items.Count() > 0 then draw()
+end sub
+
+' An item as it is now. The tuned channel's row follows the player when that
+' is ahead of what was read.
+function itemNow(item as Object) as Object
+    now = tv.time.serverSeconds(tv.time.wallMs(), m.clock)
+    current = tv.onNow.advance(item, now)
+    program = m.top.program
+    if item.channel.id <> m.tuned or not util.isObject(program) or program.s > now or program.e <= now then return current
+    if current.on <> invalid and current.on.p.s >= program.s then return current
+    return { channel: item.channel, on: { p: program, sum: invalid }, next: invalid }
+end function
 
 sub onGroups(event as Object)
     if not m.closed and not groupsAnswer(event) then m.top.tvDisabled = true
@@ -135,6 +182,7 @@ sub requestRows(offset as Integer)
     m.read = api.newHandle(m.owner)
     m.read.addFields({ paging: offset <> m.offset })
     m.read.observeField("status", "onRows")
+    m.readAt = tv.time.wallMs()
     api.send(query, m.read)
 end sub
 
@@ -318,16 +366,20 @@ sub draw()
     while m.pool.Count() < count and m.pool.Count() < shown
         m.pool.Push(newRow(m.pool.Count()))
     end while
+    current = []
     for i = 0 to m.pool.Count() - 1
         row = m.pool[i]
         index = m.first + i
         row.group.visible = index < count and i < shown
         if row.group.visible
-            drawRow(row, m.items[index], m.focus = "row" and index = m.at)
+            item = itemNow(m.items[index])
+            current.Push(item)
+            drawRow(row, item, m.focus = "row" and index = m.at)
         else
             row.tile.model = tv.brand.blank()
         end if
     end for
+    scheduleRefresh(current)
 end sub
 
 sub drawRow(row as Object, item as Object, focused as Boolean)

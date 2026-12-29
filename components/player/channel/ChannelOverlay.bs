@@ -39,6 +39,7 @@ sub init()
     m.cardGroup = m.top.findNode("card")
     m.cardTitle = styled("cardTitle", theme.textStyle.STATUS_TITLE, theme.color.WHITE, CARD_WIDTH)
     m.cardBody = styled("cardBody", theme.textStyle.SETTINGS_ROW, SECOND_COLOR, CARD_WIDTH)
+    m.cardNext = styled("cardNext", theme.textStyle.SETTINGS_ROW, theme.color.WHITE, CARD_WIDTH)
     m.cardTile = m.top.findNode("cardTile")
     m.cardChannel = styled("cardChannel", theme.textStyle.INFO_LINE, theme.color.WHITE, CARD_WIDTH)
     m.cardActions = m.top.findNode("cardActions")
@@ -105,6 +106,7 @@ sub drawCard()
     if not shown then return
     m.cardTitle.text = util.text(model.title)
     m.cardBody.text = util.text(model.body)
+    m.cardNext.text = util.text(model.next)
     m.cardChannel.text = util.text(model.channel)
     m.cardTile.visible = util.isObject(model.tile)
     if m.cardTile.visible then m.cardTile.model = model.tile
@@ -123,7 +125,7 @@ sub drawCard()
         m.actionWidth = x - 10
     end if
     placeCard()
-    words = [m.cardChannel.text, m.cardTitle.text, m.cardBody.text]
+    words = [m.cardChannel.text, m.cardTitle.text, m.cardBody.text, m.cardNext.text]
     if m.cardActions.visible then words.Push(channelActionText(model.selected))
     say(util.speech.sentences(words))
 end sub
@@ -136,13 +138,16 @@ sub placeCard()
     titleHeight = Int(m.cardTitle.boundingRect().height)
     bodyHeight = 0
     if m.cardBody.text <> "" then bodyHeight = Int(m.cardBody.boundingRect().height) + 14
-    y = (1080 - titleHeight - bodyHeight - 60) \ 2
+    nextHeight = 0
+    if m.cardNext.text <> "" then nextHeight = Int(m.cardNext.boundingRect().height) + 14
+    y = (1080 - titleHeight - bodyHeight - nextHeight - 60) \ 2
     m.cardTitle.translation = [CARD_LEFT, y]
     m.cardBody.translation = [CARD_LEFT, y + titleHeight + 14]
+    m.cardNext.translation = [CARD_LEFT, y + titleHeight + bodyHeight + 14]
     tileX = CARD_LEFT + (CARD_WIDTH - nameWidth - 64) \ 2
     m.cardTile.translation = [tileX, y - 74]
     m.cardChannel.translation = [tileX + 64, y - 74]
-    if m.cardActions.visible then m.cardActions.translation = [CARD_LEFT + (CARD_WIDTH - m.actionWidth) \ 2, y + titleHeight + bodyHeight + 42]
+    if m.cardActions.visible then m.cardActions.translation = [CARD_LEFT + (CARD_WIDTH - m.actionWidth) \ 2, y + titleHeight + bodyHeight + nextHeight + 42]
 end sub
 
 ' Says text once: what was said last is not said again.
