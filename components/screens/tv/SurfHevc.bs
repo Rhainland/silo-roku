@@ -38,7 +38,10 @@ end sub
 ' video.
 function hevcScreen() as String
     info = CreateObject("roDeviceInfo")
-    return util.text(info.GetVideoMode()) + FormatJson(info.GetDisplayProperties())
+    ' Not all of it: the EDID is bytes, which FormatJson refuses.
+    shown = info.GetDisplayProperties()
+    if not util.isObject(shown) then shown = {}
+    return util.text(info.GetVideoMode()) + FormatJson([shown.Hdr10, shown.HLG, shown.width, shown.height])
 end function
 
 ' Whether the next start may ask for HEVC. An older server refuses a start
