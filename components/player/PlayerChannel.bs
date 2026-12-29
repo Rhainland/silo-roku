@@ -80,6 +80,8 @@ const CHANNEL_TICK_MS = 5000
 ' A Timer that fires this much later than it was set for slept with the
 ' device: the channel is checked again.
 const CHANNEL_SLEEP_MS = 45000
+' A read of what follows that failed is tried again after this long.
+const NEXT_RETRY_MS = 20000
 
 ' Whether this player plays a TV channel: once its entry's channel began.
 function inChannel() as Boolean
@@ -154,6 +156,8 @@ sub channelBegin(entry as Object)
         ' for (tv.map's next), invalid until read. And the server's clock
         ' minus this device's, as that read gave it.
         next: invalid,
+        ' When a read of it that failed is tried again.
+        nextAt: invalid,
         ' The next program's watch details, read ahead (channelPreload).
         preload: invalid,
         clockOffset: 0#,
@@ -1114,6 +1118,7 @@ sub channelSchedule()
     now = c.wallMs()
     wake = tv.tuner.nextWake(c.tuner, now)
     wake = sooner(wake, c.retryAt)
+    wake = sooner(wake, c.nextAt)
     if c.zap <> invalid and c.zap.channel <> invalid then wake = sooner(wake, c.zap.at)
     if stepWaits() then wake = sooner(wake, m.walk.readAfter)
     wake = sooner(wake, lastChannelDue())
@@ -1165,6 +1170,7 @@ sub onChannelTimer()
         end if
     end if
     if c.heldUntil <> invalid and now >= c.heldUntil then channelStartHeld()
+    if c.nextAt <> invalid and now >= c.nextAt then channelReadNext()
     preloadAt = channelPreloadAt(now)
     if preloadAt <> invalid and now >= preloadAt then channelPreload(now)
     if stepWaits() then walkAim()
@@ -1226,7 +1232,9 @@ end function
 ' not. Its utc_offsets cover the times of both programs.
 sub channelReadNext()
     c = m.channel
-    if c = invalid or c.leaving or (c.playKey = "" and c.shown.status <> "unavailable") then return
+    if c = invalid then return
+    c.nextAt = invalid
+    if c.leaving or (c.playKey = "" and c.shown.status <> "unavailable") then return
     handle = api.newHandle(m.top.owner)
     handle.addFields({ playKey: c.playKey, channelId: c.channelId })
     handle.observeField("status", "onChannelNext")
@@ -1244,6 +1252,10 @@ sub onChannelNext(event as Object)
         ' The profile may no longer have the channel: the tune says so. One
         ' with nothing to play was just asked for.
         if kind = "not_found" and c.playKey <> "" then channelTuner({ type: "schedule", lineupChanged: true })
+        if kind <> "disabled" and kind <> "not_found"
+            c.nextAt = c.wallMs() + NEXT_RETRY_MS
+            channelSchedule()
+        end if
         return
     end if
     c.offsets = tv.time.mergeOffsets([result.body.offsets])

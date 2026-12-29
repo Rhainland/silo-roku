@@ -3780,7 +3780,8 @@ the tune's answer.
 - "Next" in the banner, and the program's start and end beside its episode
   line, come from the channel's own On Now item (`GET /tv/on-now?channel_id=`),
   which names the next program also inside a run of short ones, and whose
-  `utc_offsets` cover those times; they show in the zone the guide uses.
+  `utc_offsets` cover those times; they show in the zone the guide uses. A
+  read that fails is tried again after 20 s, as on Apple TV.
 - A session the server ends after a long pause leaves the player for the
   guide with the paused-timeout notice, as for a title.
 - Home station cards and external links open the guide and use its normal
