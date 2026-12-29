@@ -232,6 +232,23 @@ namespace tests
             m.assertEqual(tests.scene.nav().Peek().params.channel.channelId, "c9")
         end sub
 
+        @it("goes on when the guide was rebuilt under a scheduled player")
+        sub _()
+            m.playing().callFunc("surfClose")
+            kept = [{ id: "c9", number: "10", name: "Films", live: false }, { id: "c8", number: "9", name: "Shorts", live: false }]
+            if not m.global.hasField("tvRecent") then m.global.addFields({ tvRecent: {} })
+            if not m.global.hasField("tvReturn") then m.global.addFields({ tvReturn: {} })
+            m.global.tvRecent = { key: tv.ui.currentKey(), items: kept }
+            m.global.tvReturn = { key: tv.ui.currentKey(), id: "c0", gone: ["c8"] }
+            node = CreateObject("roSGNode", "TvGuideScreenProbe")
+            node.entry = { id: "tv", route: nav.route.LIVE_TV, params: {} }
+            node.owner = "tv-2"
+            m.top.appendChild(node)
+            node.callFunc("onShow", { first: true, restore: invalid, refresh: true })
+            m.assertEqual(m.global.tvRecent.key, tv.ui.currentKey())
+            m.assertEqual([m.global.tvRecent.items.Count(), m.global.tvRecent.items[0].id], [1, "c9"])
+        end sub
+
         @it("leaves out a channel that a scheduled player found hidden")
         sub _()
             node = m.playing()

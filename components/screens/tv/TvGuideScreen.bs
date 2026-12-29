@@ -200,11 +200,15 @@ end sub
 
 sub onShow(event as Object)
     m.covered = false
+    if event.first
+        m.profileKey = tv.ui.currentKey()
+        ' Rebuilt under the scheduled player, the page goes on with the history.
+        if util.isTrue(event.refresh) then takeRecent()
+    end if
     told = playerWord(event)
     if event.first
         shellStart()
         platform.subscribe(m.top.owner, [platform.topic.CODEC_CAPABILITY], "onDecoders")
-        m.profileKey = tv.ui.currentKey()
         session = api.session.current()
         if session <> invalid then m.baseUrl = util.text(session.origin)
         m.lowTier = platform.current().memory.tier = "low"
