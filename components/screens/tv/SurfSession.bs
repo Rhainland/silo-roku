@@ -26,7 +26,7 @@ import "pkg:/source/tv/player.bs"
 '                home. Its session is kept alive until the new one is ready.
 '   before       the scheduled channel the player opened from, which a refused
 '                change goes back to until a live one was ready. Invalid for none
-'   former       the session before, ready to be ended by the server, "" for none
+'   former       sessions before, which the server ends once Video has come
 '   strayUntil   until then a stream limit can be the scheduled player's
 '   cleared      the streams from before the player opened have stopped. Its own
 '                stops hold up none of its starts
@@ -132,7 +132,7 @@ sub surfStart(channel as Object)
         m.liveVideo.observeField("state", "onLiveState")
         m.hud = m.surfLayer.createChild("TvStreamHud")
         ' From a scheduled channel the button that was pressed there stays.
-        m.stream = { selected: tv.player.stepButton(channel.step), open: tv.player.stepButton(channel.step) <> "", lastButton: "", picking: invalid, held: invalid, before: channel.before, cleared: false, starts: {}, out: [], ownUntil: 0#, captionsRaised: false, gone: "", former: "", strayUntil: 0# }
+        m.stream = { selected: tv.player.stepButton(channel.step), open: tv.player.stepButton(channel.step) <> "", lastButton: "", picking: invalid, held: invalid, before: channel.before, cleared: false, starts: {}, out: [], ownUntil: 0#, captionsRaised: false, gone: "", former: [], strayUntil: 0# }
         ' The scheduled player left while its own start was out: that stream
         ' still counts until it is stopped.
         if util.isTrue(channel.unfinished) then m.stream.strayUntil = tv.time.wallMs() + OVERTAKE_MS
@@ -181,6 +181,7 @@ sub tuneStream(channel as Object)
     if util.isObject(m.stream.attempt) then ownChange(LET_GO_MS)
     ownChange(OVERTAKE_MS)
     releaseGone(m.stream)
+    releaseFormer(m.stream)
     lastChannelShown("")
     endPick()
     m.stream.Append({
@@ -308,10 +309,13 @@ sub surfStop()
     m.black = invalid
     if s.held <> invalid and s.held.id <> "" then stopGrant(s.held.id)
     if s.id <> "" then stopGrant(s.id)
-    if s.former <> "" then stopGrant(s.former)
+    releaseFormer(s)
     releaseGone(s)
     for each start in s.out
-        if start.status = "" then streamStopAwait(start.requestId, tv.time.wallMs())
+        if start.status = ""
+            streamStopAwait(start.requestId, tv.time.wallMs())
+            api.withdraw(start.requestId)
+        end if
     end for
     m.top.getScene().callFunc("connectionMedia", false)
     m.zone = ZONE_GRID
@@ -319,6 +323,15 @@ end sub
 
 ' Whatever this device plays next after the player waits for the stop
 ' (streamStop.bs).
+' The sessions that the server ends only once Video has come for the one after
+' them, which it will not now.
+sub releaseFormer(s as Object)
+    for each id in s.former
+        stopGrant(id)
+    end for
+    s.former = []
+end sub
+
 sub stopGrant(id as String)
     request = tv.live.session(id, "stop")
     request.fence = m.liveFence
@@ -488,7 +501,8 @@ sub liveSession(body as Object, now as Double)
     s.returning = false
     s.home = true
     ' The server ends it once Video comes for the new one, not before.
-    if s.held <> invalid and s.held.id <> "" then s.former = s.held.id
+    if s.held <> invalid and s.held.id <> "" then s.former.Push(s.held.id)
+    if s.gone <> "" then s.former.Push(s.gone)
     s.held = invalid
     s.before = invalid
     s.gone = ""
@@ -551,6 +565,15 @@ sub liveRefused(operation as String, result as Object, now as Double)
     end if
     if tv.api.failureOf(result) = "disabled"
         turnedOff()
+        return
+    end if
+    if operation = "start" and result.status = 422 and s.form.hevc and util.isObject(result.error) and util.text(result.error.problemType) = "validation_failed"
+        ' A server older than its capability answer, as during an upgrade, does
+        ' not know what a start says of HEVC. It gives H.264 without.
+        s.form.leftOut = true
+        s.attempt = invalid
+        s.due = 0#
+        onLiveTimer()
         return
     end if
     if operation <> "start" and (result.status = 410 or result.status = 404)
@@ -825,6 +848,8 @@ sub onLiveTimer()
     lastChannelSave()
     readLiveListing(now)
     if not s.playing and liveDark(now) then return
+    ' A pause can have given the session up just now.
+    if s.asleep or s.failed then return
     beatHeld(now)
     if m.liveRequest <> invalid or now < s.due then return
     if s.id = "" and s.attempt = invalid then hevcAsk(now)
@@ -967,7 +992,7 @@ sub onLiveState()
         s.resumePaused = false
         s.seen = true
         s.shown = true
-        s.former = ""
+        s.former = []
         if s.loaded then s.form.pictured = true
         s.moving = false
         s.resumed = false

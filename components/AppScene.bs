@@ -112,6 +112,10 @@ sub apiCancel(requestId as String)
     if not api.router.withdraw(m.apiRouter, requestId) then setApiField("cancel", { requestId: requestId })
 end sub
 
+sub apiWithdraw(requestId as String)
+    setApiField("cancel", { requestId: requestId, unsent: true })
+end sub
+
 sub apiRelease(owner as String)
     api.router.release(m.apiRouter, owner)
     setApiField("cancel", { owner: owner })

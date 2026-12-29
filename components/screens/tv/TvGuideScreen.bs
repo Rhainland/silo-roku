@@ -1793,6 +1793,8 @@ sub showProgram(id as String, seconds as Integer)
     m.focusChannel = id
     m.lookedUp = ""
     if onNowView() then setView(tv.prefs.VIEW_GUIDE)
+    ' The blocks are counted from the anchor, which moves.
+    dropBlocks()
     m.placed = true
     m.following = false
     m.column = false

@@ -3552,7 +3552,8 @@ uses a stable player ID, names the playing session on a switch and asks
 for at most five minutes of timeshift. Only the returned master on the
 configured server is given to Video, with a separate HTTP agent. The
 session is read every second while `starting`, and heartbeats continue during
-pause and browsing. A zero timeshift window disables transport actions.
+pause and browsing. With a zero timeshift window there is no rewind, and a
+pause goes on at live.
 Closing stops the session. The scene releases one that arrived after the
 guide was destroyed. `components/screens/tv/SurfSession.bs` carries this out by
 the rules in `source/tv/live.bs`.

@@ -182,7 +182,12 @@ sub livePause()
         wakeLive()
         return
     end if
-    if not s.shift or not s.seen then return
+    if not s.seen then return
+    if s.paused and not s.shift
+        ' Nothing was kept meanwhile: on at live.
+        goLive()
+        return
+    end if
     if s.paused
         s.paused = false
         s.resumePaused = false
@@ -513,6 +518,9 @@ end sub
 ' Roku's caption modes, which are the TV's own setting: a choice here shows
 ' in every app, as it does from the library player's Subtitles menu.
 sub openCaptions()
+    ' A change under way would take the remote from the panel.
+    cancelStep()
+    endPick()
     rows = []
     for each mode in playback.captionModes.offered(CreateObject("roDeviceInfo").GetModelType())
         rows.Push({ key: "captions:" + mode, title: i18n.text(playback.captionModes.labelKey(mode)) })

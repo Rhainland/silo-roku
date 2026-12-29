@@ -300,13 +300,16 @@ namespace tests
                 starts = tv.time.floorTo(tv.time.secondsOf(tv.time.wallMs()), 1800) + 6 * 3600
                 node.callFunc("probeFound", { kind: "program", query: "late", everywhere: false, channel: { id: "c2" }, at: starts })
                 if view = "onNow" then tests.scene.answer(m.one("/api/v2/tv/channels"), m.lineupBody(3))
+                covered = false
                 for i = 1 to 3
                     for each read in m.waiting("/api/v2/tv/guide")
+                        if tv.time.parseSeconds(read.request.query.start) <= starts and starts < tv.time.parseSeconds(read.request.query.end) then covered = true
                         tests.scene.answer(read, m.pageBody(read.request, 0, 2))
                     end for
                 end for
                 now = node.callFunc("probeView")
                 m.assertEqual([now.view, now.focusChannel, now.column, now.gridFocused], ["guide", "c2", false, true], view)
+                m.assertTrue(covered, view + ": the schedule there is read, not the one shown before")
                 m.assertEqual(now.focusAt, starts, view)
                 m.assertTrue(now.viewStart <= starts and starts < now.viewStart + tv.grid.SPAN_SECONDS, view)
                 m.assertEqual(now.selected, "all")

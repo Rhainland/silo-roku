@@ -13,6 +13,7 @@
         <!-- The result router, called through source/api/client.bs. -->
         <function name="apiSend" />
         <function name="apiCancel" />
+        <function name="apiWithdraw" />
         <function name="apiRelease" />
         <function name="apiConfigure" />
         <!-- The session without tokens, for source/api/session.bs. -->

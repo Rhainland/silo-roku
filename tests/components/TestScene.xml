@@ -13,6 +13,7 @@
     <interface>
         <function name="apiSend" />
         <function name="apiCancel" />
+        <function name="apiWithdraw" />
         <function name="apiRelease" />
         <function name="apiSession" />
         <!-- personalSend(request, handle) and navOwnerOpen(owner), as

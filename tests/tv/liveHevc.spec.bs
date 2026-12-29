@@ -116,6 +116,27 @@ namespace tests
             m.assertEqual([m.takes("c1").max_height, m.takes("c1").dynamic_ranges], [1080, []])
         end sub
 
+        @it("goes without HEVC to a server that does not know what it says of it")
+        sub _()
+            m.asked()
+            first = m.startOf("c0").request.body.attempt_id
+            m.refuseWith(m.startOf("c0"), 422, "validation_failed")
+            m.assertEqual(m.takes(), {})
+            m.assertNotEqual(m.startOf("c0").request.body.attempt_id, first)
+        end sub
+
+        @it("leaves no session behind when H.264 took its place and nobody watched yet")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            node.callFunc("probeVideo", { state: "error" })
+            tests.scene.answer(m.startOf("c0"), m.session("c0", "starting", { id: "again" }))
+            node.callFunc("probePass", 1000)
+            tests.scene.answer(m.one("/api/v2/tv/sessions/again"), m.session("c0", "ready", { id: "again" }))
+            node.callFunc("surfClose")
+            m.assertEqual(m.released(), ["again", "grant-c0"])
+        end sub
+
         @it("is sent again just as it was when its answer is lost")
         sub _()
             node = m.asked()

@@ -34,6 +34,61 @@ namespace tests
             m.assertEqual(m.released(), ["grant-c1"])
         end sub
 
+        @it("is released at once when another channel is chosen before that")
+        sub _()
+            m.changed()
+            m.switchTo("c2")
+            m.assertEqual(m.released(), ["grant-c0"])
+            m.assertEqual(m.startOf("c2").request.body.replace_session_id, "grant-c1")
+        end sub
+
+        @it("takes back a start that has not been sent when the player closes")
+        sub _()
+            node = m.chosen()
+            start = m.startOf("c0")
+            node.callFunc("surfClose")
+            m.assertTrue(util.contains(tests.scene.withdrawn(), start.handle.requestId))
+        end sub
+
+        @describe("a pause")
+
+        @it("that gives the session up starts no other in the same moment")
+        sub _()
+            node = m.playing()
+            node.callFunc("pressKey", "rewind")
+            node.callFunc("probeSettle")
+            node.callFunc("probeVideo", { state: "buffering" })
+            node.callFunc("pressKey", "play")
+            before = m.waiting("/api/v2/tv/channels/c0/session").Count()
+            node.callFunc("probePass", 31000)
+            m.assertEqual(m.waiting("/api/v2/tv/channels/c0/session").Count(), before)
+        end sub
+
+        @it("works on a channel without a rewind, and goes on at live")
+        sub _()
+            node = m.chosen()
+            tests.scene.answer(m.startOf("c0"), m.session("c0", "ready", { timeshift_window_seconds: 0 }))
+            node.callFunc("probeVideo", { state: "playing", duration: 0, position: 1 })
+            node.callFunc("pressKey", "play")
+            m.assertEqual([node.callFunc("probeLive").control, node.callFunc("probeLive").hud.paused], ["pause", true])
+            node.callFunc("pressKey", "play")
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), m.session("c0", "ready", { timeshift_window_seconds: 0 }))
+            m.assertEqual([node.callFunc("probeLive").control, node.callFunc("probeLive").hud.paused], ["play", false])
+        end sub
+
+        @describe("the captions' panel")
+
+        @it("ends a change of channel under way, and keeps the remote")
+        sub _()
+            node = m.playing()
+            node.callFunc("pressKey", "down")
+            node.callFunc("pressKey", "options")
+            m.lineupRead()
+            node.callFunc("probeSettle")
+            m.assertEqual(node.callFunc("probeLive").channel, "c0")
+            m.assertTrue(node.findNode("sheetLayer").isInFocusChain())
+        end sub
+
         @describe("a stream limit")
 
         @it("is no reason to ask again when the channel is too heavy to convert")

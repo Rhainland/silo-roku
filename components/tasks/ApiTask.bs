@@ -196,6 +196,10 @@ sub onField(field as String, data as Dynamic)
         submit(data)
     else if field = "cancel"
         if type(data) <> "roAssociativeArray" then return
+        if data.unsent = true and api.request.isString(data.requestId)
+            execute(api.scheduler.withdraw(m.scheduler, data.requestId, clockMs()))
+            return
+        end if
         ' Session operations waiting in the worker are cancelled too, and a
         ' released owner's starts pass to it (playback.worker.cancel).
         runWorker(playback.worker.cancel(m.worker, data, workerEnv()))
