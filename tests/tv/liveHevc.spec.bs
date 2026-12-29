@@ -139,6 +139,26 @@ namespace tests
             end for
         end sub
 
+        @it("reports no stall for that start")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            node.callFunc("probeVideo", { state: "playing" })
+            tv.ui.remember(tv.ui.currentKey(), { ok: true, status: 200, body: { state: "available", allowed: true, supported_modes: ["live"], live_hevc: true, live_stall_reports: true } }, tv.ui.ask())
+            node.callFunc("probeVideo", { state: "buffering" })
+            node.callFunc("probePass", 500)
+            node.callFunc("probeOtherScreen")
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.HDMI, plugged: true })
+            lesser = { max_width: 3840, max_height: 2160, dynamic_ranges: [] }
+            node.callFunc("probeHevc", lesser)
+            node.callFunc("probeHevc", lesser)
+            node.callFunc("probePass", 4000)
+            m.ready("c0")
+            node.callFunc("probeVideo", { state: "playing" })
+            node.callFunc("probePass", 15000)
+            m.assertEqual(m.waiting("/api/v2/tv/sessions/grant-c0/heartbeat").Peek().request.body.stall_count, 0)
+        end sub
+
         @it("looks at the screen of now when a start sent before the change is answered")
         sub _()
             node = m.asked()

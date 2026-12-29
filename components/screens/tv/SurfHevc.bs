@@ -118,6 +118,8 @@ function hevcRefit() as Boolean
         end for
     end if
     if fits then return false
+    ' The start to come is no stall.
+    endStall()
     hevcAnew()
     pictureGone(tv.time.wallMs())
     return true
