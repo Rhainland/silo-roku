@@ -94,11 +94,13 @@ namespace tests
                 tests.scene.reset()
                 m.top.callFunc("sceneSession", m.viewer())
                 closing = streamStopHandle(tv.time.wallMs())
+                ' However slowly the spec runs, the two seconds are not over yet.
+                closing.sentAt = closing.sentAt + 60000
                 node = m.opens({ itemId: "movie-7" }, "player-1")
                 m.assertEqual(m.asked(), 0)
                 m.assertTrue(node.callFunc("probePlay").starting)
                 if late
-                    closing.sentAt = closing.sentAt - 2000
+                    closing.sentAt = tv.time.wallMs() - 2000
                     node.callFunc("probeHeldLong")
                 else
                     tests.scene.deliver(closing, { requestId: "r1", ok: true, status: 204, headers: {}, body: invalid, error: invalid }, "ok")

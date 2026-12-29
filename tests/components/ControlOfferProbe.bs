@@ -98,7 +98,7 @@ end function
 
 sub surfClose(_args = invalid as Dynamic)
     m.live = false
-    if m.stopHandle <> invalid then m.global.streamStop = m.stopHandle
+    if m.stopping = true then m.stopHandle = streamStopHandle(tv.time.wallMs())
 end sub
 
 function probeLive(input as Object) as Object
@@ -128,10 +128,8 @@ function probeLive(input as Object) as Object
     out = { open: m.live, frame: {}, started: m.remote.handoff <> invalid }
     if util.isObject(task.command) and task.command.kind = "send" then out.frame = ParseJson(task.command.text)
     if not util.isTrue(input.approved) then return out
-    ' The stop the guide sends is still on its way.
-    if not m.global.hasField("streamStop") then m.global.addField("streamStop", "node", false)
-    m.stopHandle = api.newHandle("streamStop")
-    m.stopHandle.addFields({ viewer: tv.ui.currentKey(), stopBy: tv.time.wallMs() + 15000 })
+    ' The stop the guide sends is not answered yet.
+    m.stopping = true
     pending = m.remote.handoff
     pending.handoffId = "h-1"
     pending.deadline = controlClockMs() + 600000

@@ -29,9 +29,8 @@ namespace tests
         end sub
 
         ' The channel's On Now item with nothing on, and Late Feature starting
-        ' in seconds.
-        sub waitsFor(seconds as Integer)
-            now = tv.time.secondsOf(tv.time.wallMs())
+        ' in seconds from now.
+        sub waitsFor(now as Integer, seconds as Integer)
             item = tests.tvData.onNowWire("c1", "2", now, now + 60, false)
             item.next = { program: { id: "late", channel_id: "c1", start_at: tv.time.formatSeconds(now + seconds), end_at: tv.time.formatSeconds(now + seconds + 3600), title: "Late Feature" } }
             tests.scene.answer(m.one("/api/v2/tv/on-now"), { items: [item], position: { offset: 0, total: 1 }, server_time: tv.time.formatSeconds(now), lineup_revision: "rev" })
@@ -44,7 +43,7 @@ namespace tests
                 now = tv.time.wallMs()
                 tests.scene.answer(m.one("/api/v2/tv/channels/c1/tune"), tests.tvData.offAir(120, now))
                 m.assertEqual(node.callFunc("probeChannel").card.next, "")
-                m.waitsFor(entry[0])
+                m.waitsFor(tv.time.secondsOf(now), entry[0])
                 strings = i18n.load("en_US")
                 shown = tv.time.zone(invalid, "")
                 first = tv.time.secondsOf(now) + entry[0]

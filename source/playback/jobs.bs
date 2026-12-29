@@ -386,7 +386,10 @@ namespace playback.jobs
     end function
 
     function record(item as Object, reason as String) as Object
-        return { id: item.id, kind: item.kind, reason: reason }
+        out = { id: item.id, kind: item.kind, reason: reason }
+        ' The request that still waits for its first try (takeWaiter).
+        if util.text(item.waiter) <> "" then out.waiter = item.waiter
+        return out
     end function
 
     function indexOf(state as Object, id as String) as Integer

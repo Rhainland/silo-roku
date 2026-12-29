@@ -1,6 +1,9 @@
 import "pkg:/components/theme/helpers.bs"
 import "pkg:/source/tv/api.bs"
+import "pkg:/source/tests/helpers/catalog.bs"
+import "pkg:/source/tests/helpers/scene.bs"
 import "pkg:/source/tv/time.bs"
+import "pkg:/source/tv/ui.bs"
 
 namespace tests
     @suite("Home On Now rows")

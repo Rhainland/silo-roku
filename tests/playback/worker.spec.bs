@@ -858,6 +858,23 @@ namespace tests
             m.assertEqual([sent.Count(), sent[0].path], [1, "/api/v2/playback/capabilities"], "a start begins with its capabilities")
         end sub
 
+        @it("answers who waits for a stop that goes with its identity, once")
+        sub _()
+            worker = playback.worker.create()
+            fence = { server: "https://silo.example", account: "1", profile: "p-owner" }
+            playback.worker.operation(worker, { requestId: "w1", playback: "job", whenTried: true, job: m.titleStop(fence, "s-1", 8, 480) }, m.envAt(fence, 0))
+            ' Its request failed once it was on its way, and then another profile came.
+            other = { server: fence.server, account: fence.account, profile: "p-2" }
+            worker.jobs.queue[0].sending = false
+            answers = []
+            for i = 1 to 2
+                for each decision in playback.worker.tick(worker, m.envAt(other, 10000 * i))
+                    if decision.result <> invalid then answers.Push([decision.result.requestId, decision.result.body.kind])
+                end for
+            end for
+            m.assertEqual(answers, [["w1", "cancelled"]])
+        end sub
+
         @it("never sends a start that still waits when its player leaves")
         sub _()
             loop = m.signedIn()

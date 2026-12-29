@@ -163,7 +163,7 @@ namespace playback.worker
             ' A post of an identity that has gone retires nothing.
             if op.kind = "progress" and kind = "ok" and isLive(command.fence, env)
                 for each record in playback.jobs.supersede(state.jobs, command.fence, util.text(command.session_id), op.since)
-                    decisions.Push(jobLog(record))
+                    decisions.Append(jobGone(record))
                 end for
             end if
         end if
@@ -187,12 +187,12 @@ namespace playback.worker
     function tick(state as Object, env as Object) as Object
         decisions = []
         for each record in playback.jobs.expire(state.jobs, env.now)
-            decisions.Push(jobLog(record))
+            decisions.Append(jobGone(record))
         end for
         decisions.Append(settleDeparting(state, env))
         decisions.Append(releaseSession(state, env))
         for each record in playback.jobs.releaseOutside(state.jobs, liveIdentities(env), "identity_changed")
-            decisions.Push(jobLog(record))
+            decisions.Append(jobGone(record))
         end for
         decisions.Append(releaseStarts(state, liveIdentities(env)))
         decisions.Append(replayOrphans(state, env))
@@ -841,10 +841,10 @@ namespace playback.worker
     ' Queues a job fenced to the identity whose credentials ApiTask holds,
     ' and releases one fenced to any other.
     function queueJob(state as Object, job as Object, env as Object) as Object
-        if not isLive(job.fence, env) then return [jobLog(playback.jobs.record(job, "identity_changed"))]
+        if not isLive(job.fence, env) then return jobGone(playback.jobs.record(job, "identity_changed"))
         decisions = []
         for each record in playback.jobs.add(state.jobs, job, env.now)
-            decisions.Push(jobLog(record))
+            decisions.Append(jobGone(record))
         end for
         return decisions
     end function
@@ -874,6 +874,13 @@ namespace playback.worker
         ' player screen has gone. Queue admission is not a stop.
         if record.kind = "stop" then decisions.Push({ kind: "stopSettled", id: record.id, stopped: record.reason = "done" })
         return decisions
+    end function
+
+    ' A job left the queue before an answer took it out. A request that waited
+    ' for its first try is answered all the same.
+    function jobGone(record as Object) as Object
+        if record.waiter = invalid then return [jobLog(record)]
+        return [jobLog(record), reply(answer({ requestId: record.waiter }, "cancelled", 0))]
     end function
 
     function jobLog(record as Object) as Object
@@ -989,7 +996,7 @@ namespace playback.worker
         state.deferred = invalid
         decisions = []
         for each record in playback.jobs.release(state.jobs, deferred.identity, "identity_changed")
-            decisions.Push(jobLog(record))
+            decisions.Append(jobGone(record))
         end for
         for each item in deferred.inputs
             decisions.Push({ kind: "session", input: item })
