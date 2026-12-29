@@ -238,7 +238,7 @@ namespace tests
             kept = [{ id: "c9", number: "10", name: "Films", live: false }, { id: "c8", number: "9", name: "Shorts", live: false }]
             if not m.global.hasField("tvRecent") then m.global.addFields({ tvRecent: {} })
             if not m.global.hasField("tvReturn") then m.global.addFields({ tvReturn: {} })
-            m.global.tvRecent = { key: tv.ui.currentKey(), items: kept }
+            m.global.tvRecent = { key: tv.ui.currentKey(), items: kept, revision: "rev-0" }
             m.global.tvReturn = { key: tv.ui.currentKey(), id: "c0", gone: ["c8"] }
             node = CreateObject("roSGNode", "TvGuideScreenProbe")
             node.entry = { id: "tv", route: nav.route.LIVE_TV, params: {} }
@@ -247,6 +247,8 @@ namespace tests
             node.callFunc("onShow", { first: true, restore: invalid, refresh: true })
             m.assertEqual(m.global.tvRecent.key, tv.ui.currentKey())
             m.assertEqual([m.global.tvRecent.items.Count(), m.global.tvRecent.items[0].id], [1, "c9"])
+            tests.scene.answer(tests.scene.last("/api/v2/tv/channels"), m.lineupBody(3, [], "rev-1"))
+            m.assertEqual(m.global.tvRecent.items, [], "a channel of it can be hidden in the lineup of now")
         end sub
 
         @it("leaves out a channel that a scheduled player found hidden")

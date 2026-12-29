@@ -559,13 +559,16 @@ end sub
 sub takeRecent()
     if not m.global.hasField("tvRecent") or not util.isObject(m.global.tvRecent) then return
     kept = m.global.tvRecent
-    if kept.key = m.profileKey and type(kept.items) = "roArray" then m.recent = kept.items
+    if kept.key <> m.profileKey or type(kept.items) <> "roArray" then return
+    m.recent = kept.items
+    ' The lineup it was kept in: another one since then ends it.
+    m.recentRevision = util.text(kept.revision)
 end sub
 
 ' The scheduled player's channel list offers the same history.
 sub keepRecent()
     if not m.global.hasField("tvRecent") then m.global.addFields({ tvRecent: {} })
-    m.global.tvRecent = { key: m.profileKey, items: m.recent }
+    m.global.tvRecent = { key: m.profileKey, items: m.recent, revision: m.recentRevision }
 end sub
 
 ' A list was read. In another lineup than before, a channel of the history

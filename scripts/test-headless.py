@@ -71,6 +71,7 @@ SHARDS = [
     ("basics", ["onboarding", "storage", "theme", "util", "diagnostics", "smoke.spec.bs"]),
     # Keeping the detail views alive through the account tests exceeds the heap.
     ("detail-tracks", ["views/detailTracks.spec.bs"]),
+    ("detail-edition", ["views/detailEdition.spec.bs"]),
     ("auth", ["auth"]),
     # Socket and pairing probes need a separate heap with the TV catalog, and
     # so do the player's phone and device specs.
