@@ -794,7 +794,7 @@ function liveDark(now as Double) as Boolean
         liveRefusal(tv.live.ending("upstream_lost"), true, now)
         return m.stream = invalid
     else if s.loaded and not s.waiting and now - s.loadedAt >= tv.live.STALL_MS and now - s.darkAt >= tv.live.STALL_MS
-        playerFailed(now)
+        if not hevcFailed() then playerFailed(now)
     else if liveCoverKey(now) <> s.coverKey
         showLiveHud()
     end if
@@ -927,7 +927,7 @@ sub onLiveState()
             s.tail = false
             s.show = true
             if s.loaded
-                if state <> "error" or not hevcFailed() then playerFailed(now)
+                if not hevcFailed() then playerFailed(now)
                 return
             end if
             m.liveVideo.control = "stop"

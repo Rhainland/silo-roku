@@ -28,6 +28,12 @@ namespace tests
             m.assertEqual(m.limitsOf("", "5.1"), {})
         end sub
 
+        @it("are HD for a decoder that takes 4K at 30 frames only")
+        sub _()
+            m.assertEqual([m.limitsOf("5.0", "5.0").max_width, m.limitsOf("5.0", "5.0").max_height], [1920, 1080])
+            m.assertEqual([m.limitsOf("5.1", "5.0").max_width, m.limitsOf("5.1", "5.0").max_height], [1920, 1080])
+        end sub
+
         @it("name the HDR the output shows for certain, and never Dolby Vision")
         sub _()
             m.assertEqual(m.limitsOf("5.1", "5.1").dynamic_ranges, ["hdr10", "hlg"])

@@ -104,6 +104,18 @@ namespace tests
             m.assertEqual(m.takes(), {})
         end sub
 
+        @it("waits for what a screen changed meanwhile can show")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            node.callFunc("probeVideo", { state: "playing" })
+            node.callFunc("probeOtherScreen")
+            m.switchTo("c1")
+            m.assertEqual(m.starts("c1"), 0, "the old limits say nothing of it")
+            node.callFunc("probeHevc", { max_width: 1920, max_height: 1080, dynamic_ranges: [] })
+            m.assertEqual([m.takes("c1").max_height, m.takes("c1").dynamic_ranges], [1080, []])
+        end sub
+
         @it("is sent again just as it was when its answer is lost")
         sub _()
             node = m.asked()
@@ -149,6 +161,21 @@ namespace tests
             node.callFunc("probePass", 1000)
             m.assertEqual(m.starts(), 0, "H.264 is loaded again, not started again")
             m.assertEqual(m.released(), [])
+        end sub
+
+        @it("is not the only sign: a stream that only buffers, or ends at once, starts again as H.264 too")
+        sub _()
+            for each state in ["buffering", "finished"]
+                node = m.asked()
+                m.ready("c0")
+                node.callFunc("probeVideo", { state: state })
+                if state = "buffering"
+                    m.assertEqual(m.starts(), 0, "it has its time")
+                    node.callFunc("probePass", 30000)
+                end if
+                m.assertEqual(m.starts(), 1, state)
+                m.assertEqual(m.takes(), {}, state)
+            end for
         end sub
 
         @it("after a picture keeps the session, also once it was loaded again or held for a refused change")

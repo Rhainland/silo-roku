@@ -1,6 +1,7 @@
 import "pkg:/source/api/client.bs"
 import "pkg:/source/playback/preferences.bs"
 import "pkg:/source/tv/ui.bs"
+import "pkg:/source/util/values.bs"
 
 ' HEVC for the live player's session (SurfSession.bs; docs/spec.md section
 ' 5.12). A refused start needs nothing here: the server gives H.264 by itself
@@ -29,8 +30,19 @@ sub hevcInit()
     m.hevcProbe = invalid
     m.hevcLimits = invalid
     m.hevcLadders = {}
+    m.hevcScreen = ""
     m.liveBitrate = invalid
 end sub
+
+' The screen as it is now: another one, or another mode of it, takes other
+' video.
+function hevcScreen() as String
+    info = CreateObject("roDeviceInfo")
+    ' Not all of it: the EDID is bytes, which FormatJson refuses.
+    shown = info.GetDisplayProperties()
+    if not util.isObject(shown) then shown = {}
+    return util.text(info.GetVideoMode()) + FormatJson([shown.Hdr10, shown.HLG, shown.width, shown.height])
+end function
 
 ' Whether the next start may ask for HEVC. An older server refuses a start
 ' that names it.
@@ -45,6 +57,14 @@ sub hevcAsk(now as Double)
     s = m.stream
     if s.askedAt <> invalid or not hevcWanted() then return
     s.askedAt = now
+    screen = hevcScreen()
+    if screen <> m.hevcScreen
+        ' What the last probe found says nothing of this one.
+        m.hevcScreen = screen
+        m.hevcLimits = invalid
+        if m.hevcProbe <> invalid then m.hevcProbe.unobserveField("result")
+        m.hevcProbe = invalid
+    end if
     if m.hevcProbe = invalid
         m.hevcProbe = newHevcProbe()
         m.hevcProbe.observeField("result", "onHevcProbe")
