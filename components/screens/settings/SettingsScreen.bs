@@ -901,7 +901,7 @@ sub paint()
     end if
     hint = ""
     if lastVisible(m.first) < m.rows.Count() - 1 then hint = "↓"
-    if m.first > 0 then hint = "↕"
+    if m.first > 0 then hint = "↑↓"
     m.top.findNode("scrollHint").text = hint
 end sub
 
