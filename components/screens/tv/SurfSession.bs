@@ -56,6 +56,10 @@ const REFUSED_MS = 60000
 ' overtake each other do it within seconds. One given up unfinished can take
 ' a server its 35 s, and the next heartbeat tells.
 const OVERTAKE_MS = 10000
+' Between two reads of a session that is starting: a second, less the slack
+' of the half-second Timer that checks it, which would make it a second and a
+' half.
+const READ_MS = 900
 const LET_GO_MS = 65000
 ' Several starts given up can each arrive late.
 const MAX_RESTARTS = 3
@@ -390,7 +394,7 @@ sub liveSession(body as Object, now as Double)
     s.window = 0
     if util.isNumber(body.timeshift_window_seconds) then s.window = Int(body.timeshift_window_seconds)
     s.shift = s.window > 0
-    s.due = now + 1000
+    s.due = now + READ_MS
     s.waiting = body.state = "reconnecting"
     if body.state <> "ready"
         ' Starting, or the source is being dialled again. Read on; what is
@@ -486,7 +490,7 @@ sub liveRefusal(refusal as Object, starting as Boolean, now as Double)
         ' A server that finishes a start before it reads the next one: the
         ' stream may be the one this player let go, and is released when its
         ' answer comes.
-        s.due = now + 1000
+        s.due = now + READ_MS
     else if starting and s.held <> invalid and refusal.kind <> tv.live.KIND_CONNECTION
         returnToHeld(refusal, now)
     else if refusal.retry

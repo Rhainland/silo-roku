@@ -1922,7 +1922,6 @@ sub onSheetChosen()
     if kind = "recent" or kind = "captions"
         onLiveSheet(kind, choice)
     else if choice = "cancel" or choice = "done"
-        if kind = "filters" then m.zone = m.beforeTools
         closeSheet()
     else if kind = "time"
         closeSheet()
