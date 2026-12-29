@@ -59,10 +59,18 @@ namespace tv.player
     ' A channel one player hands to the other: with its name, which shows at
     ' once, and the step of the on-screen button that chose it (1 up, -1
     ' down, 0 another way), which stays selected. more counts the steps
-    ' pressed on the way.
+    ' pressed on the way. The hand-over itself can add
+    '   before    the scheduled channel that played, for a live one that is
+    '             refused to come back to
+    '   refused   { channel, until, title, body, more } back from there: the
+    '             live channel, until when steps count from it, what to say, and
+    '             the steps pressed meanwhile
     function handed(channel as Object, direction as Integer) as Object
         out = {}
         out.Append(channel)
+        ' Those of an earlier hand-over.
+        out.Delete("before")
+        out.Delete("refused")
         out.step = direction
         out.more = 0
         return out

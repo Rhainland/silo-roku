@@ -185,3 +185,7 @@ function probeError(args as Object) as Boolean
     execute({ type: "error", reason: args.reason, retryable: args.retryable })
     return true
 end function
+
+sub probeRefusedOver()
+    onRefusedTimer()
+end sub

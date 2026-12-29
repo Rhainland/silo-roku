@@ -3564,7 +3564,9 @@ the rules in `source/tv/live.bs`.
   unfinished start is released. If the new channel is refused, at once or
   after `starting` (`refusal` on the ended session), the player goes back to
   the one before, starting it again if the server had to close it, and a card
-  names the channel asked for and says why.
+  names the channel asked for and says why. The same goes for a scheduled
+  channel: its own player opens again with the card, unless nothing was playing
+  there either, and steps count from the refused channel as below.
 - **Starts that overtake each other.** A start without an answer (none in
   time, or a proxy's) is sent again with the same `attempt_id`, and so is one
   still out when the network returns. All of them give one session: the first

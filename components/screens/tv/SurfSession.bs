@@ -1,6 +1,7 @@
 import "pkg:/components/theme/helpers.bs"
 import "pkg:/components/tv/lastChannel.bs"
 import "pkg:/components/tv/streamStop.bs"
+import "pkg:/source/nav/client.bs"
 import "pkg:/source/platform/client.bs"
 import "pkg:/source/platform/topics.bs"
 import "pkg:/source/tv/guide.bs"
@@ -21,6 +22,8 @@ import "pkg:/source/tv/player.bs"
 '                ready once, or a refusal came back to it before
 '   held         { id, channel, beatAt }: while a new channel starts, the last
 '                home. Its session is kept alive until the new one is ready.
+'   before       the scheduled channel the player opened from, which a refused
+'                change goes back to until a live one was ready. Invalid for none
 '   cleared      the streams from before the player opened have stopped. Its own
 '                stops hold up none of its starts
 '   ownUntil     until then a session that ends as replaced was ended by the
@@ -110,7 +113,7 @@ sub surfStart(channel as Object)
         m.liveVideo.observeField("state", "onLiveState")
         m.hud = m.surfLayer.createChild("TvStreamHud")
         ' From a scheduled channel the button that was pressed there stays.
-        m.stream = { selected: tv.player.stepButton(channel.step), held: invalid, cleared: false, starts: {}, ownUntil: 0#, captionsRaised: false, gone: "" }
+        m.stream = { selected: tv.player.stepButton(channel.step), held: invalid, before: channel.before, cleared: false, starts: {}, ownUntil: 0#, captionsRaised: false, gone: "" }
         m.liveBitrate = invalid
         tuneStream(channel)
         m.liveTimer.control = "start"
@@ -416,6 +419,7 @@ sub liveSession(body as Object, now as Double)
     s.returning = false
     s.home = true
     s.held = invalid
+    s.before = invalid
     s.gone = ""
     beat = 15
     if util.isNumber(body.heartbeat_interval_seconds) and body.heartbeat_interval_seconds > 0 then beat = body.heartbeat_interval_seconds
@@ -500,8 +504,8 @@ sub liveRefusal(refusal as Object, starting as Boolean, now as Double)
         ' stream may be the one this player let go, and is released when its
         ' answer comes.
         s.due = now + READ_MS
-    else if starting and s.held <> invalid and refusal.kind <> tv.live.KIND_CONNECTION
-        returnToHeld(refusal, now)
+    else if starting and refusal.kind <> tv.live.KIND_CONNECTION and goBack(refusal, now)
+        return
     else if refusal.retry
         liveTrouble(refusal, now)
     else
@@ -544,9 +548,8 @@ sub liveEnded(body as Object, now as Double)
         sleepLive(reason)
         return
     end if
-    if not s.seen and s.held <> invalid
-        returnToHeld(ending, now)
-    else if ending.retry
+    if not s.seen and goBack(ending, now) then return
+    if ending.retry
         ' What is buffered plays on while the new session starts. A picture
         ' that has already stopped ends here, before Video gets new content.
         s.tail = s.playing
@@ -607,8 +610,43 @@ sub sleepLive(reason as String)
     showLiveHud()
 end sub
 
-' A refused change: the channel that had the picture comes back, and the
-' banner names the one asked for and says why.
+' A refused change goes back to the channel before it. False when there is
+' none.
+function goBack(why as Object, now as Double) as Boolean
+    s = m.stream
+    if s.held <> invalid
+        returnToHeld(why, now)
+    else if s.before <> invalid
+        returnToScheduled(why, now)
+    else
+        return false
+    end if
+    return true
+end function
+
+' { title, body } of the card that names the channel asked for and says why
+' it did not come.
+function switchFailed(asked as Object, why as Object) as Object
+    ' The body of a refusal that is tried again promises that it will be.
+    reason = why.body
+    if why.retry then reason = why.title
+    return { title: i18n.text("tv.live.switchFailed", { channel: asked.name }), body: i18n.text(reason) }
+end function
+
+' The scheduled channel plays in its own player again, which says why and
+' counts its next step from the refused one (PlayerChannel.bs).
+sub returnToScheduled(why as Object, now as Double)
+    s = m.stream
+    refused = switchFailed(s.channel, why)
+    refused.Append({ channel: tv.player.handed(s.channel, 0), until: now + REFUSED_MS, more: 0 })
+    if s.zap <> invalid then refused.more = m.walk.steps
+    back = tv.player.handed(s.before, tv.player.buttonStep(s.selected))
+    back.refused = refused
+    surfStop()
+    nav.push(nav.route.PLAYER, tv.player.params(back))
+end sub
+
+' The channel that had the picture comes back.
 sub returnToHeld(why as Object, now as Double)
     s = m.stream
     held = s.held
@@ -623,10 +661,8 @@ sub returnToHeld(why as Object, now as Double)
     s.home = true
     s.returning = true
     s.refused = { channel: asked, until: now + REFUSED_MS }
-    ' The body of a refusal that is tried again promises that it will be.
-    reason = why.body
-    if why.retry then reason = why.title
-    s.banner = { title: i18n.text("tv.live.switchFailed", { channel: asked.name }), body: i18n.text(reason), until: now + BANNER_MS }
+    s.banner = switchFailed(asked, why)
+    s.banner.until = now + BANNER_MS
     s.show = true
     s.hideAt = now + BANNER_MS
     m.top.ready = true
@@ -718,7 +754,7 @@ end sub
 
 ' No picture: gives up after ten minutes, starts a channel over that never
 ' became ready, and loads a stream again that Roku only buffers. True when
-' it gave up.
+' it gave up, or left for the scheduled channel before.
 function liveDark(now as Double) as Boolean
     s = m.stream
     if now - s.darkAt >= tv.live.GIVE_UP_MS
@@ -733,6 +769,7 @@ function liveDark(now as Double) as Boolean
         ' A read of it that is still out would find it stopped.
         m.liveRequest = invalid
         liveRefusal(tv.live.ending("upstream_lost"), true, now)
+        return m.stream = invalid
     else if s.loaded and not s.waiting and now - s.loadedAt >= tv.live.STALL_MS and now - s.darkAt >= tv.live.STALL_MS
         playerFailed(now)
     else if liveCoverKey(now) <> s.coverKey

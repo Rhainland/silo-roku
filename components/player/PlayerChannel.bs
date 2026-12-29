@@ -80,6 +80,8 @@ const CHANNEL_TICK_MS = 5000
 ' A Timer that fires this much later than it was set for slept with the
 ' device: the channel is checked again.
 const CHANNEL_SLEEP_MS = 45000
+' How long a card says why a live channel did not play.
+const REFUSED_CARD_SECONDS = 9
 
 ' Whether this player plays a TV channel: once its entry's channel began.
 function inChannel() as Boolean
@@ -148,6 +150,9 @@ sub channelBegin(entry as Object)
         ' whether its Full Guide button closed it.
         handoff: invalid,
         toGuide: false,
+        ' The live channel that refused to play and led back here
+        ' (tv.player.handed): the next step counts from it, for a while.
+        refused: invalid,
         bannerUntil: invalid,
         ' The program after the one on air, or the one an idle channel waits
         ' for (tv.map's next), invalid until read. And the server's clock
@@ -200,6 +205,32 @@ sub channelBegin(entry as Object)
     api.send(tv.api.settingsRequest(), stored)
     tvSocketOpen()
     channelTuner({ type: "start", channelId: m.channel.channelId })
+    if entry.known <> invalid and util.isObject(entry.known.refused) then channelCameBack(entry.known.refused)
+end sub
+
+' A live channel stepped to from this one refused to play: a card says why, and
+' the presses made meanwhile go on from there.
+sub channelCameBack(told as Object)
+    c = m.channel
+    if tv.time.wallMs() >= told.until then return
+    c.refused = told
+    ' The card is the live player's own.
+    card = m.top.findNode("channelLayer").createChild("TvStreamHud")
+    card.id = "refusedCard"
+    card.model = { shown: false, banner: { title: told.title, body: told.body } }
+    timer = card.createChild("Timer")
+    timer.setFields({ id: "refusedTimer", duration: REFUSED_CARD_SECONDS })
+    timer.observeField("fire", "onRefusedTimer")
+    timer.control = "start"
+    speak(told.title + ". " + told.body)
+    for i = 1 to Abs(told.more)
+        channelStep(Sgn(told.more), c.buttonStep <> 0)
+    end for
+end sub
+
+sub onRefusedTimer()
+    card = m.top.findNode("refusedCard")
+    if card <> invalid then m.top.findNode("channelLayer").removeChild(card)
 end sub
 
 ' The player is leaving: nothing more is tuned or started.
@@ -797,9 +828,13 @@ sub channelStep(delta as Integer, byButton = false as Boolean)
     c = m.channel
     if c.zap = invalid
         c.zap = { channel: invalid, at: 0# }
-        start = c.station
-        if start = invalid then start = { id: c.channelId }
-        walkBegin(start)
+        if c.refused <> invalid and c.wallMs() < c.refused.until
+            ' On from the refused one, past the one playing, as the live
+            ' player steps.
+            walkBegin(c.refused.channel, c.channelId)
+        else
+            walkBegin(channelItself())
+        end if
     end if
     c.buttonStep = 0
     if byButton or m.controls.shown then c.buttonStep = delta
@@ -809,6 +844,12 @@ sub channelStep(delta as Integer, byButton = false as Boolean)
     walkMove(delta)
     channelAim()
 end sub
+
+' This channel, as the lists name it or by its ID alone.
+function channelItself() as Object
+    if m.channel.station <> invalid then return m.channel.station
+    return { id: m.channel.channelId }
+end function
 
 ' The channel the presses add up to, once it is known.
 sub channelAim()
@@ -829,7 +870,15 @@ sub onChannelStep(event as Object)
         channelTurnedOff()
         return
     end if
-    if answer = "outside" then walkAim()
+    if answer = "outside"
+        if m.walk.start.id <> c.channelId
+            ' The refused channel has left the lineup.
+            c.refused = invalid
+            m.walk.start = channelItself()
+            m.walk.without = ""
+        end if
+        walkAim()
+    end if
     if m.walk.map <> invalid
         station = tv.live.channelOf(m.walk.map, c.channelId)
         if station <> invalid
@@ -842,9 +891,8 @@ sub onChannelStep(event as Object)
     channelAim()
 end sub
 
-' Whether there is another channel to step to, as far as is known.
 function channelCanStep() as Boolean
-    return m.walk.map = invalid or tv.live.canStep(m.walk.map)
+    return walkCanStep()
 end function
 
 ' The step was tuned, or is given up.
@@ -857,6 +905,7 @@ end sub
 sub channelTune(channel as Object)
     c = m.channel
     channelDropStep()
+    c.refused = invalid
     if util.isTrue(channel.live)
         handoffLive(channel, c.buttonStep)
         return
@@ -885,6 +934,9 @@ end sub
 sub handoffLive(channel as Object, direction = 0 as Integer)
     c = m.channel
     c.handoff = tv.player.handed(channel, direction)
+    ' A refusal comes back here, unless nothing would play here either.
+    card = tv.player.card(c.shown, c.startFailed)
+    if card = invalid or util.contains(["tuning", "unreachable"], card.kind) then c.handoff.before = tv.player.handed(channelItself(), 0)
     c.zap = { channel: channel, at: 0# }
     dispatchControls({ type: "hide" })
     channelChrome()
