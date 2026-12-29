@@ -471,6 +471,24 @@ namespace tests
             m.assertEqual(m.ids(home), ["tv:f", "one", "three"])
         end sub
 
+        @it("leaves focus on a row whose cards are still to come")
+        sub _()
+            home = m.opened()
+            definitions = m.readRows()
+            sections = []
+            for i = 1 to 20
+                sections.Push({ id: "r" + i.ToStr(), section_type: "recently_added", title: "Movies" })
+            end for
+            tests.scene.answer(tests.scene.last("/api/v2/home/layout"), { sections: sections })
+            rows = home.findNode("rows")
+            list = rows.findNode("list")
+            list.rowItemFocused = [19, 0]
+            tests.scene.answer(definitions, { items: [{ id: "f", source: "favorites", available: true, item_limit: 2 }] })
+            m.assertTrue(util.contains(m.ids(home), "r20"), "nor does the shelf push it out")
+            tests.scene.answer(tests.scene.last("/api/v2/home/sections/r20/items"), m.section("r20"))
+            m.assertEqual(rows.callFunc("focusKey").row, "r20")
+        end sub
+
         @it("comes in when a row before it leaves room")
         sub _()
             home = m.opened()

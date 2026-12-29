@@ -360,8 +360,9 @@ sub onLayout(result as Object, content as Dynamic, quiet as Boolean)
     if quiet then focused = focusKey()
     ' setTvRows lays the same rows out again; its requests are its own.
     again = m.content <> invalid and content.isSameNode(m.content)
+    ' On a card still to come, focus stays on its row.
+    if quiet and focused = invalid and m.source.surface = "home" and focusGoal().row < m.rows.Count() then focused = followKey(focusGoal().row)
     if quiet and not again and m.source.surface = "home"
-        if focused = invalid and focusGoal().row < m.rows.Count() then focused = followKey(focusGoal().row)
         previous = m.content
         ' A successful refresh supersedes any reads for the previous rows.
         cancelPending()
