@@ -30,8 +30,8 @@ const SHADE_LEAD = 64
 ' every side.
 const ROW_Y = 973
 const ROW_GAP = 18
-const TALL = 74
-const LOW = 66
+const TALL_ROW = 74
+const LOW_ROW = 66
 const ICON_WIDTH = 104
 const STEP_WIDTH = 94
 const GLYPH_SIZE = 36
@@ -288,9 +288,9 @@ function buttonNode(button as Object) as Object
     number = group.createChild("Label")
     number.setFields({ width: GLYPH_SIZE, height: 16, horizAlign: "center", vertAlign: "center", font: numberFont() })
     text = group.createChild("Label")
-    text.setFields({ height: LOW, vertAlign: "center", font: theme.font(theme.textStyle.LIVE_BUTTON) })
-    node = { group: group, fill: fill, glyph: glyph, number: number, text: text, width: 0, height: TALL }
-    if util.contains(["channelDown", "channelUp", "guide", "live", "retry"], button.key) then node.height = LOW
+    text.setFields({ height: LOW_ROW, vertAlign: "center", font: theme.font(theme.textStyle.LIVE_BUTTON) })
+    node = { group: group, fill: fill, glyph: glyph, number: number, text: text, width: 0, height: TALL_ROW }
+    if util.contains(["channelDown", "channelUp", "guide", "live", "retry"], button.key) then node.height = LOW_ROW
     m.pool[button.key] = node
     return node
 end function
@@ -310,7 +310,7 @@ sub nameButton(node as Object, button as Object, named as Boolean)
     node.named = word
     if not word
         node.width = ICON_WIDTH
-        if node.height = LOW then node.width = STEP_WIDTH
+        if node.height = LOW_ROW then node.width = STEP_WIDTH
         return
     end if
     node.text.width = 0
@@ -344,7 +344,7 @@ sub placeButton(button as Object, x as Integer, selected as String)
     node.glyph.setFields({ uri: tv.icons.uri(icon), translation: [left, top], blendColor: ink })
     node.number.setFields({ visible: button.number <> invalid, text: util.text(button.number), translation: [left, top + 11], color: ink })
     if node.glyph.visible then left = left + GLYPH_SIZE + LABEL_GAP
-    node.text.setFields({ width: 0, color: ink, translation: [left, (node.height - LOW) \ 2] })
+    node.text.setFields({ width: 0, color: ink, translation: [left, (node.height - LOW_ROW) \ 2] })
 end sub
 
 ' Says text unless it was the last of its kind. True when it did.

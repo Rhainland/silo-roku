@@ -30,7 +30,7 @@ namespace api
 
     ' Takes back a request of the playback lane that has not been sent, which is
     ' answered as cancelled. One that went out goes on, and is answered as ever.
-    sub withdraw(requestId as String)
+    sub dropUnsent(requestId as String)
         m.top.getScene().callFunc("apiWithdraw", requestId)
     end sub
 

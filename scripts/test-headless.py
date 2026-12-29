@@ -154,7 +154,13 @@ SHARDS = [
     ("tv-live-steps", ["tv/liveSteps.spec.bs", "tv/liveLists.spec.bs"]),
     ("tv-lists", ["tv/keyRepeat.spec.bs", "tv/listing.spec.bs"]),
     ("tv-access", ["tv/access.spec.bs"]),
+    ("tv-search-page", ["tv/searchPage.spec.bs"]),
+    ("tv-search-choice", ["tv/searchChoice.spec.bs", "tv/liveRemote.spec.bs"]),
+    ("tv-panels", ["tv/panels.spec.bs", "tv/logoTints.spec.bs", "tv/heldOk.spec.bs"]),
     ("tv-live-ends", ["tv/liveEnds.spec.bs", "tv/liveSpeech.spec.bs"]),
+    # The Explore all and Home layout specs build a full Home page each, and
+    # tipped the home shard over its heap on CI.
+    ("home-rows", ["home/exploreAll.spec.bs"]),
 ]
 
 

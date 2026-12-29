@@ -314,7 +314,7 @@ sub surfStop()
     for each start in s.out
         if start.status = ""
             streamStopAwait(start.requestId, tv.time.wallMs())
-            api.withdraw(start.requestId)
+            api.dropUnsent(start.requestId)
         end if
     end for
     m.top.getScene().callFunc("connectionMedia", false)

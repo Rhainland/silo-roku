@@ -53,6 +53,7 @@ namespace tests
             m.top.callFunc("sceneSession", { status: "signed_in", origin: "https://media.example.com", accountId: "a", profile: { id: "p-1", name: "Adult" }, accounts: [], servers: [] })
             tv.ui.setAvailable(tv.ui.currentKey(), true, true)
             tv.ui.setView("guide")
+            if m.global.hasField("tvInstallation") then m.global.tvInstallation = {}
             host.callFunc("probeStart", nav.route.LIVE_TV)
             host.callFunc("probeRoom", roomId)
             guide = host.callFunc("probeScreen", nav.route.LIVE_TV)

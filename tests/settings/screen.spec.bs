@@ -976,7 +976,7 @@ namespace tests
         sub _()
             node = m.playbackPane()
             read = m.brightnessRequest()
-            m.assertEqual([read.request.storage, read.request.viewer], ["tvPrefs", "https://home.example|p-1"])
+            m.assertEqual([read.request.storage, read.request.viewer], ["tvPrefs", "https://home.example||p-1"])
             tests.scene.answer(read, { logoHdr: 60 })
             m.answerLogos(true, "default")
             m.assertEqual(node.findNode("tv.logoHdrBrightness").findNode("value").text, "60%")
