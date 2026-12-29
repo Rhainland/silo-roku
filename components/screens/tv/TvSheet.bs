@@ -242,7 +242,7 @@ sub layout()
 end sub
 
 ' The panel, and the line around it.
-sub drawPanel(height as integer)
+sub drawPanel(height as Integer)
     m.panel.visible = m.kind <> "page"
     m.edge.visible = m.panel.visible and m.kind <> "menu"
     fill = { uri: "pkg:/images/player/rounded_20_fill_$$RES$$.9.png", blendColor: PANEL_COLOR, width: m.size.width, height: height }
@@ -252,7 +252,7 @@ sub drawPanel(height as integer)
 end sub
 
 ' How tall the first count rows are, with what stands between them.
-function listHeight(count as integer) as integer
+function listHeight(count as Integer) as Integer
     if count <= 0 then return 0
     height = count * (m.size.row + m.size.gap) - m.size.gap
     for i = 1 to count - 1
@@ -263,7 +263,7 @@ end function
 
 ' The channel's plate, in the picture's place until that has loaded, and for a
 ' program without one.
-sub drawPlate(model as object, y as integer)
+sub drawPlate(model as Object, y as Integer)
     m.plate.visible = util.isTrue(model.plate)
     if not m.plate.visible then return
     if m.plate.getChildCount() = 0
@@ -279,7 +279,7 @@ end sub
 
 ' The channel's tile before the eyebrow. Gives the width it takes, 0 for a
 ' sheet without one.
-function drawTile(tile as dynamic, y as integer) as integer
+function drawTile(tile as Dynamic, y as Integer) as Integer
     if m.tile <> invalid then m.tile.visible = tile <> invalid
     if tile = invalid then return 0
     if m.tile = invalid
@@ -291,7 +291,7 @@ function drawTile(tile as dynamic, y as integer) as integer
 end function
 
 ' The badge before the time. Gives the width it takes.
-function drawBadge(text as string, y as integer) as integer
+function drawBadge(text as String, y as Integer) as Integer
     if m.badge = invalid
         group = m.card.createChild("Group")
         fill = group.createChild("Poster")
@@ -308,7 +308,7 @@ function drawBadge(text as string, y as integer) as integer
     return width + 14
 end function
 
-function newRow() as object
+function newRow() as Object
     group = m.list.createChild("Group")
     divider = group.createChild("Rectangle")
     divider.setFields({ height: 1, color: RULE_COLOR })
@@ -371,13 +371,13 @@ sub draw()
 end sub
 
 ' What stands between row index and the one before it.
-function leadOf(index as integer) as integer
+function leadOf(index as Integer) as Integer
     if not util.isTrue(m.rows[index].divider) then return 0
     if util.text(m.rows[index].head) <> "" then return m.size.divide + HEAD_LINE
     return m.size.divide
 end function
 
-function rowTop(index as integer) as integer
+function rowTop(index as Integer) as Integer
     top = index * (m.size.row + m.size.gap)
     for i = 1 to index
         top = top + leadOf(i)
@@ -385,7 +385,7 @@ function rowTop(index as integer) as integer
     return top
 end function
 
-sub drawRow(slot as integer, row as object, index as integer, place as object)
+sub drawRow(slot as Integer, row as Object, index as Integer, place as Object)
     while m.pool.Count() <= slot
         m.pool.Push(newRow())
     end while
@@ -393,7 +393,7 @@ sub drawRow(slot as integer, row as object, index as integer, place as object)
 end sub
 
 ' The highlighted row is a light fill with dark text; the others have none.
-sub drawRowNode(node as object, row as object, index as integer, place as object)
+sub drawRowNode(node as Object, row as Object, index as Integer, place as Object)
     size = m.size
     lit = index = m.at
     height = size.row
@@ -461,7 +461,7 @@ end sub
 
 ' Says the highlighted row, after the sheet's title and text when it has
 ' just opened or changed.
-sub announce(withHead as boolean)
+sub announce(withHead as Boolean)
     parts = []
     if withHead then parts.Push(m.spokenHead)
     if m.at < m.rows.Count()
@@ -479,7 +479,7 @@ sub announce(withHead as boolean)
 end sub
 
 ' Up and Down by steps rows, Rewind and Fast Forward by a screen.
-sub keyRepeated(key as string, steps as integer)
+sub keyRepeated(key as String, steps as Integer)
     if m.rows.Count() = 0 then return
     target = tv.repeat.target(m.at, key, m.rows.Count(), m.size.rows, steps)
     if target = m.at then return
@@ -488,7 +488,7 @@ sub keyRepeated(key as string, steps as integer)
     announce(false)
 end sub
 
-function onKeyEvent(key as string, press as boolean) as boolean
+function onKeyEvent(key as String, press as Boolean) as Boolean
     keyRepeatTrack(key, press)
     if not press then return true
     if key = "up" or key = "down" or tv.repeat.isPage(key)
