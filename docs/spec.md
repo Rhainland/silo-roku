@@ -1107,9 +1107,10 @@ their existing HD/FHD assets.
     `GET /api/v2/home/layout` because the aggregate Home response can exceed
     Roku's 2 MiB decoded response budget. When
     `GET /api/v2/home/capabilities` advertises `include_items_max`, the
-    the first layout asks for the two visible rows via `include_items`.
-    The next two load on the prefetch lane so their cards do not delay
-    first paint. A background refresh can include all four. Both requests
+    first layout asks for the two visible rows via `include_items`.
+    The next two load on the prefetch lane and take interactive priority
+    when they become visible. A background refresh or a rebuild with
+    saved focus can include all four. All layout requests
     respect `include_items_max`. When `include_items_max` is absent, or
     the capability read fails or takes over 3 seconds, Home requests the
     layout without included cards. If a layout response with included cards

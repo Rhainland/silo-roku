@@ -52,7 +52,7 @@ end sub
 ' tests/components/ApiTaskProbe runs it without the loop.
 sub setup()
     m.port = CreateObject("roMessagePort")
-    for each field in ["request", "cancel", "config", "shedPrefetch"]
+    for each field in ["request", "cancel", "config", "shedPrefetch", "showPrefetch"]
         m.top.observeFieldScopedEx(field, m.port)
     end for
     m.clock = CreateObject("roTimespan")
@@ -194,6 +194,8 @@ end function
 sub onField(field as String, data as Dynamic)
     if field = "request"
         submit(data)
+    else if field = "showPrefetch"
+        execute(api.scheduler.showPrefetch(m.scheduler, data, clockMs()))
     else if field = "cancel"
         if type(data) <> "roAssociativeArray" then return
         if data.unsent = true and api.request.isString(data.requestId)

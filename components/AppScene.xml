@@ -12,6 +12,7 @@
         <function name="apiStart" />
         <!-- The result router, called through source/api/client.bs. -->
         <function name="apiSend" />
+        <function name="apiShowPrefetch" />
         <function name="apiCancel" />
         <function name="apiWithdraw" />
         <function name="apiRelease" />

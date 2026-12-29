@@ -116,6 +116,18 @@ namespace api.scheduler
         return tick(state, now)
     end function
 
+    ' Visible rows take interactive priority, including on retry. Shedding
+    ' prefetch work should also spare one that is already downloading.
+    function showPrefetch(state as Object, requestId as String, now as Integer) as Object
+        decisions = expire(state, now)
+        entry = find(state, requestId)
+        if entry <> invalid and entry.lane = LANE_PREFETCH
+            entry.lane = LANE_INTERACTIVE
+            entry.request.lane = LANE_INTERACTIVE
+        end if
+        return startReady(state, decisions)
+    end function
+
     ' Moves a queued request to the playback lane, as when a playback request
     ' waits for a token refresh (plan section 4.2), and starts what fits.
     function promote(state as Object, requestId as String, now as Integer) as Object

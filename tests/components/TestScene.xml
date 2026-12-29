@@ -12,6 +12,7 @@
 <component name="TestScene" extends="RooibosScene">
     <interface>
         <function name="apiSend" />
+        <function name="apiShowPrefetch" />
         <function name="apiCancel" />
         <function name="apiWithdraw" />
         <function name="apiRelease" />

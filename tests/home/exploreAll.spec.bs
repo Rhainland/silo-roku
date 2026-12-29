@@ -78,13 +78,18 @@ namespace tests
             m.assertFalse(probe.findNode("status").visible)
             m.assertEqual(list.content.getChildCount(), catalog.rows.MAX_ROWS)
             m.assertEqual(list.content.getChild(0).getChild(0).id, "movie:m1")
+            m.assertInvalid(tests.scene.last("/api/v2/home/sections/r5/items"))
             for i = 3 to 4
                 ahead = tests.scene.last("/api/v2/home/sections/r" + i.ToStr() + "/items")
                 m.assertEqual(ahead.request.lane, "prefetch")
+                if i = 3
+                    list.rowItemFocused = [1, 0]
+                    visible = tests.scene.last(ahead.request.path)
+                    m.assertEqual(visible.request.requestId, ahead.request.requestId)
+                    m.assertEqual(visible.request.lane, "interactive")
+                end if
                 tests.scene.answer(ahead, sections[i - 1])
             end for
-            m.assertInvalid(tests.scene.last("/api/v2/home/sections/r5/items"))
-            list.rowItemFocused = [1, 0]
             fifth = tests.scene.last("/api/v2/home/sections/r5/items")
             m.assertEqual([fifth.request.lane, fifth.request.query.item_limit], ["prefetch", 20])
             tests.scene.answer(fifth, sections[4])

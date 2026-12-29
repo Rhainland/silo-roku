@@ -269,7 +269,7 @@ function layoutRequest() as Object
     ' Map only the visible rows before showing a new page. plan() fetches
     ' the next two on the prefetch lane. Quiet refreshes can bundle all four.
     included = m.limits.included
-    if m.content = invalid and included > catalog.rows.VISIBLE_ROWS then included = catalog.rows.VISIBLE_ROWS
+    if m.content = invalid and not util.isTrue(m.source.restoring) and included > catalog.rows.VISIBLE_ROWS then included = catalog.rows.VISIBLE_ROWS
     return catalog.request.homeLayout(m.lowTier, included, m.limits.row)
 end function
 
@@ -682,7 +682,17 @@ end function
 ' Loads and drops row items around focus (catalog.rows.plan). A whole
 ' request's rows stay; stale ones are read again (loadRow).
 sub plan()
-    decision = catalog.rows.plan(m.rows, focusGoal().row, nowSeconds())
+    focus = focusGoal().row
+    ' Keep the original transfer when a viewer reaches a still-loading row.
+    for each entry in m.pending
+        if entry.kind = "row" and entry.layout = m.layout and entry.prefetch = true
+            if catalog.rows.lane(rowIndexOf(entry.key), focus) = "interactive"
+                entry.prefetch = false
+                api.showPrefetch(entry.handle)
+            end if
+        end if
+    end for
+    decision = catalog.rows.plan(m.rows, focus, nowSeconds())
     if wholeRows() then decision.drop = []
     for each index in decision.drop
         dropRow(index)
@@ -713,7 +723,7 @@ sub loadRow(index as Integer, refreshArt as Boolean)
         if m.source.surface <> "library" then limit = m.limits.row
         request = rowRequest(record.key, limit)
     end if
-    send(request, { kind: "row", key: record.key, refresh: refreshArt, layout: m.layout, limited: limit > 0 }, lane)
+    send(request, { kind: "row", key: record.key, refresh: refreshArt, layout: m.layout, limited: limit > 0, prefetch: lane = "prefetch" }, lane)
 end sub
 
 ' The request for one Home or library row's items.

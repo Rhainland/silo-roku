@@ -10,6 +10,7 @@
              (source/auth/coordinator.bs) with its requestId; each set queues one. -->
         <field id="request" type="assocarray" alwaysNotify="true" />
         <!-- { owner } or { requestId }: cancels interactive and prefetch requests. -->
+        <field id="showPrefetch" type="string" alwaysNotify="true" />
         <field id="cancel" type="assocarray" alwaysNotify="true" />
         <!-- { maxConcurrent }: the transfer limit. Debug builds also take baseUrl. -->
         <field id="config" type="assocarray" alwaysNotify="true" />
