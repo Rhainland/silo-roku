@@ -103,9 +103,9 @@ SHARDS = [
     # The party player's specs outgrew the player shard's heap once main's
     # rendition and native-subtitle specs joined it.
     ("player-party", ["player/party.spec.bs"]),
-    # The audio track spec builds a player too, so it joins this shard rather
-    # than the player shard at its heap limit.
-    ("player-remote", ["player/shuffle.spec.bs", "player/voice.spec.bs", "player/audioTrack.spec.bs"]),
+    # The audio track and network specs build a player too, so they join this
+    # shard rather than the player shard at its heap limit.
+    ("player-remote", ["player/shuffle.spec.bs", "player/voice.spec.bs", "player/audioTrack.spec.bs", "player/network.spec.bs"]),
     # The Live TV strings tipped the sidecar and player shards over their
     # heap, so the sidecar switches and the server-ended specs run on their
     # own; the channel player's specs build players of their own too.
