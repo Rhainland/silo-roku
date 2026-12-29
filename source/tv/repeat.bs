@@ -13,7 +13,7 @@ namespace tv.repeat
     const PAGE_SECONDS = 0.3
     ' A hold ends by itself after this long, for a release that never comes. A
     ' key sent over the network has none once volume or mute is pressed; the
-    ' remote's own comes with that press (AG-669).
+    ' remote's own comes with that press (AG-670).
     const LONGEST_HOLD_MS = 20000
     ' After a page that could not be read, a held key asks no sooner again.
     const FAILED_READ_MS = 2000

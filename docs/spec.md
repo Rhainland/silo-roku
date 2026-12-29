@@ -3284,7 +3284,7 @@ release for a held key (AG-76), so one shared Timer repeats it
 last, so a slow Roku scrolls at the pace it can draw. It stops when the key is
 released, when another is pressed, when focus moves, when the screen closes,
 after 20 s, and when something of Roku's own comes up over the app
-(`appFocused`): the release may never come then (AG-669). After such an end
+(`appFocused`): the release may never come then (AG-670). After such an end
 the list stays where it is, and the player tunes and seeks nowhere. A volume
 press on the remote releases the held key, so it counts as letting go. A held Up stops at the first row; only a new press leaves the list.
 In a lineup read in windows, focus waits at the edge of the part read so far,
@@ -3561,7 +3561,7 @@ the rules in `source/tv/live.bs`.
   between the picture and the end of the playlist, and gets there by itself: a
   channel that was just opened plays closer than that, and jumps back at its
   first stall to video it still holds. Further back it loads 10 to 20 s before
-  it says `playing`. A pause on top only made the stop longer (AG-670).
+  it says `playing`. A pause on top only made the stop longer (AG-671).
 - **Stall totals.** Where the TV capability says `live_stall_reports`, the
   heartbeat carries `stall_count` and `stalled_ms` since the session began, with
   the stall going on and without any shorter than 0.25 s. An older server would
@@ -5004,8 +5004,13 @@ original 0.6 s before its first frame, to `decoder_no_output`.
   turns the Video node's reports into its events. On Auto in Automatically
   (the default), two counted stalls within two minutes or one of 6 s, after
   a plan's 10 s grace, send a `quality_change` with `floor(delivered × 7 /
-  10)` as `observed_rebuffer`, then the undo card; a quality the viewer
-  picked, or Ask first, gets the prompt; Never only reports.
+  10)`, then the undo card; a quality the viewer picked, or Ask first, gets
+  the prompt; Never only reports. The request sets `bandwidth_estimate_source`
+  to `"observed_rebuffer"`, so the server learns the estimate as this Roku's
+  limit, only when the plan's segments arrived more slowly than it plays, or
+  on a progressive plan (which Roku cannot measure) once it has played. It
+  never sets that source after the Roku moved to another network while the
+  plan played (`docs/buffering-quality.md` section 4.2).
 - A wait is an outage, never a stall, while no media arrives: no
   `bufferingStatus.percentage` above the wait's last reading and no
   downloaded segment for 4 s on a progressive plan, 15 s on HLS, counted
@@ -5020,8 +5025,9 @@ original 0.6 s before its first frame, to `decoder_no_output`.
   the controller watches the plan again a minute later. After a lowering,
   the client's own Auto replans repeat its estimate without a source until
   Restore quality, a quality change, or a new attempt (Retry, a restart),
-  whose starts carry the connection's speed reading instead and the server
-  plans under its learned limit. Restore quality sends `learned_limit:
+  where the server plans under its learned limit. Only an initial Auto start
+  sends a speed reading, and only with a current speed test
+  (`docs/buffering-quality.md` section 5.4). Restore quality sends `learned_limit:
   "clear"`, owed to the next request when another replaces it; Never sends
   `"ignore"` on every request. A start that has not played lowers at its
   20 s deadline only when its segments arrived more slowly than it plays;
@@ -5051,8 +5057,8 @@ original 0.6 s before its first frame, to `decoder_no_output`.
   in flight, at most `1000 ms`, then sends it whatever the summary's fate;
   nothing else waits. When the player sends a `plan_summary` carrying
   `headroom_kbps` for the Roku's own identity, `connectionRecovery()`
-  replaces a held settled probe or unsent result that predates the clean
-  window, sits below `bandwidth_probe_target_kbps` when known, and is
+  replaces a held settled probe or unsent result that is still current,
+  predates the clean window, sits below `bandwidth_probe_target_kbps` when known, and is
   outgrown by `headroom_kbps >= ceil(probe.kbps * 1.25)` with the reading
   the server records for it (a lower bound at `headroom_kbps` measured now),
   so the next start never sends the slow one. Later
