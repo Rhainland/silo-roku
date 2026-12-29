@@ -327,6 +327,8 @@ sub runWorker(decisions as Object)
             request = decision.request
             apply(api.auth.coordinator.submitted(m.session, request, nowSeconds()))
             execute(api.scheduler.submit(m.scheduler, request, clockMs()))
+        else if kind = "withdraw"
+            execute(api.scheduler.withdraw(m.scheduler, decision.requestId, clockMs()))
         else if kind = "reply"
             deliver(decision.result)
         else if kind = "stopSettled"

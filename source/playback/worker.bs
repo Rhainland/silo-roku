@@ -151,6 +151,12 @@ namespace playback.worker
         state.ops.Delete(request.requestId)
         if op.kind = "job" then return jobSettled(state, op, result, env)
         if op.kind = "capabilities" then return capabilitiesRead(state, op, result, env)
+        if util.isString(op.withdrawn) and util.isObject(result.error) and util.text(result.error.kind) = "cancelled"
+            entry = startEntry(state, util.text(op.input.command.playback_attempt_id))
+            if entry <> invalid then removeStart(state, entry)
+            if op.withdrawn = "unsent" then return [reply(answer(op.input, "unsent", 0))]
+            return [reply(api.response.failure(op.input, "cancelled", op.withdrawn))]
+        end if
         kind = resultKind(result)
         decisions = []
         if op.kind = "start" then decisions = startSettled(state, op, kind, result, env)
@@ -277,6 +283,7 @@ namespace playback.worker
                 decisions.Append(stopStart(state, entry, env, "its player left"))
             else if not entry.orphaned
                 orphan(entry, env)
+                decisions.Append(withdrawStart(state, entry, reason))
             end if
         end for
         return decisions
@@ -503,7 +510,9 @@ namespace playback.worker
     end function
 
     function startRequest(state as Object, input as Object, bodyText as String, context as Dynamic) as Object
-        request = build(state, { method: "POST", path: START_PATH, bodyText: bodyText, fence: input.command.fence, afterSummary: true }, { kind: "start", input: input, bodyText: bodyText, context: context })
+        ' A repeat of a start says nothing of whether the first one arrived.
+        first = startEntry(state, util.text(input.command.playback_attempt_id)) = invalid
+        request = build(state, { method: "POST", path: START_PATH, bodyText: bodyText, fence: input.command.fence, afterSummary: true }, { kind: "start", input: input, bodyText: bodyText, context: context, first: first })
         trackStart(state, input, bodyText, context, request.requestId)
         return request
     end function
@@ -574,6 +583,7 @@ namespace playback.worker
             orphan(entry, env)
         end if
         decisions.Append(dropUnsent(state, attemptId))
+        if entry <> invalid then decisions.Append(withdrawStart(state, entry, "request"))
         decisions.Append(tick(state, env))
         return decisions
     end function
@@ -588,7 +598,19 @@ namespace playback.worker
         for each decision in dropUnsent(state, attemptId)
             decisions.Push(reply(answer({ requestId: decision.result.requestId }, "unsent", 0)))
         end for
+        decisions.Append(withdrawStart(state, startEntry(state, attemptId), "unsent"))
         return decisions
+    end function
+
+    ' Takes a start back that still waits its turn in the scheduler, as behind
+    ' a plan_summary or a token refresh. settled() answers it: "unsent", or
+    ' cancelled for another reason. One that went out is left alone.
+    function withdrawStart(state as Object, entry as Dynamic, reason as String) as Object
+        if entry = invalid or entry.requestId = "" then return []
+        op = state.ops[entry.requestId]
+        if op = invalid or not util.isTrue(op.first) then return []
+        op.withdrawn = reason
+        return [{ kind: "withdraw", requestId: entry.requestId }]
     end function
 
     ' Answers cancelled an attempt's start that waits for a stop or for its

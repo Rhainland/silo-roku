@@ -926,6 +926,23 @@ namespace tests
             m.assertEqual(loop.delivered.p0.body.kind, "ok", "its session is the player's to stop")
         end sub
 
+        @it("never sends a start whose player leaves while it waits for a plan_summary")
+        sub _()
+            for each way in ["dropStart", "orphanStart", "owner"]
+                loop = m.signedIn()
+                tests.sessions.send(loop, { requestId: "e1", playback: "routeEvent", command: m.routeEventCommand(loop, "plan_summary") })
+                summary = tests.sessions.runningId(loop, "/api/v2/playback/route-events")
+                m.assertInvalid(m.started(loop, "p1", invalid, "player-1"), "it waits")
+                leave = { fence: m.fence(loop), playback_attempt_id: loop.worker.starts[0].attemptId }
+                if way = "owner" then tests.sessions.cancel(loop, { owner: "player-1" }) else tests.sessions.send(loop, { requestId: "d1", playback: way, command: leave })
+                if way = "dropStart" then m.assertEqual(loop.delivered.p1.body.kind, "unsent")
+                m.assertEqual(loop.worker.starts, [], way)
+                tests.sessions.respond(loop, summary, 204)
+                tests.sessions.tick(loop, 60000)
+                m.assertEqual(tests.sessions.count(loop, "start /api/v2/playback/start"), 0, way)
+            end for
+        end sub
+
         ' The stop of s-1 and a progress post of s-2 for the title c-1.
         function titleStopJob(loop as Object) as Object
             fence = m.fence(loop, "s-1")

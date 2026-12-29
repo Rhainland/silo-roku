@@ -150,6 +150,19 @@ namespace api.scheduler
         return cancelWhere(state, now, "request", { requestId: requestId })
     end function
 
+    ' Takes back a request of any lane that has not been sent: a playback start
+    ' whose player left while it waited its turn. One that is running goes on.
+    function withdraw(state as Object, requestId as String, now as Integer) as Object
+        decisions = expire(state, now)
+        entry = find(state, requestId)
+        if entry <> invalid and not entry.running
+            remove(state, entry)
+            remember(state, requestId)
+            decisions.Push({ kind: "cancel", requestId: requestId, request: entry.request, running: false, reason: "unsent" })
+        end if
+        return startReady(state, decisions)
+    end function
+
     ' Memory pressure: while shed is true the prefetch lane is cancelled, queued
     ' and running, and new prefetch requests are cancelled on arrival.
     function setShedding(state as Object, shed as Boolean, now as Integer) as Object
