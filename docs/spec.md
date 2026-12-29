@@ -3407,8 +3407,8 @@ changes while disconnected). Any frames arriving during that read queue one
 follow-up read after it finishes. On a Roku without `roWebSocket`, or while the
 connection is down, the capability is read every two minutes instead. A server
 that refuses the `tv` channel gives Home its watch state as before, and pages
-with the bar read the capability when they open. Of several reads, the answer to
-the one asked for last counts.
+with the bar read the capability when they open. When several reads overlap, the
+answer to the last one sent counts.
 
 The guide and the channel player also answer the frames: on a snapshot or
 `tv.guide_changed` the guide's blocks are read again, the lists too when the
@@ -3479,13 +3479,14 @@ Where Roku differs from Apple and the web:
   smallest devices, and a shadow would need a second image.
 - **Brightness** scales the opacity. Apple darkens the logo's colours and
   keeps its opacity.
-- **Settings.** The Live TV buffer row is beside the logo rows, where Apple keeps
-  it under Video quality, so all TV rows are together. The brightness is kept for
-  each profile and Reset playback restores it, as for the other rows there; Apple
-  keeps one for the device. There is no Match Frame Rate or Match Dynamic Range
-  switch: the client leaves the display mode to Roku's own display settings.
-- **Memory pressure** stops the reads a logo depends on (the prefetch lane), so a
-  program that starts under it shows no logo.
+- **Settings.** The Live TV buffer row sits beside the logo rows so all TV rows
+  stay together, instead of under Video quality as on Apple. Logo brightness is
+  kept per profile and restored by Reset playback, like the other rows there;
+  Apple keeps one value for the device. There is no Match Frame Rate or Match
+  Dynamic Range switch: the client leaves the display mode to Roku's own
+  settings.
+- **Memory pressure** stops the prefetch lane, blocking the reads a logo depends
+  on, so a program that starts under memory pressure shows no logo.
 
 **Watch Party.** A viewer in a room must confirm leaving before a scheduled
 or live channel can play. Cancel returns focus to the guide. A change of
@@ -3598,7 +3599,8 @@ the rules in `source/tv/live.bs`.
   the player and when the page must load another part of the lineup for it. Back and Close keep the page's view
   and time; the Full Guide button opens the guide on that channel, at now.
   Watching the channel again tunes it again. While the picture plays with the
-  controls up, Back puts them away first, as on Apple TV.
+  controls visible, Back hides them first, as on Apple TV. While a channel is
+  paused, tuning or failed, Back leaves at once.
 - OK reveals the controls, in the order of the Apple TV player: Pause and Go
   to live, then the channel arrows, Full Guide, Channels, History and Close.
 - Down, or Left with controls hidden, opens Channels at the playing station.
@@ -3718,10 +3720,10 @@ the tune's answer.
   and reads the next program, and computes its start position after the wait. A further change
   drops the waiting play at once. A stop that fails, or has no answer within
   15 s, ends the wait: the server then decides whether it admits the stream. A
-  program that ends during the wait is not started: the tune after it says what
-  plays. The wait outlives the player that sent the stop
-  (`components/tv/streamStop.bs`), so it also covers a channel opened right after
-  leaving another, and a change between a scheduled and a live channel. A
+  program that ends during the wait is not started; the tune at the slot's end
+  says what plays. The wait outlives the player that sent the stop
+  (`components/tv/streamStop.bs`), so it also covers opening a channel right
+  after leaving another and switching between a scheduled and a live channel. A
   start that got no clear answer (no response, or a `5xx`) holds up
   nothing: the next program, another channel and Back go ahead at once, and
   the request task replays the start and stops the session it finds.
@@ -4402,7 +4404,7 @@ Subtitle appearance is left to Roku's system caption settings (section 9.7).
 Settings writes supported preferences through `PUT /api/v2/settings/values/{key}`
 with a typed `{ "value": ... }` body and an explicit `scope` query. Playback
 controls (other than video skip intervals and Channel logos on screen, which
-writes the profile) and theme music use `profile_device`,
+write at `profile` scope) and theme music use `profile_device`,
 with overridden Playback rows marked `Custom` and cleared as a group by Reset
 playback for this device (sending `DELETE` at `profile_device` for Playback
 keys only). App language writes at `profile` scope after clearing any stale
