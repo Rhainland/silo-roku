@@ -2701,7 +2701,9 @@ Settings and retains its seven-row scrolling window.
   applies until cleared); and, while that switch is on, Logo brightness in HDR
   (Off, 20% to 100%, 60% by default), stored on this Roku for each profile
   (`source/tv/prefs.bs`) because the right level depends on the screen. Reset
-  playback also restores both logo rows. Overridden Playback
+  playback also restores both logo rows. These rows follow a change of the
+  profile's access while Settings is open: rows that go do so at once, and
+  focus stays on its row or moves to the next one. Overridden Playback
   `profile_device` rows show a quiet `Custom` badge beside their value or
   switch; when any Playback device override exists, a scoped **Reset playback
   for this device** row appears at the bottom (`"Use your profile’s playback
