@@ -20,7 +20,8 @@ namespace tests
         @it("carries the channel in a player entry's params")
         sub _()
             channel = tests.tvData.channel("ch-1", "5")
-            m.assertEqual(tv.player.channelOf(tv.player.params(channel)), { channelId: "ch-1", known: channel })
+            m.assertEqual(tv.player.channelOf(tv.player.params(channel)), { channelId: "ch-1", known: channel, airing: "" })
+            m.assertEqual(tv.player.channelOf(tv.player.params(channel, "The News")).airing, "The News")
             m.assertInvalid(tv.player.channelOf({ channel: { channelId: "ch-1" } }).known)
             for each other in [invalid, {}, { intent: { contentId: "movie-1" } }, { channel: {} }, { channel: { channelId: "" } }, { channel: "ch-1" }]
                 m.assertInvalid(tv.player.channelOf(other), FormatJson(other))
@@ -119,7 +120,8 @@ namespace tests
         @it("shows the start's own card with the tuner still on air")
         sub _()
             shown = { status: "on_air", channelId: "ch" }
-            m.assertEqual(tv.player.card(shown, "retry").body, "tv.player.startFailed.retrying")
+            m.assertEqual(tv.player.card(shown, "retry").title, "tv.player.unreachable.title", "not the program's fault")
+            m.assertEqual(tv.player.card(shown, "wait").title, "tv.player.tuning")
             m.assertEqual(tv.player.card(shown, "next").body, "tv.player.startFailed.nextProgram")
             ' The channel's own state comes first.
             m.assertEqual(tv.player.card({ status: "not_found" }, "retry").kind, "gone")

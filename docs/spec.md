@@ -3682,6 +3682,9 @@ the tune's answer.
 - A tune that answers 404 shows "This channel isn't available", reads the
   lineup around the channel again for Up and Down, and asks again when the
   lineup changes.
+- While a channel tunes, the card shows its tile and name, the title it shows
+  now when the guide or On Now has read it, and the same buttons as the cards
+  below. The arrow that chose the channel stays selected, else Channels.
 - `unavailable` identifies the station and tunes again after
   `retry_after_seconds`. Channels starts focused. Left reaches Full Guide,
   then the next and previous station buttons when another station is
@@ -3695,9 +3698,12 @@ the tune's answer.
   program.". If the server answers `no_alternate_version` and every version of
   the title is 4K, the card says it is only available in 4K and 4K transcoding
   is off; otherwise it shows `terminal.message`, as for a title.
-- A start the server or network failed shows the channel's own card and is
+- A start the server or network failed shows "Can't reach the channel" and is
   tried again after 5, 15, 30, then 60 s; a refusal waits for the next
-  program. When the event connection or the network comes back, the wait ends
+  program. The next program's start keeps that distance from the failure too,
+  under the tuning card, so a channel of short programs that all fail does not
+  ask the server faster and faster. A picture or another channel starts the
+  waits over. When the event connection or the network comes back, the wait ends
   5 s after the last try, so a connection that comes and goes causes no
   more than one start in 5 s. There is no full-screen error in channel mode,
   and the channel keys work under every card.

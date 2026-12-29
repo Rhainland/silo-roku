@@ -79,6 +79,28 @@ namespace tests
             m.assertEqual(node.callFunc("probeChannel").zap, "c0")
         end sub
 
+        @it("names the channel and its program while it tunes, with buttons that do what they say")
+        sub _()
+            node = m.opened("c1", { id: "c1", number: "2", name: "Channel c1" }, "The News")
+            m.lineup(4)
+            card = node.callFunc("probeChannel").card
+            m.assertEqual([card.channel, card.tile <> invalid, card.title, card.body], ["2 · Channel c1", true, "The News", "Tuning…"])
+            m.assertEqual([card.actions, card.selected], [["channelDown", "channelUp", "guide", "channels"], "channels"])
+            for each key in ["left", "left", "OK"]
+                node.callFunc("pressKey", key)
+            end for
+            m.assertEqual(node.callFunc("probeChannel").zap, "c2")
+            node.callFunc("probeDue", "zap")
+            card = node.callFunc("probeChannel").card
+            m.assertEqual([card.channel, card.title, card.selected], ["3 · Channel c2", "Tuning…", "channelUp"], "nothing of the channel before")
+            node.callFunc("pressKey", "up")
+            m.assertEqual(node.callFunc("probeChannel").zap, "c3")
+            node = m.opened("c1")
+            node.callFunc("pressKey", "left")
+            node.callFunc("pressKey", "OK")
+            m.assertEqual([m.global.tvReturn.id, m.global.tvReturn.guide], ["c1", true])
+        end sub
+
         @it("changes the channel with Up and Channel Down, tuning only the last of presses close together")
         sub _()
             node = m.opened("c1")
