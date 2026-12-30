@@ -63,15 +63,14 @@ namespace tests
             m.assertEqual(tv.grid.tiles(m.cellsOf(t + tv.grid.DRAWN_SECONDS, [60]), t), [])
         end sub
 
-        @it("draws short programs side by side as one tile")
+        @it("draws a run of short programs as one tile")
         sub _()
             t = tests.tvData.start()
             ' Half an hour, six one-minute programs, then an hour.
-            cells = m.cellsOf(t, [30, 1, 1, 1, 1, 1, 1, 60])
+            cells = tv.guide.grouped(m.cellsOf(t, [30, 1, 1, 1, 1, 1, 1, 60]))
+            m.assertEqual([cells.Count(), cells[1].run.count], [3, 6])
             drawn = tv.grid.tiles(cells, t)
             m.assertEqual(drawn.Count(), 3)
-            m.assertTrue(drawn[1].cluster)
-            m.assertEqual([drawn[1].first, drawn[1].last], [1, 7])
             m.assertEqual([drawn[1].s, drawn[1].e], [t + 1800, t + 2160])
             m.assertEqual([drawn[1].x, drawn[1].width], [270, 54])
         end sub
@@ -79,26 +78,26 @@ namespace tests
         @it("keeps a short program alone as its own narrow tile")
         sub _()
             t = tests.tvData.start()
-            drawn = tv.grid.tiles(m.cellsOf(t, [30, 2, 60]), t)
-            m.assertEqual(drawn.Count(), 3)
-            m.assertFalse(drawn[1].cluster)
+            cells = tv.guide.grouped(m.cellsOf(t, [30, 2, 60]))
+            m.assertEqual(tv.grid.tiles(cells, t).Count(), 3)
+            m.assertInvalid(cells[1].run)
         end sub
 
         @it("gives programs of five minutes and more a tile each, and never counts one cut by the view")
         sub _()
             t = tests.tvData.start()
-            m.assertEqual([theme.tv.TILE_TEXT_MIN + 2 * theme.tv.TILE_INSET, tv.grid.SHORT_SECONDS], [110, 300], "as on Apple TV")
+            m.assertEqual([theme.tv.TILE_TEXT_MIN + 2 * theme.tv.TILE_INSET, tv.guide.SHORT_SECONDS], [110, 300], "as on Apple TV")
             for each length in [10, 5]
                 minutes = []
                 for i = 1 to 180 \ length
                     minutes.Push(length)
                 end for
-                drawn = tv.grid.tiles(m.cellsOf(t, minutes), t)
+                drawn = tv.grid.tiles(tv.guide.grouped(m.cellsOf(t, minutes)), t)
                 m.assertEqual([drawn.Count(), drawn.Peek().cluster], [180 \ length, false])
             end for
             ' Five minutes are left of the first, a half-hour program.
-            drawn = tv.grid.tiles(m.cellsOf(t - 1500, [30, 4, 4, 60]), t)
-            m.assertEqual([drawn.Count(), drawn[0].cluster, drawn[1].first, drawn[1].last], [3, false, 1, 3])
+            cells = tv.guide.grouped(m.cellsOf(t - 1500, [30, 4, 4, 60]))
+            m.assertEqual([tv.grid.tiles(cells, t).Count(), cells[0].run, cells[1].run.count], [3, invalid, 2])
         end sub
 
         @it("never draws more than MAX_TILES for a row, however short its programs")
@@ -112,6 +111,7 @@ namespace tests
                 minutes.Push(1)
             end for
             cells = m.cellsOf(t, minutes)
+            m.assertEqual(tv.guide.grouped(cells).Count(), cells.Count())
             drawn = tv.grid.tiles(cells, t)
             m.assertEqual(drawn.Count(), tv.grid.MAX_TILES)
             final = drawn[drawn.Count() - 1]
@@ -154,14 +154,14 @@ namespace tests
             m.assertEqual([moved.at, moved.viewStart], [t - 3600, t - 3600])
         end sub
 
-        @it("steps through each program of a cluster")
+        @it("passes a run of short programs in one step, as on Apple TV")
         sub _()
             t = tests.tvData.start()
-            cells = m.cellsOf(t, [30, 1, 1, 1, 60])
+            cells = tv.guide.grouped(m.cellsOf(t, [30, 1, 1, 1, 60]))
             moved = tv.grid.moveTime(cells, t, t, 1, m.limits())
             m.assertEqual(moved.at, t + 1800)
             moved = tv.grid.moveTime(cells, moved.at, t, 1, m.limits())
-            m.assertEqual(moved.at, t + 1860)
+            m.assertEqual(moved.at, t + 1980)
             moved = tv.grid.moveTime(cells, moved.at, t, -1, m.limits())
             m.assertEqual(moved.at, t + 1800)
         end sub

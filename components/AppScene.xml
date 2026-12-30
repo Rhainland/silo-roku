@@ -120,6 +120,7 @@
         <function name="languageChanged" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/AppScene.bs" />
+    <script type="text/brighterscript" uri="pkg:/components/AppSceneLive.bs" />
     <script type="text/brighterscript" uri="pkg:/components/AppSceneNav.bs" />
     <script type="text/brighterscript" uri="pkg:/components/AppScenePlatform.bs" />
     <script type="text/brighterscript" uri="pkg:/components/AppSceneDeepLink.bs" />

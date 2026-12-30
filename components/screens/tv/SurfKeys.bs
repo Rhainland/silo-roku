@@ -193,11 +193,9 @@ sub livePause()
         s.paused = false
         s.resumePaused = false
         s.resumed = true
+        s.pausedAt = invalid
         if lost
-            first = seekLimits().first
-            s.banner = { title: i18n.text("tv.live.pausedPastWindow"), body: "", until: tv.time.wallMs() + BANNER_MS }
-            s.seek = { target: first, first: first, last: seekLimits().last + liveAhead(), toLive: false, sent: false }
-            onLiveSeek()
+            playEarliest()
             return
         end if
         if s.playing then m.liveVideo.control = "resume"
@@ -210,6 +208,7 @@ sub livePause()
     end if
     endStall()
     s.paused = true
+    s.pausedAt = pauseAt(m.liveVideo.position)
     ' A rewind can still buffer, or be about to: its picture stops as soon as
     ' it is there.
     s.resumePaused = not s.playing or s.moving
@@ -266,12 +265,34 @@ function seekLimits() as Object
     return limits
 end function
 
+' The picture stands at position from now on: { at, lag }, lag how far behind the
+' playlist's end that is. Roku reads no playlist in a pause, so the clock says
+' what the server still keeps of it.
+function pauseAt(position as Double) as Object
+    return { at: tv.time.wallMs(), lag: m.liveVideo.duration + liveAhead() - position }
+end function
+
 ' Whether what the pause stands at is no longer kept.
 function pausedPastWindow() as Boolean
     s = m.stream
-    if not s.shift or not s.loaded or s.seek <> invalid then return false
-    return m.liveVideo.position < seekLimits().first - tv.live.WINDOW_MARGIN_SECONDS
+    if not s.shift or not s.loaded or s.seek <> invalid or s.pausedAt = invalid then return false
+    return s.pausedAt.lag + (tv.time.wallMs() - s.pausedAt.at) / 1000 > s.window
 end function
+
+' On from the earliest moment the channel still has. When Roku has not read of
+' it yet, the channel is loaded again from there.
+sub playEarliest()
+    s = m.stream
+    s.banner = { title: i18n.text("tv.live.pausedPastWindow"), body: "", until: tv.time.wallMs() + BANNER_MS }
+    limits = seekLimits()
+    if m.liveVideo.duration - s.window + tv.live.WINDOW_MARGIN_SECONDS + liveAhead() > limits.last
+        reloadLive()
+        s.earliest = true
+        return
+    end if
+    s.seek = { target: limits.first, first: limits.first, last: limits.last + liveAhead(), toLive: false, sent: false }
+    onLiveSeek()
+end sub
 
 ' Presses add up into one seek, kept inside what the channel holds. While it
 ' plays from its buffer Roku reads no playlist, and its end stays behind
@@ -406,6 +427,7 @@ sub onLiveSeek()
     first = seekLimits().first
     if s.seek.target < first then s.seek.target = first
     s.seek.sent = true
+    if s.paused then s.pausedAt = pauseAt(s.seek.target)
     s.moving = true
     ' Roku plays on after a seek, also from a pause.
     s.resumePaused = s.paused
@@ -610,7 +632,7 @@ sub recentLineup(revision as Dynamic)
     if not changed
         ' What is kept from here on is of this lineup.
         kept = m.global.tvRecent
-        if not util.isObject(kept) or type(kept.items) <> "roArray" or kept.items.Count() = 0 or kept.key <> m.profileKey or util.text(kept.revision) = "" then keepRecent()
+        if not util.isObject(kept) or type(kept.items) <> "roArray" or kept.items.Count() = 0 or kept.key <> m.profileKey or util.text(kept.revision) <> revision then keepRecent()
         return
     end if
     m.recent = []

@@ -101,7 +101,7 @@ sub channelLogoDraw()
     canShow = clear and not tv.onScreenLogo.isQuiet(l.logo, position, m.fileMarkers)
     if l.logo.onTune and canShow and l.tuneEndsAt = invalid and l.node.ready and m.video.state = "playing" then l.tuneEndsAt = now + l.logo.show * 1000
     up = canShow and ((l.tuneEndsAt <> invalid and now < l.tuneEndsAt) or tv.onScreenLogo.isUp(l.logo, position, m.fileMarkers))
-    model = { url: catalog.art.uri(l.logo.url, m.channel.baseUrl), white: l.logo.white, top: l.logo.top, left: l.logo.left, x: square.x, y: square.y, side: square.side, opacity: l.logo.opacity, shade: shade, up: up }
+    model = { url: catalog.art.uri(l.logo.url, m.channel.baseUrl), white: l.logo.white, top: l.logo.top, left: l.logo.left, x: square.x, y: square.y, side: square.side, opacity: l.logo.opacity, shade: shade, up: up, covered: not canShow }
     if playback.values.equal(l.drawn, model) then return
     l.drawn = model
     l.node.model = model

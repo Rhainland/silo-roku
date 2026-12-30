@@ -272,10 +272,8 @@ namespace tv.view
         first = true
         for each collection in collections
             if util.isTrue(collection.hidden) then continue for
-            row = { key: COLLECTION_PREFIX + collection.id, title: collection.name, icon: "collections", divider: first }
+            rows.Push({ key: COLLECTION_PREFIX + collection.id, title: collection.name, icon: "collections", divider: first })
             first = false
-            if util.isNumber(collection.size) and collection.size > 0 then row.value = collection.size.ToStr()
-            rows.Push(row)
         end for
         first = true
         for each channel in recent
@@ -361,6 +359,12 @@ namespace tv.view
             end if
         end if
         about = info(cell, clock, strings)
+        current = about.badge <> ""
+        if tv.guide.isEmpty(cell)
+            ' Without a program there is neither badge nor times, as on Apple TV.
+            about.badge = ""
+            about.schedule = ""
+        end if
         out = { tile: tv.brand.tile(channel, baseUrl), eyebrow: tv.player.displayName(channel), title: about.title, lines: [about.schedule], badge: about.badge, accent: tv.brand.accent(channel), next: following, rows: rows }
         if about.badge <> "" and not tv.guide.isEmpty(cell) then out.progress = tv.onNow.through(cellSpan(cell).s, cellSpan(cell).e, clock.now)
         if cell.p <> invalid
@@ -375,7 +379,7 @@ namespace tv.view
                 out.plateTinted = plate.tinted
                 out.Append(tv.onNow.artwork(cell.p, sum, baseUrl))
             end if
-        else if tv.guide.isEmpty(cell) and about.badge <> "" and following = "" and not util.isTrue(channel.live)
+        else if tv.guide.isEmpty(cell) and current and following = "" and not util.isTrue(channel.live)
             body = i18n.lookup(strings, "tv.player.nothingPlaying.body")
         end if
         out.body = body

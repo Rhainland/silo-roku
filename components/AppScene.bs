@@ -24,7 +24,7 @@ sub init()
     m.top.backgroundColor = theme.color.BACKGROUND
     m.top.backgroundURI = ""
     m.apiRouter = api.router.create()
-    m.grantStarts = {}
+    liveStartInit()
     ' Screen owner to the borrowed identity its requests are fenced to.
     m.apiFences = {}
     m.themeMusic = m.top.findNode("themeMusic")
@@ -91,7 +91,7 @@ function apiSend(request as Object, handle as Object) as String
     ' Retain only the original identity until its grant can be handed off.
     if util.isTrue(request.tvStart)
         if request.fence = invalid then request.fence = sessionIdentity()
-        m.grantStarts[id] = request.fence
+        liveStartSent(id, request)
     end if
     turn = api.router.order(m.apiRouter, request)
     if turn.superseded <> invalid then supersede(turn.superseded)
@@ -217,16 +217,6 @@ sub routeApiResult(result as Object)
     following = api.router.advance(m.apiRouter, result.requestId)
     if following <> invalid then setApiField("request", following)
     watchPartyNoteResult(result)
-    fence = m.grantStarts[result.requestId]
-    if fence <> invalid
-        m.grantStarts.Delete(result.requestId)
-        if handle = invalid and result.ok and util.isObject(result.body) and util.text(result.body.id) <> ""
-            cleanup = tv.live.session(result.body.id, "stop")
-            cleanup.fence = fence
-            apiSend(cleanup, streamStopHandle(tv.time.wallMs()))
-        end if
-        ' One without an answer may still become a stream.
-        if handle = invalid and (result.status > 0 or not util.isObject(result.error) or util.text(result.error.kind) = "cancelled") then streamStopAnswered(result.requestId)
-    end if
+    liveStartAnswered(result, handle)
     if handle <> invalid then api.router.deliver(handle, result)
 end sub

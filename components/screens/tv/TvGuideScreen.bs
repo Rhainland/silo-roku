@@ -224,7 +224,11 @@ sub onShow(event as Object)
         m.viewStart = halfHour(current)
         m.anchor = m.viewStart
         m.focusAt = current
-        if util.isObject(event.restore) then readSaved(event.restore.content)
+        if util.isObject(event.restore)
+            readSaved(event.restore.content)
+        else if m.global.hasField("tvPlace") and util.text(m.global.tvPlace.key) = m.profileKey and util.text(m.top.entry.params.tvChannelId) = "" and not util.isObject(m.top.entry.params.tvFilter)
+            readSaved(m.global.tvPlace)
+        end if
         chosen = tv.ui.view()
         requested = util.text(m.top.entry.params.tvSelection)
         ' A shelf on Home, or a link to a channel, brings its own view and
@@ -326,6 +330,11 @@ end sub
 
 ' A tab chosen in the bar takes the page out without hiding it first.
 sub onRelease()
+    ' The next page of the tab opens where this one was, as on Apple TV.
+    if not m.visiting and m.focusChannel <> ""
+        if not m.global.hasField("tvPlace") then m.global.addFields({ tvPlace: {} })
+        m.global.tvPlace = { key: m.profileKey, channel: m.focusChannel, at: m.focusAt, viewStart: m.viewStart, following: m.following }
+    end if
     m.covered = true
     goQuiet()
 end sub
@@ -1048,7 +1057,7 @@ function viewCells(channelId as String) as Dynamic
     row = blockRow(m.blocks[wanted[0].ToStr()], channelId)
     if wanted.Count() = 1
         if row = invalid then return invalid
-        return row.cells
+        return groupedRow(row)
     end if
     joined = { cells: [] }
     viewEnd = m.viewStart + tv.grid.DRAWN_SECONDS
@@ -1063,7 +1072,17 @@ function viewCells(channelId as String) as Dynamic
         end if
     end for
     if joined.cells.Count() = 0 then return invalid
-    return joined.cells
+    return tv.guide.grouped(joined.cells)
+end function
+
+' A block's row with its runs of short programs as one cell each, worked out
+' again once more of the row was read.
+function groupedRow(row as Object) as Object
+    count = row.cells.Count()
+    ends = 0
+    if count > 0 then ends = row.cells[count - 1].e
+    if row.grouped = invalid or row.groupedCount <> count or row.groupedEnd <> ends then row.Append({ grouped: tv.guide.grouped(row.cells), groupedCount: count, groupedEnd: ends })
+    return row.grouped
 end function
 
 function focusedChannel() as Dynamic
@@ -1086,7 +1105,7 @@ function focusedCells() as Dynamic
     if not nowApart() then return viewCells(channel.id)
     row = blockRow(m.blocks[nowBlock().ToStr()], channel.id)
     if row = invalid then return invalid
-    return row.cells
+    return groupedRow(row)
 end function
 
 ' Whether focus is on the channel column while the view shows another time
@@ -1844,7 +1863,9 @@ end sub
 ' A page that is still on its way can leave out the channel focus goes to, and
 ' would take focus along: it is asked for again around that channel.
 sub dropPageReads()
-    if m.windowTotal <= viewCount() or (viewIndex(m.focusChannel) >= 0 and m.requestStart = m.windowStart) then return
+    if m.windowTotal <= viewCount() then return
+    elsewhere = m.requestStart <> m.windowStart or (m.requestAround <> "" and m.requestAround <> m.focusChannel)
+    if viewIndex(m.focusChannel) >= 0 and not elsewhere then return
     if m.onHandle <> invalid then api.cancel(m.onHandle)
     if m.lineupRead <> invalid then api.cancel(m.lineupRead)
     m.onHandle = invalid
@@ -1857,7 +1878,7 @@ end sub
 sub showProgram(id as String, seconds as Integer)
     m.focusChannel = id
     m.lookedUp = ""
-    if onNowView() then setView(tv.prefs.VIEW_GUIDE) else if viewReady() then dropPageReads()
+    if onNowView() then setView(tv.prefs.VIEW_GUIDE) else dropPageReads()
     ' The blocks are counted from the anchor, which moves.
     dropBlocks()
     m.placed = true
@@ -1872,8 +1893,10 @@ sub showProgram(id as String, seconds as Integer)
         m.lookedUp = id
         m.requestAround = id
         readStations()
-    else if viewReady()
-        keepFocus()
+    else
+        ' The page need not wait any longer for where to open.
+        if viewHeld() then showView()
+        if viewReady() then keepFocus()
     end if
     drawView()
     pump()

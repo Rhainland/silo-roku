@@ -199,6 +199,13 @@ function probeJustChanged(_args = invalid as Dynamic) as Boolean
     return true
 end function
 
+' The viewer's pause goes on for seconds, and nothing else happens.
+function probeWaits(seconds as Integer) as Boolean
+    m.stream.pausedAt.at = m.stream.pausedAt.at - seconds * 1000#
+    if m.stream.end <> invalid then m.stream.end.at = m.stream.end.at - seconds * 1000#
+    return true
+end function
+
 ' The time a scheduled channel's unfinished start is waited for is over.
 function probeStrayOver(_args = invalid as Dynamic) as Boolean
     m.stream.strayUntil = 0#

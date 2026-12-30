@@ -16,6 +16,9 @@
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/player/channel/OnScreenLogo.bs" />
     <children>
-        <Poster id="image" loadDisplayMode="scaleToFit" visible="false" />
+        <Poster id="image" loadDisplayMode="scaleToFit" visible="false" opacity="0" />
+        <Animation id="fade" easeFunction="inOutCubic">
+            <FloatFieldInterpolator id="fadeOpacity" key="[0,1]" keyValue="[0,0]" fieldToInterp="image.opacity" />
+        </Animation>
     </children>
 </component>

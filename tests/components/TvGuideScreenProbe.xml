@@ -47,6 +47,7 @@
         <function name="probeVideo" />
         <function name="probeJustChanged" />
         <function name="probeStrayOver" />
+        <function name="probeWaits" />
         <function name="probePass" />
         <function name="probeStale" />
         <function name="probeSettle" />

@@ -28,6 +28,7 @@ namespace tv.guide
     ' The grid's ruler reads :00 and :30 in the zone it shows. offset below
     ' is that zone's from UTC, in seconds: it need not be whole half hours.
     const STEP_SECONDS = 1800
+    const SHORT_SECONDS = 300
     ' The server keeps each channel's timeline from 48 hours back to 14
     ' days ahead; a window outside that reads as unavailable time.
     const PAST_LIMIT_SECONDS = 172800
@@ -244,6 +245,35 @@ namespace tv.guide
         if cell.p <> invalid then part.p = cell.p
         if cell.run <> invalid then part.run = cell.run
         return part
+    end function
+
+    ' cells with each run of programs under SHORT_SECONDS as one cell, as on Apple
+    ' TV and as the server sends the shortest ones itself: { s, e, run: { s, e,
+    ' count } }. By a program's own length: a long one cut by the block is not
+    ' short.
+    function grouped(cells as Object) as Object
+        out = []
+        i = 0
+        while i < cells.Count()
+            last = i
+            while last < cells.Count() and isShort(cells[last])
+                last = last + 1
+            end while
+            if last - i > 1
+                ending = cells[last - 1]
+                out.Push({ s: cells[i].s, e: ending.e, p: invalid, run: { s: cells[i].p.s, e: ending.p.e, count: last - i } })
+                i = last
+            else
+                out.Push(cells[i])
+                i = i + 1
+            end if
+        end while
+        return out
+    end function
+
+    function isShort(cell as Object) as Boolean
+        if cell.p = invalid or cell.run <> invalid or util.isTrue(cell.p.unlisted) then return false
+        return cell.p.e - cell.p.s < SHORT_SECONDS
     end function
 
     ' Whether a cell is unavailable time: no program, and no run of short ones.

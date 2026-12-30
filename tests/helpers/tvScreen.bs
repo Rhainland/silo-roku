@@ -22,7 +22,7 @@ namespace tests
         function opened(view = "guide" as String, restore = invalid as Dynamic, params = {} as Object) as Object
             theme.install()
             tests.scene.reset()
-            for each kept in ["tvGate", "tvFilter", "tvListing", "tvReturn", "tvInstallation"]
+            for each kept in ["tvGate", "tvFilter", "tvListing", "tvReturn", "tvInstallation", "tvPlace"]
                 if m.global.hasField(kept) then m.global[kept] = {}
             end for
             tv.ui.setView(view)

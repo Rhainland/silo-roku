@@ -377,6 +377,17 @@ sub drawHeader()
     end if
 end sub
 
+' The channels watched before, without those the filter hides, as on Apple TV,
+' where the list tells: all of it has been read, and no search narrows it.
+function recentHere() as Object
+    if m.query <> "" or m.read <> invalid or m.failed or m.items.Count() < m.total then return m.recent
+    out = []
+    for each channel in m.recent
+        if tv.onNow.indexOf(m.items, channel.id) >= 0 then out.Push(channel)
+    end for
+    return out
+end function
+
 ' The words on the button in an empty list, "" for none.
 function emptyAction() as String
     if m.keyboard <> invalid or m.items.Count() > 0 or m.read <> invalid or m.searchCheck.checking then return ""
@@ -813,7 +824,7 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
             m.sheet = m.modal.createChild("TvSheet")
             m.sheet.observeField("chosen", "onSelection")
             selected = tv.view.filterKey(m.filter)
-            m.sheet.model = { kind: "filter", right: true, selected: selected, title: i18n.text("tv.guide.filterLabel"), rows: tv.view.choices(m.collections, m.groups, m.strings, false, m.recent, m.baseUrl), focus: selected }
+            m.sheet.model = { kind: "filter", right: true, selected: selected, title: i18n.text("tv.guide.filterLabel"), rows: tv.view.choices(m.collections, m.groups, m.strings, false, recentHere(), m.baseUrl), focus: selected }
             m.sheet.setFocus(true)
         end if
         return true

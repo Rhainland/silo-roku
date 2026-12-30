@@ -767,7 +767,7 @@ sub showCategory()
         end for
     else if m.category = "playback"
         for each control in m.controls
-            if control.category = "playback" and control.section = "videoQuality" then addControlRow(group, control)
+            if control.category = "playback" and control.section = "videoQuality" and (not settings.isTv(control.key) or m.tvValues.DoesExist(control.key)) then addControlRow(group, control)
         end for
         if m.controls.Count() > 0
             m.connectionRows = connectionRows()
