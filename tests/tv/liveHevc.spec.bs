@@ -1,3 +1,4 @@
+import "pkg:/source/platform/topics.bs"
 import "pkg:/source/tests/helpers/liveHevcScreen.bs"
 import "pkg:/source/tests/helpers/scene.bs"
 import "pkg:/source/tv/ui.bs"
@@ -110,5 +111,28 @@ namespace tests
             m.refuseWith(m.startOf("c0"), 409, "tv_stream_limit_reached", "conversion_off")
             m.assertTrue(node.callFunc("probeLive").failed)
         end sub
+
+        @it("reads the viewer's limit again when the first read of it went out into an outage")
+        sub _()
+            node = m.picked()
+            node.callFunc("probeHevc", m.limits())
+            m.assertEqual(m.starts(), 0, "it waits for the limit")
+            lost = m.limitReads().Count()
+            node.callFunc("probePass", 500)
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.NETWORK, up: true })
+            node.callFunc("probePass", 0)
+            m.assertEqual(m.limitReads().Count(), lost + 1)
+            tests.scene.answer(m.limitReads().Peek(), { items: [{ key: "playback.max_bitrate_kbps", value: 9000 }] })
+            m.assertEqual([m.takes().video_codecs, m.takes().max_bitrate], [["hevc"], 9000000])
+        end sub
+
+        ' The reads of the viewer's bitrate limit that wait for an answer.
+        function limitReads() as Object
+            out = []
+            for each entry in m.waiting("/api/v2/settings/values/effective")
+                if util.contains(entry.request.query.keys, "playback.max_bitrate_kbps") then out.Push(entry)
+            end for
+            return out
+        end function
     end class
 end namespace
