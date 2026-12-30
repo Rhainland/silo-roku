@@ -171,6 +171,8 @@ sub channelBegin(entry as Object)
         ' The live channel this player leaves for (tv.player.handed), and
         ' whether its Full Guide button closed it.
         handoff: invalid,
+        ' The newest read of what follows (onChannelNext).
+        nextRead: invalid,
         toGuide: false,
         ' The live channel that refused to play and led back here
         ' (tv.player.handed): the next step counts from it, for a while.
@@ -1488,13 +1490,14 @@ sub channelReadNext()
     handle = api.newHandle(m.top.owner)
     handle.addFields({ playKey: c.playKey, channelId: c.channelId })
     handle.observeField("status", "onChannelNext")
+    c.nextRead = handle
     api.send(tv.api.onNowChannel(c.channelId), handle)
 end sub
 
 sub onChannelNext(event as Object)
     c = m.channel
     handle = event.getRoSGNode()
-    if c = invalid or c.leaving or handle.playKey <> c.playKey or handle.channelId <> c.channelId then return
+    if c = invalid or c.leaving or handle.playKey <> c.playKey or handle.channelId <> c.channelId or not handle.isSameNode(c.nextRead) then return
     result = api.resultOf(handle)
     if not result.ok
         kind = tv.api.failureOf(result)

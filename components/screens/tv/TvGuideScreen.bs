@@ -828,8 +828,9 @@ end function
 sub refreshOnNow()
     if m.onHandle <> invalid or m.onState <> "ready" then return
     first = m.onTop * tv.onNow.COLUMNS
-    change = tv.onNow.changeAt(m.onItems, first, first + tv.onNow.POOL - 1)
-    if tv.onNow.refreshDue(change, guideNow(), m.onReadMs, tv.time.wallMs()) then readOnNow(false)
+    last = first + tv.onNow.POOL - 1
+    change = tv.onNow.changeAt(m.onItems, first, last)
+    if tv.onNow.refreshDue(change, tv.onNow.anyIdle(m.onItems, first, last), guideNow(), m.onReadMs, tv.time.wallMs()) then readOnNow(false)
 end sub
 
 ' Focus stays on its channel through a reload; a channel that left the

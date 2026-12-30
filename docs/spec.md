@@ -3963,7 +3963,7 @@ the tune's answer.
   run of short ones, and whose `utc_offsets` cover those times; they show in
   the zone the guide uses. A read that fails is tried again after 20 s, as on
   Apple TV.
-- A session the server ends after a long pause leaves the player for the
+- A scheduled channel's session that the server ends after a long pause leaves the player for the
   guide with the paused-timeout notice, as for a title.
 - Home station cards and external links open the guide and use its normal
   channel controls. The server supplies the channel mode under the active
