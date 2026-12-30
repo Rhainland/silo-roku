@@ -98,7 +98,7 @@ namespace tests
             node = m.playing()
             old = m.one("/api/v2/tv/channels")
             m.assertEqual(old.request.query.around, "c0")
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             node.callFunc("probeFilter", "favorites")
             again = invalid
             for each read in m.waiting("/api/v2/tv/channels")
