@@ -7,6 +7,8 @@
     <interface>
         <!-- catalog.shape. -->
         <field id="shape" type="string" />
+        <!-- Live TV's Home shelf shares its card model with On Now. -->
+        <field id="stationCard" type="assocarray" />
         <!-- The line under the card, when the card shows one. -->
         <field id="caption" type="string" />
         <!-- The second line: year, episode code and title, or a detail

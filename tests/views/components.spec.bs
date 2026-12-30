@@ -1,4 +1,5 @@
 import "pkg:/components/theme/helpers.bs"
+import "pkg:/components/theme/detail.bs"
 
 namespace tests
 
@@ -581,7 +582,7 @@ namespace tests
             m.assertEqual(caption.font.size, 20)
             m.assertEqual(caption.color, m.color(theme.color.CAPTION_REST))
             labels = []
-            for each child in node.getChildren(-1, 0)
+            for each child in caption.getParent().getChildren(-1, 0)
                 if child.subtype() = "Label" then labels.Push(child)
             end for
             m.assertEqual(labels.Count(), 2)
