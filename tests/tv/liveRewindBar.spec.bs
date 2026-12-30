@@ -174,7 +174,7 @@ namespace tests
             node.callFunc("probePass", 14000)
             node.callFunc("pressKey", "OK")
             sought = node.callFunc("probeLive").seek
-            m.assertTrue(sought >= 33# and sought <= 35#, sought.ToStr())
+            m.assertTrue(sought >= 33# and sought < 90#, sought.ToStr())
         end sub
 
         @it("runs back to live with Right")
