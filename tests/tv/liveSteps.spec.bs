@@ -93,6 +93,25 @@ namespace tests
             m.assertEqual(node.callFunc("probeLive").channel, "c30")
         end sub
 
+        @it("reads the neighbours anew when the lineup changes while they are read")
+        sub _()
+            node = m.playing()
+            old = m.one("/api/v2/tv/channels")
+            m.assertEqual(old.request.query.around, "c0")
+            node.callFunc("pressKey", "up")
+            node.callFunc("probeFilter", "favorites")
+            again = invalid
+            for each read in m.waiting("/api/v2/tv/channels")
+                if read.request.query.around = "c0" and not read.handle.isSameNode(old.handle) then again = read
+            end for
+            m.assertNotInvalid(again, "the page of the old lineup is not waited for")
+            moved = m.pageAt(0)
+            moved.items.Delete(1)
+            tests.scene.answer(again, moved)
+            tests.scene.answer(old, m.pageAt(0))
+            m.assertEqual(node.callFunc("probeSettle").channel, "c2", "c1 has left the lineup")
+        end sub
+
         @it("counts from the playing channel when the refused one has left the lineup")
         sub _()
             node = m.playing()

@@ -21,7 +21,7 @@ namespace tests
         end function
 
         function limits() as Object
-            return tv.guide.bounds(tests.tvData.start())
+            return tv.guide.bounds(tests.tvData.start(), 0)
         end function
 
         @describe("tiles")

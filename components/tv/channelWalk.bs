@@ -34,8 +34,13 @@ end sub
 
 ' The lineup changed: what was read of it is dropped.
 sub walkForget()
+    ' So is a page of it that is still on its way.
+    if m.walk.read <> invalid then api.cancel(m.walk.read)
+    m.walk.read = invalid
     m.walk.map = invalid
     m.walk.outside = ""
+    ' A walk that is going on reads its neighbours anew.
+    walkAim()
 end sub
 
 ' Whether there is another channel to step to, as far as is known.

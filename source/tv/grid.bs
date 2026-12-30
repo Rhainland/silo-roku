@@ -123,7 +123,7 @@ namespace tv.grid
             if cell <> invalid
                 target = cell.e
             else
-                target = tv.time.floorTo(at, tv.guide.STEP_SECONDS) + tv.guide.STEP_SECONDS
+                target = viewStart + tv.time.floorTo(at - viewStart, tv.guide.STEP_SECONDS) + tv.guide.STEP_SECONDS
             end if
             if target >= limits.last then return { at: at, viewStart: viewStart, moved: false }
         else
@@ -141,7 +141,7 @@ namespace tv.grid
                     target = cell.s - tv.guide.STEP_SECONDS
                 end if
             else
-                target = tv.time.floorTo(at - 1, tv.guide.STEP_SECONDS)
+                target = viewStart + tv.time.floorTo(at - 1 - viewStart, tv.guide.STEP_SECONDS)
             end if
             if target < limits.first then target = limits.first
             if target >= at then return { at: at, viewStart: viewStart, moved: false }

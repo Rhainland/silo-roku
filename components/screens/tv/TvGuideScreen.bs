@@ -215,7 +215,7 @@ sub onShow(event as Object)
         m.chosenFilter = tv.ui.filter(m.profileKey)
         readDeviceClock()
         current = guideNow()
-        m.viewStart = tv.guide.viewStart(current)
+        m.viewStart = halfHour(current)
         m.anchor = m.viewStart
         m.focusAt = current
         if util.isObject(event.restore) then readSaved(event.restore.content)
@@ -383,7 +383,7 @@ sub readSaved(saved as Dynamic)
     if not util.isObject(saved) then return
     if util.isString(saved.channel) then m.focusChannel = saved.channel
     if util.isNumber(saved.at) and util.isNumber(saved.viewStart) and not util.isTrue(saved.following)
-        limits = tv.guide.bounds(guideNow())
+        limits = guideBounds()
         m.viewStart = tv.grid.clampView(tv.time.whole(saved.viewStart), limits)
         m.focusAt = tv.time.whole(saved.at)
         if m.focusAt < m.viewStart then m.focusAt = m.viewStart
@@ -414,8 +414,24 @@ sub resolveZone()
         if block.stale <> invalid then lists.Push(block.stale.offsets)
     end for
     if onNowView() then lists.Push(m.onOffsets)
+    before = zoneOffset()
     m.shown = tv.time.zone(m.zoneSetting, m.deviceZone, tv.time.mergeOffsets(lists))
+    ' Another zone can have its half hours a quarter of an hour off.
+    if (zoneOffset() - before) mod tv.guide.STEP_SECONDS <> 0 then m.viewStart = tv.grid.clampView(halfHour(m.viewStart), guideBounds())
 end sub
+
+' The zone shown, from UTC, in seconds.
+function zoneOffset() as Integer
+    return tv.time.offsetAt(m.shown, guideNow())
+end function
+
+function halfHour(seconds as Integer) as Integer
+    return tv.guide.viewStart(seconds, zoneOffset())
+end function
+
+function guideBounds() as Object
+    return tv.guide.bounds(guideNow(), zoneOffset())
+end function
 
 ' The server's time now, in epoch seconds.
 function guideNow() as Integer
@@ -1178,7 +1194,7 @@ end sub
 
 sub openTime()
     clock = guideClock()
-    limits = tv.guide.bounds(clock.now)
+    limits = guideBounds()
     selected = ""
     if m.following then selected = "now"
     rows = [{ key: "now", title: i18n.text("tv.guide.now"), icon: "clock" }]
@@ -1196,7 +1212,7 @@ sub jumpNow()
     current = guideNow()
     m.following = true
     m.column = false
-    moveTo(m.focusRow, current, tv.guide.viewStart(current))
+    moveTo(m.focusRow, current, halfHour(current))
     focusZone(ZONE_GRID)
 end sub
 
@@ -1412,7 +1428,7 @@ end sub
 sub followClock()
     if not m.following then return
     m.focusAt = guideNow()
-    m.viewStart = tv.guide.viewStart(m.focusAt)
+    m.viewStart = halfHour(m.focusAt)
 end sub
 
 ' ---- Focus
@@ -1619,7 +1635,7 @@ function gridKey(key as String) as Boolean
     if channel = invalid then return true
     ' Remote input can arrive between two clock ticks.
     followClock()
-    limits = tv.guide.bounds(guideNow())
+    limits = guideBounds()
     if key = "left" or key = "right"
         if m.column
             if key = "right"
@@ -1689,7 +1705,7 @@ sub moveTo(row as Integer, at as Integer, viewStart as Integer, timeChosen = fal
         ' Returning to the on-air slot opts back into following Now.
         current = guideNow()
         cell = focusedCell()
-        m.following = viewStart = tv.guide.viewStart(current) and cell <> invalid and cell.s <= current and current < cell.e
+        m.following = viewStart = halfHour(current) and cell <> invalid and cell.s <= current and current < cell.e
         if m.following then m.focusAt = current
     end if
     drawGrid()
@@ -1813,7 +1829,7 @@ sub showProgram(id as String, seconds as Integer)
     m.following = false
     m.column = false
     m.focusAt = seconds
-    m.viewStart = tv.grid.clampView(tv.guide.viewStart(seconds), tv.guide.bounds(guideNow()))
+    m.viewStart = tv.grid.clampView(halfHour(seconds), guideBounds())
     m.anchor = m.viewStart
     if viewIndex(id) < 0
         ' The lineup is read around the channel, also when another read of it
