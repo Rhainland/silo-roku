@@ -568,6 +568,22 @@ namespace tests
             end for
         end sub
 
+        @it("does not wake again and again for a channel's session while the change waits for another start")
+        sub _()
+            env = m.envAt(api.auth.coordinator.identity(m.signedIn().session), 0)
+            worker = playback.worker.create()
+            starts = []
+            for each id in ["r1", "r2"]
+                starts.Push({ requestId: id, tvStart: true, path: "/api/v2/tv/channels/" + id + "/session", fence: env.identity })
+                playback.worker.grantSent(worker, starts.Peek())
+            end for
+            playback.worker.deferSession(worker, { requestId: "s1", owner: "picker", session: "selectProfile", profile: { id: "p-other", name: "Other", hasPin: false, isChild: false } }, env)
+            playback.worker.grantAnswered(worker, starts[0], { ok: true, body: { id: "g-1" } }, 100)
+            env.now = 1100
+            m.assertEqual(playback.worker.tick(worker, env).Count(), 0, "the second start is still out")
+            m.assertTrue(playback.worker.nextWake(worker) > 1100)
+        end sub
+
         @it("discards a cancelled PIN at once and runs only the operations still waiting")
         sub _()
             loop = m.signedIn()

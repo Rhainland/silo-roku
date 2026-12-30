@@ -179,6 +179,10 @@ namespace playback.worker
         for each record in playback.jobs.expire(state.jobs, env.now)
             decisions.Push(jobLog(record))
         end for
+        ' One whose stop never came holds nothing up any more.
+        for i = state.grants.Count() - 1 to 0 step -1
+            if state.grants[i].until <> invalid and state.grants[i].until <= env.now then state.grants.Delete(i)
+        end for
         decisions.Append(settleDeparting(state, env))
         decisions.Append(releaseSession(state, env))
         for each record in playback.jobs.releaseOutside(state.jobs, liveIdentities(env), "identity_changed")
