@@ -1,3 +1,5 @@
+import "pkg:/source/tests/helpers/catalogData.bs"
+import "pkg:/source/tests/helpers/detailScreen.bs"
 namespace tests
     ' What the specs of a movie page's pickers share (detailTracks.spec.bs and
     ' detailEdition.spec.bs).
