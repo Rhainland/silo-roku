@@ -110,6 +110,22 @@ namespace tests
             m.assertEqual([view.control, view.content.playStart, view.hud.banner.title], ["play", 0, line])
             view = node.callFunc("probeVideo", { state: "playing", duration: 610, position: 312 })
             m.assertEqual([view.hud.paused, view.hud.atEdge], [false, false], "it plays on from there")
+            ' The server ended the session meanwhile: a new one starts at live.
+            node = m.playing()
+            node.callFunc("pressKey", "play")
+            node.callFunc("probeVideo", { state: "paused" })
+            node.callFunc("probePass", 0)
+            node.callFunc("probeWaits", 310)
+            node.callFunc("pressKey", "play")
+            ended = m.session("c0", "ended")
+            ended.end_reason = "expired"
+            for each read in m.waiting("/api/v2/tv/sessions/grant-c0")
+                tests.scene.answer(read, ended)
+            end for
+            tests.scene.answer(m.startOf("c0"), m.session("c0", "ready"))
+            view = node.callFunc("probeLive")
+            m.assertEqual([view.control, view.hud.banner.title], ["play", "You were paused for longer than this channel keeps. Playing live again."])
+            m.assertNotEqual(view.content.playStart, 0)
         end sub
 
         @it("after the picture stopped ends the tries")

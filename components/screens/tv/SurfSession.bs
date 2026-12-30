@@ -673,6 +673,13 @@ sub liveEnded(body as Object, now as Double)
     s.attempt = invalid
     s.waiting = false
     reason = util.text(body.end_reason)
+    if s.earliest
+        ' The session a long pause goes on in is over too: the next one starts
+        ' at live, as after Play without a session (wakeLive).
+        s.earliest = false
+        s.banner = invalid
+        if tv.live.ending(reason).retry then s.banner = { title: i18n.text("tv.live.pausedTooLong"), body: "", until: now + BANNER_MS }
+    end if
     if util.isObject(body.refusal)
         liveRefusal(tv.live.refusal({ status: 409, error: { problemType: body.refusal.type, code: body.refusal.code, retryAfterSeconds: body.refusal.retry_after_seconds } }), true, now)
         return
