@@ -145,6 +145,8 @@ SHARDS = [
     ("tv-live-changes", ["tv/liveChanges.spec.bs"]),
     ("tv-live-uneven", ["tv/liveUneven.spec.bs"]),
     ("tv-live-stall", ["tv/liveStall.spec.bs"]),
+    ("tv-live-hevc", ["tv/liveHevc.spec.bs"]),
+    ("tv-live-hevc-errors", ["tv/liveHevcErrors.spec.bs"]),
     ("tv-live-steps", ["tv/liveSteps.spec.bs"]),
     ("tv-lists", ["tv/keyRepeat.spec.bs", "tv/listing.spec.bs"]),
     # The Explore all and Home layout specs build a full Home page each, and

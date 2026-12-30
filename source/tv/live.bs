@@ -2,8 +2,9 @@ import "pkg:/source/tv/api.bs"
 import "pkg:/source/util/values.bs"
 
 namespace tv.live
-    function start(channelId as String, installation as String, player as String, attempt as String, previous as String) as Object
-        body = { installation_id: installation, player_instance_id: player, attempt_id: attempt, client_capabilities: {}, max_timeshift_window_seconds: 300 }
+    ' takes says what this Roku plays besides H.264 (client_capabilities).
+    function start(channelId as String, installation as String, player as String, attempt as String, previous as String, takes = {} as Object) as Object
+        body = { installation_id: installation, player_instance_id: player, attempt_id: attempt, client_capabilities: takes, max_timeshift_window_seconds: 300 }
         if previous <> "" then body.replace_session_id = previous
         return { path: tv.api.BASE + "/channels/" + api.request.escape(channelId) + "/session", method: "POST", lane: "playback", auth: "profile", secret: true, tvStart: true, body: body }
     end function

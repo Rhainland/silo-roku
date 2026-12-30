@@ -44,6 +44,7 @@ sub surfInit()
     walkInit("onLiveStep")
     m.livePlayer = CreateObject("roDeviceInfo").GetRandomUUID()
     lastChannelInit()
+    hevcInit()
     ' The request that is out for the channel on screen, or invalid.
     m.liveRequest = invalid
     m.installation = ""

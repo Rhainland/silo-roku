@@ -55,10 +55,11 @@ namespace tv.ui
             return false
         end if
         if not shown then return setAvailable(key, false)
-        ' stallReports: heartbeats may carry stall totals. bufferDefault: the
+        ' stallReports: heartbeats may carry stall totals. liveHevc:
+        ' starts may ask for HEVC and HDR. bufferDefault: the
         ' administrator's live buffer in seconds, invalid on a server without
         ' that setting.
-        more = { stallReports: util.isTrue(result.body.live_stall_reports), bufferDefault: result.body.live_buffer_default_seconds }
+        more = { stallReports: util.isTrue(result.body.live_stall_reports), liveHevc: util.isTrue(result.body.live_hevc), bufferDefault: result.body.live_buffer_default_seconds }
         return setAvailable(key, true, util.contains(result.body.supported_modes, "live"), util.isTrue(result.body.home_rows), more)
     end function
 

@@ -3474,6 +3474,29 @@ the rules in `source/tv/live.bs`.
   heartbeat carries `stall_count` and `stalled_ms` since the session began, with
   the stall going on and without any shorter than 0.25 s. An older server would
   refuse the whole heartbeat, so it gets neither.
+- **HEVC.** Where the TV capability says `live_hevc`, a start asks for the
+  channel's own HEVC: a Roku whose decoder probe proves both Main and Main 10
+  sends `video_codecs: ["hevc"]`, the smaller of the two proven sizes, HDR10 and
+  HLG where the output is known to show them (never Dolby Vision, which can play
+  green over HLS), and the viewer's `playback.max_bitrate_kbps`.
+  `LiveHevcTask` probes for each start. A start waits at most 2 s for the probe
+  and the limit, then takes H.264. A start sent again is the very same.
+  - A Video error, an end, or 30 s of buffering before the session's first
+    picture can mean that Roku can't play the channel's HEVC. The session is
+    read first. Only when it is ready, and its player is given HEVC, does the
+    channel start again as H.264, naming the old session; HEVC is then left out
+    until the viewer picks the channel again. A session that is reconnecting,
+    has ended or can't be read goes on as after any other failure, and so does
+    one that has shown a picture. An error that Roku puts down to a request that
+    failed or timed out says nothing of HEVC either. A channel whose HEVC has
+    played before in this player is loaded three times more first.
+  - While the limit can't be read, the one read before on this page counts. When
+    there was none, the start takes H.264 without a wait. A read that went out
+    or failed while the server was away is sent again before the start.
+  - A refused start is handled as any other. While a channel's HEVC rests, the
+    server gives H.264 on the same start.
+  - Not proven yet: that Roku plays a live HEVC playlist in fMP4 with its sound
+    in a playlist of its own. This needs a check on real devices.
 - **Final answers** are not tried again: a stream limit, a stream the server
   cannot play, a repeating clip, an administrator's stop, a replaced session,
   a change of access, sign-in or profile, and any end this version does not

@@ -19,6 +19,7 @@
     <script type="text/brighterscript" uri="pkg:/components/screens/tv/TvGuideScreen.bs" />
     <script type="text/brighterscript" uri="pkg:/components/screens/tv/Surf.bs" />
     <script type="text/brighterscript" uri="pkg:/components/screens/tv/SurfSession.bs" />
+    <script type="text/brighterscript" uri="pkg:/components/screens/tv/SurfHevc.bs" />
     <script type="text/brighterscript" uri="pkg:/components/screens/tv/SurfKeys.bs" />
     <script type="text/brighterscript" uri="pkg:/components/tv/tvSocket.bs" />
     <children>
