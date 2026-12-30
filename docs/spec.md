@@ -3637,8 +3637,9 @@ the rules in `source/tv/live.bs`.
   - When the screen changes to one that shows less than the session's start said,
     the channel starts again with what is true then, naming the old session. A
     paused one keeps its place.
-  - A limit that can't be read makes the start H.264 without a wait. One that
-    failed while the server was away is asked for again before the start.
+  - While the limit can't be read, the one read before on this page counts. When
+    there was none, the start takes H.264 without a wait. A read that went out
+    or failed while the server was away is sent again before the start.
   - A refused start is handled as any other. While a channel's HEVC rests, the
     server gives H.264 on the same start.
   - A Streaming Stick Plus (3830R, Roku OS 16.0.4) plays such a playlist, fMP4 with
