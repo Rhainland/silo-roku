@@ -333,7 +333,7 @@ sub onRelease()
     ' The next page of the tab opens where this one was, as on Apple TV.
     if not m.visiting and m.focusChannel <> ""
         if not m.global.hasField("tvPlace") then m.global.addFields({ tvPlace: {} })
-        m.global.tvPlace = { key: m.profileKey, channel: m.focusChannel, at: m.focusAt, viewStart: m.viewStart, following: m.following }
+        m.global.tvPlace = { key: m.profileKey, channel: m.focusChannel, at: m.focusAt, viewStart: m.viewStart, following: m.following, column: m.column }
     end if
     m.covered = true
     goQuiet()
@@ -392,7 +392,7 @@ function viewReady() as Boolean
 end function
 
 function focusKey() as Dynamic
-    content = { zone: m.zone, channel: m.focusChannel, at: m.focusAt, viewStart: m.viewStart, following: m.following }
+    content = { zone: m.zone, channel: m.focusChannel, at: m.focusAt, viewStart: m.viewStart, following: m.following, column: m.column }
     if m.visiting then content.visit = { view: m.view, filter: m.chosenFilter }
     return shellFocusKey(content)
 end function
@@ -401,6 +401,7 @@ end function
 sub readSaved(saved as Dynamic)
     if not util.isObject(saved) then return
     if util.isString(saved.channel) then m.focusChannel = saved.channel
+    if util.isBoolean(saved.column) then m.column = saved.column
     if util.isNumber(saved.at) and util.isNumber(saved.viewStart) and not util.isTrue(saved.following)
         limits = guideBounds()
         m.viewStart = tv.grid.clampView(tv.time.whole(saved.viewStart), limits)
