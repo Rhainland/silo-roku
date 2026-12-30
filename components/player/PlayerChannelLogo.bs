@@ -81,13 +81,13 @@ sub channelLogoDraw()
     media = invalid
     if m.current <> invalid then media = m.current.plan
     square = invalid
-    opacity = 0
+    shade = invalid
     now = m.channel.wallMs()
     if m.channel.picture and l.logo <> invalid and l.allowed
         square = tv.onScreenLogo.place(l.logo, tv.onScreenLogo.aspectOf(m.version, media), tv.time.secondsOf(now))
-        opacity = tv.onScreenLogo.opacityOver(l.logo, media, l.hdrPercent)
+        shade = tv.onScreenLogo.shadeOver(media, l.hdrPercent)
     end if
-    if square = invalid or opacity <= 0
+    if square = invalid or shade = invalid or l.logo.opacity <= 0
         channelLogoHide()
         return
     end if
@@ -101,7 +101,7 @@ sub channelLogoDraw()
     canShow = clear and not tv.onScreenLogo.isQuiet(l.logo, position, m.fileMarkers)
     if l.logo.onTune and canShow and l.tuneEndsAt = invalid and l.node.ready and m.video.state = "playing" then l.tuneEndsAt = now + l.logo.show * 1000
     up = canShow and ((l.tuneEndsAt <> invalid and now < l.tuneEndsAt) or tv.onScreenLogo.isUp(l.logo, position, m.fileMarkers))
-    model = { url: catalog.art.uri(l.logo.url, m.channel.baseUrl), white: l.logo.white, top: l.logo.top, left: l.logo.left, x: square.x, y: square.y, side: square.side, opacity: opacity, up: up }
+    model = { url: catalog.art.uri(l.logo.url, m.channel.baseUrl), white: l.logo.white, top: l.logo.top, left: l.logo.left, x: square.x, y: square.y, side: square.side, opacity: l.logo.opacity, shade: shade, up: up }
     if playback.values.equal(l.drawn, model) then return
     l.drawn = model
     l.node.model = model

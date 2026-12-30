@@ -101,10 +101,10 @@ namespace tests
             end for
         end sub
 
-        @it("scales the opacity over HDR alone, and waits for the viewer's choice there")
+        @it("darkens the logo over HDR alone, and waits for the viewer's choice there")
         sub _()
-            for each entry in [["sdr", 0, 60], ["", 20, 60], ["sdr", invalid, 60], ["hdr10", 60, 36], ["dolby_vision", 100, 60], ["hlg", 0, 0], ["hdr_unknown", 50, 30], ["hdr10_plus", invalid, 0]]
-                m.assertEqual(Int(tv.onScreenLogo.opacityOver(m.logo(), { effective_recipe: { dynamic_range: entry[0] } }, entry[1]) * 100 + 0.5), entry[2], FormatJson(entry))
+            for each entry in [["sdr", 0, "0xFFFFFFFF"], ["", 20, "0xFFFFFFFF"], ["sdr", invalid, "0xFFFFFFFF"], ["hdr10", 60, "0x999999FF"], ["dolby_vision", 100, "0xFFFFFFFF"], ["hlg", 0, invalid], ["hdr_unknown", 50, "0x808080FF"], ["hdr10_plus", invalid, invalid]]
+                m.assertEqual(tv.onScreenLogo.shadeOver({ effective_recipe: { dynamic_range: entry[0] } }, entry[1]), entry[2], FormatJson(entry))
             end for
         end sub
 

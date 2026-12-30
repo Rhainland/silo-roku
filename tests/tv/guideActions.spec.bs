@@ -100,7 +100,7 @@ namespace tests
             end for
         end sub
 
-        @it("moves the guide a screen of time with the clock menu and returns to the current program")
+        @it("moves the guide three hours with the clock menu and returns to the current program")
         sub _()
             node = m.shown(3)
             initial = node.callFunc("probeView")
@@ -110,7 +110,7 @@ namespace tests
             m.assertEqual([sheet.selected, sheet.rows[1].key, sheet.rows[2].key], ["now", "earlier", "later"])
             node.callFunc("probeChoose", "later")
             after = node.callFunc("probeView")
-            m.assertEqual([after.nowFocused, after.focusChannel, after.viewStart], [true, initial.focusChannel, initial.viewStart + tv.grid.SPAN_SECONDS])
+            m.assertEqual([after.nowFocused, after.focusChannel, after.viewStart], [true, initial.focusChannel, initial.viewStart + tv.grid.SHIFT_SECONDS])
             ' Focus is back on the clock, for another step.
             node.callFunc("pressKey", "OK")
             node.callFunc("probeChoose", "now")

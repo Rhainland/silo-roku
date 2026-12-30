@@ -5,6 +5,8 @@ import "pkg:/source/util/values.bs"
 
 ' Holds the longest label in every language (Ukrainian's Go to live, 422 px).
 const CHANNEL_BUTTON_MAX = 440
+' The program's times go before the channel's name gets less than this.
+const NAME_MIN = 160
 
 ' The same channel actions are available while waiting for a program.
 function newChannelActions(layer as Object) as Object
@@ -65,7 +67,19 @@ sub drawChannelHeading(nodes as Object, model as Object, clearance = 0 as Intege
     if model.range <> "" then rangeWidth = Int(nodes.range.boundingRect().width) + 1
     nodes.name.setFields({ width: 0, text: model.channel })
     width = Int(nodes.name.boundingRect().width) + 1
-    if width > room - x - rangeWidth - nodes.liveWidth - 32 then width = room - x - rangeWidth - nodes.liveWidth - 32
+    left = room - x - 16
+    if model.atEdge then left = left - nodes.liveWidth
+    if rangeWidth > 0
+        if left - rangeWidth - 16 < width and left - rangeWidth - 16 < NAME_MIN
+            ' Too little for both.
+            rangeWidth = 0
+            nodes.range.text = ""
+        else
+            left = left - rangeWidth - 16
+        end if
+    end if
+    if width > left then width = left
+    if width < 0 then width = 0
     nodes.name.setFields({ width: width, translation: [x, 0] })
     x = x + width + 16
     nodes.range.setFields({ width: rangeWidth, translation: [x, 0] })

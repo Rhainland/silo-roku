@@ -151,7 +151,7 @@ namespace tv.live
     ' interruption starts again by itself; a reason this client does not
     ' know never does.
     function ending(reason as String) as Object
-        if util.contains(["expired", "ingest_ended", "upstream_lost", "server_stopping"], reason) then return message(KIND_CHANNEL, "tv.live.refused.unavailable.title", "tv.live.refused.unavailable.body", true)
+        if util.contains(["expired", "ingest_ended", "upstream_lost", "server_stopping", "source_changed"], reason) then return message(KIND_CHANNEL, "tv.live.refused.unavailable.title", "tv.live.refused.unavailable.body", true)
         if reason = "unsupported_source" then return unsupported("tv.live.refused.unsupported.body")
         if reason = "repeating_clip" then return message(KIND_FINAL, "tv.live.refused.repeatingClip.title", "tv.live.ended.repeatingClip")
         if reason = "refused" then return failed()

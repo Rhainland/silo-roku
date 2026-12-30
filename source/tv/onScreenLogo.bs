@@ -1,3 +1,4 @@
+import "pkg:/source/catalog/palette.bs"
 import "pkg:/source/util/values.bs"
 
 ' When and where the player draws a scheduled channel's logo over its picture:
@@ -110,14 +111,15 @@ namespace tv.onScreenLogo
 
     ' ---- How bright
 
-    ' The opacity to draw with over the video of media, the server's plan: the administrator's, and
-    ' hdrPercent of it over HDR and Dolby Vision. 0 draws nothing: also over
-    ' HDR while the viewer's choice is not read yet (invalid).
-    function opacityOver(logo as Object, media as Dynamic, hdrPercent as Dynamic) as Float
+    ' What the logo's colours are multiplied by over the video of media, the
+    ' server's plan, as on Apple TV: the logo keeps the administrator's opacity
+    ' and gets darker over HDR and Dolby Vision, to hdrPercent. Invalid draws
+    ' nothing: at 0, and over HDR while the viewer's choice is not read yet.
+    function shadeOver(media as Dynamic, hdrPercent as Dynamic) as Dynamic
         range = ""
         if util.isObject(media) and util.isObject(media.effective_recipe) then range = util.text(media.effective_recipe.dynamic_range)
-        if range = "" or range = "sdr" then return logo.opacity
-        if not util.isNumber(hdrPercent) then return 0
-        return logo.opacity * hdrPercent / 100
+        if range = "" or range = "sdr" then return "0xFFFFFFFF"
+        if not util.isNumber(hdrPercent) or hdrPercent <= 0 then return invalid
+        return catalog.palette.hex({ r: 1, g: 1, b: 1 }, hdrPercent / 100)
     end function
 end namespace

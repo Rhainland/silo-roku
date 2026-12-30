@@ -162,11 +162,14 @@ namespace playback.worker
         state.ops.Delete(request.requestId)
         if op.kind = "job" then return jobSettled(state, op, result, env)
         if op.kind = "capabilities" then return capabilitiesRead(state, op, result, env)
-        if util.isString(op.withdrawn) and util.isObject(result.error) and util.text(result.error.kind) = "cancelled"
+        withdrawn = op.withdrawn
+        ' It could not be sent in the time it was good for (startWithinMs).
+        if op.kind = "start" and util.isObject(result.error) and util.text(result.error.reason) = "unsent" then withdrawn = "unsent"
+        if util.isString(withdrawn) and util.isObject(result.error) and util.text(result.error.kind) = "cancelled"
             entry = startEntry(state, util.text(op.input.command.playback_attempt_id))
             if entry <> invalid then removeStart(state, entry)
-            if op.withdrawn = "unsent" then return [reply(answer(op.input, "unsent", 0))]
-            return [reply(api.response.failure(op.input, "cancelled", op.withdrawn))]
+            if withdrawn = "unsent" then return [reply(answer(op.input, "unsent", 0))]
+            return [reply(api.response.failure(op.input, "cancelled", withdrawn))]
         end if
         kind = resultKind(result)
         decisions = []
@@ -296,6 +299,7 @@ namespace playback.worker
         end for
         for each entry in startsOf(state, target)
             if entry.sessionId <> invalid
+                leaveSession(state, entry.sessionId)
                 decisions.Append(stopStart(state, entry, env, "its player left"))
             else if not entry.orphaned
                 orphan(entry, env)
@@ -458,7 +462,10 @@ namespace playback.worker
         context = { installationId: caps.installationId, features: caps.features, multichannelAac: probe.audio.multichannelAac, outputContextId: probe.outputContextId }
         if util.isNumber(tracks.autoSubtitleIndex) then context.autoSubtitleIndex = tracks.autoSubtitleIndex
         remember(state, request.playbackAttemptId, context)
-        return [logged("debug", "start body", startFields(body)), submit(startRequest(state, input, FormatJson(body), context))]
+        request = startRequest(state, input, FormatJson(body), context)
+        ' It can still wait in the scheduler, as for a token refresh.
+        if util.isNumber(intent.startWithinMs) and util.isNumber(input.at) then request.startWithinMs = intent.startWithinMs - (env.now - input.at)
+        return [logged("debug", "start body", startFields(body)), submit(request)]
     end function
 
     ' The start body's member names, never their values (assumption AG-292
@@ -671,6 +678,12 @@ namespace playback.worker
         return [reply(api.response.failure(op.input, "cancelled", reason))]
     end function
 
+    ' The next start waits for the stop of this session (startWaits).
+    sub leaveSession(state as Object, sessionId as String)
+        state.left.Push(sessionId)
+        if state.left.Count() > MAX_STARTS then state.left.Shift()
+    end sub
+
     ' A tracked start answered. A session accepted for a player that is gone,
     ' or for an identity that is leaving, is stopped here; an uncertain answer
     ' for a player that is gone is replayed later; any other answer that
@@ -686,8 +699,7 @@ namespace playback.worker
                 ' The next start waits for this stop too (startWaits), but not
                 ' for that of a start whose first answer was unclear.
                 if util.isTrue(op.first)
-                    state.left.Push(entry.sessionId)
-                    if state.left.Count() > MAX_STARTS then state.left.Shift()
+                    leaveSession(state, entry.sessionId)
                 end if
                 return stopStart(state, entry, env, "its player left")
             end if

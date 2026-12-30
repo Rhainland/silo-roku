@@ -165,6 +165,15 @@ namespace tests
             end for
         end sub
 
+        @it("shows its times in the zone the answer covers")
+        sub _()
+            node = m.page({ zone: { setting: { value: "America/New_York", source: "profile" }, device: "UTC" } })
+            answer = m.found(0, 0, 1)
+            answer.utc_offsets = [{ from: "2020-01-01T00:00:00Z", utc_offset_seconds: -18000 }]
+            tests.scene.answer(m.reads().Peek(), answer)
+            m.assertEqual(node.callFunc("probeCards", "later")[0].time.Split(" ").Peek(), Left(tv.time.formatSeconds(m.startsAt - 18000), 16).Right(5))
+        end sub
+
         @it("has no row for what was not found, and says so when nothing was")
         sub _()
             node = m.page()
@@ -325,6 +334,17 @@ namespace tests
             m.assertEqual([node.query, view.buttons, m.focusOf(node)], ["", ["cancel"], "head cancel"])
             m.assertEqual(m.reads().Count(), count + 1)
             m.assertInvalid(m.reads().Peek().request.query.q)
+        end sub
+
+        @it("stand clear of each other whatever a collection is called")
+        sub _()
+            node = m.searched({ filter: tv.view.filterOf("favorites"), scope: "A collection with a name that is much too long for a button on this page" })
+            ends = 720
+            for each edge in node.callFunc("probeButtons")
+                m.assertTrue(edge[0] >= ends, FormatJson([edge, ends]))
+                ends = edge[1]
+            end for
+            m.assertEqual(ends, 1840)
         end sub
 
         @it("search all channels or the page's own filter, where it has one")

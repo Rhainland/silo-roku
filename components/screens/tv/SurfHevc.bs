@@ -13,19 +13,26 @@ import "pkg:/source/util/values.bs"
 '                  first, which alone a start waits for. m.hevcLadders: kept
 '                  for the next
 '   m.liveBitrate  the viewer's limit in kbps, 0 for none, invalid until read
-'                  after the player opened
+'                  after the player opened. m.bitrateRead: the read of it
+'                  that is out, or invalid
+'   m.hevcShown    the channels whose HEVC has shown a picture here, by ID
 ' and in m.stream:
-'   form      { hevc, takes, pictured, leftOut }: whether the session's start
-'             asked for HEVC and what it said, and whether it has shown a picture. leftOut: Roku failed
-'             on the channel's HEVC, which is asked for again once the viewer
-'             picks the channel again
-'   askedAt   since when the next start waits for what it can say
+'   form      { hevc, takes, pictured, leftOut, doubt }: whether the session's
+'             player is given HEVC, what its start said, and whether it has shown a picture. leftOut: Roku
+'             failed on the channel's HEVC, which is asked for again once the
+'             viewer picks the channel again. doubt: it may just have, and the
+'             session is read first
+'   askedAt   when what the next start can say was asked for
+'   startAt   since when that start waits for it, and could be sent otherwise.
+'             limitAsked: the viewer's limit has been asked for since
 '   gone      a session whose HEVC gave no picture, which the next start
 '             replaces, "" for none
 
 ' A start waits this long for the probe and the limit, then takes H.264: a 4K
 ' channel must not run over a limit that has not been read yet.
 const HEVC_ANSWER_MS = 2000
+' HEVC that has played here is loaded again this often before it is given up.
+const HEVC_SHOWN_TRIES = 3
 
 sub hevcInit()
     m.hevcProbe = invalid
@@ -33,16 +40,25 @@ sub hevcInit()
     m.hevcLadders = {}
     m.hevcScreen = ""
     m.liveBitrate = invalid
+    m.bitrateRead = invalid
+    m.hevcShown = {}
 end sub
 
-' The screen as it is now: another one, or another mode of it, takes other
-' video.
+' The screen as it is now, by what a start says of it. Roku changes the frame
+' rate and the colour depth of the video mode by itself, for what plays.
 function hevcScreen() as String
     info = CreateObject("roDeviceInfo")
     ' Not all of it: the EDID is bytes, which FormatJson refuses.
     shown = info.GetDisplayProperties()
     if not util.isObject(shown) then shown = {}
-    return util.text(info.GetVideoMode()) + FormatJson([shown.Hdr10, shown.HLG, shown.width, shown.height])
+    lines = Val(util.text(info.GetVideoMode()), 10)
+    size = "HD"
+    if lines >= 2160
+        size = "4K"
+    else if lines < 1080
+        size = "less"
+    end if
+    return size + FormatJson([shown.Hdr10, shown.HLG])
 end function
 
 ' Whether the next start may ask for HEVC. An older server refuses a start
@@ -72,13 +88,15 @@ sub hevcAsk(now as Double)
         m.hevcProbe.ladders = m.hevcLadders
         m.hevcProbe.control = "run"
     end if
-    if m.liveBitrate = invalid
-        handle = api.newHandle(m.top.owner)
-        handle.observeField("status", "onLiveBitrate")
-        request = playback.preferences.maxBitrateRequest()
-        request.fence = m.liveFence
-        api.send(request, handle)
-    end if
+    if m.liveBitrate = invalid and m.bitrateRead = invalid then readLiveBitrate()
+end sub
+
+sub readLiveBitrate()
+    m.bitrateRead = api.newHandle(m.top.owner)
+    m.bitrateRead.observeField("status", "onLiveBitrate")
+    request = playback.preferences.maxBitrateRequest()
+    request.fence = m.liveFence
+    api.send(request, m.bitrateRead)
 end sub
 
 function newHevcProbe() as Object
@@ -103,6 +121,7 @@ sub onDecoders(event as Object)
     m.hevcLadders = {}
     m.hevcLimits = invalid
     m.hevcScreen = ""
+    m.hevcShown = {}
     ' One that is still asking them can have heard the old ones.
     if m.hevcProbe <> invalid then m.hevcProbe.unobserveField("result")
     m.hevcProbe = invalid
@@ -155,26 +174,41 @@ end sub
 
 sub onLiveBitrate(event as Object)
     result = api.resultOf(event.getRoSGNode())
-    if not result.ok then return
-    m.liveBitrate = 0
-    limit = playback.preferences.parse(result.body).maxBitrateKbps
-    if limit <> invalid then m.liveBitrate = limit
+    m.bitrateRead = invalid
+    if result.ok
+        m.liveBitrate = 0
+        limit = playback.preferences.parse(result.body).maxBitrateKbps
+        if limit <> invalid then m.liveBitrate = limit
+    end if
     onLiveTimer()
 end sub
 
-' Whether the next start need not wait any longer.
+' Whether the next start need not wait any longer. A limit that could not be
+' read while the server was away is asked for once more now that the start
+' could go out; when that fails too, waiting on would bring nothing.
 function hevcKnown(now as Double) as Boolean
     if not hevcWanted() then return true
-    if hevcScreen() <> m.hevcScreen then m.stream.askedAt = invalid
+    s = m.stream
+    if hevcScreen() <> m.hevcScreen then s.askedAt = invalid
+    if s.startAt = invalid
+        s.startAt = now
+        s.limitAsked = m.bitrateRead <> invalid or s.askedAt = invalid
+    end if
     hevcAsk(now)
-    if now - m.stream.askedAt >= HEVC_ANSWER_MS then return true
-    if m.hevcLimits = invalid then return false
-    return m.hevcLimits.Count() = 0 or m.liveBitrate <> invalid
+    if now - s.startAt >= HEVC_ANSWER_MS then return true
+    if m.hevcLimits <> invalid and m.hevcLimits.Count() = 0 then return true
+    if m.liveBitrate = invalid and m.bitrateRead = invalid
+        if s.limitAsked then return true
+        s.limitAsked = true
+        readLiveBitrate()
+    end if
+    return m.hevcLimits <> invalid and m.liveBitrate <> invalid
 end function
 
 ' The next start's client_capabilities, {} for H.264.
 function hevcTakes() as Object
     m.stream.askedAt = invalid
+    m.stream.startAt = invalid
     if not hevcWanted() or m.hevcLimits = invalid or m.hevcLimits.Count() = 0 or m.liveBitrate = invalid then return {}
     takes = { video_codecs: ["hevc"] }
     takes.Append(m.hevcLimits)
@@ -182,12 +216,47 @@ function hevcTakes() as Object
     return takes
 end function
 
-' Video failed. True when that was a session's HEVC before its first picture:
-' the channel starts again as H.264, which every Roku plays. One that has
-' shown a picture keeps its form, as then the stream broke.
+' Whether a session's player is given HEVC (playback.video of the session), as
+' web's isHevc. Without a word of it, what the start asked for counts.
+sub hevcGiven(body as Object)
+    form = m.stream.form
+    if not form.hevc or not util.isObject(body.playback) or not util.isObject(body.playback.video) then return
+    codec = util.text(body.playback.video.codec)
+    if codec <> "" and codec <> "hevc" then form.hevc = false
+end sub
+
+' Video shows a picture of the session.
+sub hevcPictured()
+    form = m.stream.form
+    form.pictured = true
+    form.doubt = false
+    if form.hevc then m.hevcShown[m.stream.channel.id] = true
+end sub
+
+' Video failed. True when that may be a Roku that can't play a session's HEVC:
+' one that has shown no picture, on a channel whose HEVC has shown none here
+' before, or fails time after time. A source or a server that went away looks
+' the same, so the session is read before it is given up (hevcInDoubt).
 function hevcFailed() as Boolean
     s = m.stream
-    if not s.form.hevc or s.form.pictured or s.paused or s.id = "" then return false
+    if not s.form.hevc or s.form.pictured or s.paused or s.waiting or s.id = "" then return false
+    if m.hevcShown.DoesExist(s.channel.id) and (s.trouble = invalid or s.trouble.tries < HEVC_SHOWN_TRIES) then return false
+    s.form.doubt = true
+    s.loaded = false
+    s.due = 0#
+    m.liveVideo.control = "stop"
+    ' What is out by now was sent before the failure, and is an answer too.
+    onLiveTimer()
+    return true
+end function
+
+' The session in doubt is ready, so the stream is there and Roku can't play
+' it: true, and the channel starts again as H.264, which every Roku plays.
+function hevcInDoubt() as Boolean
+    s = m.stream
+    if not s.form.doubt then return false
+    s.form.doubt = false
+    if not s.form.hevc then return false
     s.form.leftOut = true
     hevcAnew()
     onLiveTimer()

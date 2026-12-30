@@ -189,9 +189,17 @@ sub livePause()
         return
     end if
     if s.paused
+        lost = pausedPastWindow()
         s.paused = false
         s.resumePaused = false
         s.resumed = true
+        if lost
+            first = seekLimits().first
+            s.banner = { title: i18n.text("tv.live.pausedPastWindow"), body: "", until: tv.time.wallMs() + BANNER_MS }
+            s.seek = { target: first, first: first, last: seekLimits().last + liveAhead(), toLive: false, sent: false }
+            onLiveSeek()
+            return
+        end if
         if s.playing then m.liveVideo.control = "resume"
         return
     end if
@@ -247,6 +255,24 @@ end sub
 
 ' ---- Rewind
 
+' From the oldest moment the server still has to the last one Roku can seek to.
+function seekLimits() as Object
+    limits = tv.live.seekWindow(m.liveVideo.duration, m.stream.window, liveDistance())
+    ' The playlist of an uneven source can be short of its next burst. Fast
+    ' Forward never goes back from where the picture is.
+    if m.liveVideo.position > limits.last then limits.last = m.liveVideo.position
+    limits.first = limits.first + liveAhead()
+    if limits.first > limits.last then limits.first = limits.last
+    return limits
+end function
+
+' Whether what the pause stands at is no longer kept.
+function pausedPastWindow() as Boolean
+    s = m.stream
+    if not s.shift or not s.loaded or s.seek <> invalid then return false
+    return m.liveVideo.position < seekLimits().first - tv.live.WINDOW_MARGIN_SECONDS
+end function
+
 ' Presses add up into one seek, kept inside what the channel holds. While it
 ' plays from its buffer Roku reads no playlist, and its end stays behind
 ' (liveAhead). Roku can seek only to the end it knows (reach), so a step past
@@ -254,15 +280,10 @@ end sub
 sub liveSkip(seconds as Integer)
     s = m.stream
     if not s.shift or not s.seen or not s.loaded or (seconds > 0 and not s.behind and s.seek = invalid) then return
-    limits = tv.live.seekWindow(m.liveVideo.duration, s.window, liveDistance())
     ahead = liveAhead()
     from = m.liveVideo.position
-    ' The playlist of an uneven source can be short of its next burst. Fast
-    ' Forward never goes back from where the picture is.
-    if from > limits.last then limits.last = from
+    limits = seekLimits()
     reach = limits.last
-    limits.first = limits.first + ahead
-    if limits.first > reach then limits.first = reach
     limits.last = reach + ahead
     if s.seek <> invalid
         from = s.seek.target
@@ -378,6 +399,9 @@ sub onLiveSeek()
         reloadLive()
         return
     end if
+    ' The channel has gone on while the moment was picked.
+    first = seekLimits().first
+    if s.seek.target < first then s.seek.target = first
     s.seek.sent = true
     s.moving = true
     ' Roku plays on after a seek, also from a pause.
@@ -583,7 +607,7 @@ sub recentLineup(revision as Dynamic)
     if not changed
         ' What is kept from here on is of this lineup.
         kept = m.global.tvRecent
-        if not util.isObject(kept) or type(kept.items) <> "roArray" or kept.items.Count() = 0 then keepRecent()
+        if not util.isObject(kept) or type(kept.items) <> "roArray" or kept.items.Count() = 0 or kept.key <> m.profileKey or util.text(kept.revision) = "" then keepRecent()
         return
     end if
     m.recent = []

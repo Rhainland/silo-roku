@@ -20,6 +20,12 @@ namespace tests
             return node
         end function
 
+        sub answerBeats()
+            for each beat in m.waiting("/api/v2/tv/sessions/grant-c0/heartbeat")
+                tests.scene.answer(beat, m.session("c0", "ready"))
+            end for
+        end sub
+
         ' Left held on the bar until it runs on by itself, and let go.
         function running() as Object
             node = m.onBar()
@@ -87,6 +93,18 @@ namespace tests
             m.assertTrue(hud.bar.at < 0.01, "the oldest moment is at the start of the bar")
         end sub
 
+        @it("keeps to what a rewind was chosen by while the channel goes on")
+        sub _()
+            node = m.playing()
+            node.callFunc("pressKey", "play")
+            node.callFunc("probeVideo", { state: "paused", duration: 320, position: 300 })
+            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "left")
+            chosen = node.callFunc("probeLive").hud
+            hud = node.callFunc("probeVideo", { state: "paused", duration: 330 }).hud
+            m.assertEqual([hud.bar.at, hud.bar.text], [chosen.bar.at, chosen.bar.text])
+        end sub
+
         @describe("a held key")
 
         @it("runs on after its release, faster and slower with more presses, and OK goes there once")
@@ -143,6 +161,20 @@ namespace tests
             m.assertEqual([view.picking.speed, view.hud.bar.speed, Int(view.hud.bar.at * 100)], [0, 0, 0])
             node.callFunc("pressKey", "OK")
             m.assertEqual(node.callFunc("probeLive").seek, 5#)
+        end sub
+
+        @it("goes no further back than the channel still holds when OK comes later")
+        sub _()
+            node = m.running()
+            node.callFunc("probePass", 0)
+            m.assertEqual(Int(node.callFunc("probeScan", 400).hud.bar.at * 100), 0)
+            ' Roku reads no playlist meanwhile, and the channel goes on.
+            node.callFunc("probePass", 14000)
+            m.answerBeats()
+            node.callFunc("probePass", 14000)
+            node.callFunc("pressKey", "OK")
+            sought = node.callFunc("probeLive").seek
+            m.assertTrue(sought >= 33# and sought <= 35#, sought.ToStr())
         end sub
 
         @it("runs back to live with Right")

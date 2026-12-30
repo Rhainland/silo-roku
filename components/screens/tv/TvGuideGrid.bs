@@ -148,8 +148,10 @@ sub drawRow(node as Object, row as Object)
         tile = node.tiles[i]
         shown = i < tiles.Count()
         tile.fill.visible = shown
-        tile.title.visible = false
-        tile.detail.visible = false
+        if tile.title <> invalid
+            tile.title.visible = false
+            tile.detail.visible = false
+        end if
         tv.programMark.hide(tile.mark)
         if shown then drawTile(tile, tiles[i], node.layer)
     end for
@@ -158,12 +160,16 @@ end sub
 function newTile(layer as Object) as Object
     fill = layer.createChild("Poster")
     fill.setFields({ uri: CELL_FILL, height: theme.tv.ROW_HEIGHT })
-    title = layer.createChild("Label")
-    title.setFields({ vertAlign: "center", lineSpacing: 0 })
-    detail = layer.createChild("Label")
-    detail.setFields({ font: theme.font(theme.textStyle.LIVE_TEXT), height: theme.tv.TILE_DETAIL_HEIGHT, vertAlign: "center" })
-    return { fill: fill, title: title, detail: detail, mark: invalid, style: "" }
+    return { fill: fill, title: invalid, detail: invalid, mark: invalid }
 end function
+
+' A row of short programs has many tiles without a word.
+sub addWords(tile as Object, layer as Object)
+    tile.title = layer.createChild("Label")
+    tile.title.setFields({ font: theme.font(theme.textStyle.TAB_LABEL), vertAlign: "center", lineSpacing: 0 })
+    tile.detail = layer.createChild("Label")
+    tile.detail.setFields({ font: theme.font(theme.textStyle.LIVE_TEXT), height: theme.tv.TILE_DETAIL_HEIGHT, vertAlign: "center", visible: false })
+end sub
 
 ' A tile to scale, inset so neighbours stand apart. The one in focus fills
 ' #EDEDED with black text while the grid has focus, and keeps a white 30%
@@ -188,6 +194,7 @@ sub drawTile(tile as Object, spec as Object, layer as Object)
     end if
     tile.fill.setFields({ width: width, translation: [x, 0], blendColor: color, opacity: opacity })
     if width < theme.tv.TILE_TEXT_MIN then return
+    if tile.title = invalid then addWords(tile, layer)
     inset = theme.tv.TILE_PADDING
     textWidth = width - 2 * inset
     title = util.text(spec.title)
@@ -197,14 +204,9 @@ sub drawTile(tile as Object, spec as Object, layer as Object)
         ' size smaller so that two lines keep clear of its edges.
         top = theme.tv.TILE_TITLE_TOP
         height = theme.tv.TILE_TITLE_HEIGHT
-        style = theme.textStyle.TAB_LABEL
         if detail = ""
             top = 0
             height = theme.tv.ROW_HEIGHT
-        end if
-        if tile.style <> style
-            tile.style = style
-            tile.title.font = theme.font(style)
         end if
         titleOpacity = 1
         if spec.kind = "unlisted" then titleOpacity = theme.tv.MUTED

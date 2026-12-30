@@ -78,21 +78,31 @@ namespace tests
             m.assertEqual(m.downloads()[1].request.url, "https://cdn.example.org/a.png")
         end sub
 
-        @it("that fails to load, or has no colour, leaves the plate its own and is not asked for again")
+        @it("that is refused, or has no colour, leaves the plate its own and is not asked for again")
         sub _()
-            for each problem in ["refused", "unreachable", "unreadable"]
+            for each problem in ["refused", "unreadable"]
                 logo = "https://cdn.example.org/" + problem + ".png"
                 node = m.plate(logo)
                 entry = m.downloads().Peek()
                 m.assertEqual(entry.request.url, logo)
                 if problem = "refused" then tests.scene.refuse(entry, 404)
-                if problem = "unreachable" then tests.scene.fail(entry)
                 if problem = "unreadable" then m.arrives(entry, "")
                 m.assertTrue(m.has(node, "0x0F766EFF"), problem)
                 count = m.downloads().Count()
                 m.assertTrue(m.has(m.plate(logo), "0x0F766EFF"), problem)
                 m.assertEqual(m.downloads().Count(), count, problem)
             end for
+        end sub
+
+        @it("is asked for again when it shows the next time after no answer came")
+        sub _()
+            logo = "https://cdn.example.org/away.png"
+            m.plate(logo)
+            tests.scene.fail(m.downloads()[0])
+            node = m.plate(logo)
+            m.assertEqual(m.downloads().Count(), 2)
+            m.arrives(m.downloads()[1], "0x3366CCFF")
+            m.assertTrue(m.has(node, "0x3366CCFF"))
         end sub
 
         @it("does not colour a plate that has gone on to another channel")

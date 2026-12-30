@@ -92,8 +92,8 @@ namespace tests
             unlisted = tests.tvData.program("a", t + 120, t + 180)
             unlisted.p.unlisted = true
             cells = [tests.tvData.program("a", t, t + 60), gap, unlisted, tests.tvData.program("a", t + 180, t + 240)]
-            tile = tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: cells }], t, 0, t, m.clock(), m.strings()).rows[0].tiles[0]
-            m.assertEqual([tile.kind, tile.title], ["cluster", "2 short programs"])
+            m.assertEqual(tv.view.shortPrograms(cells, 0, 4, m.strings()), "2 short programs")
+            m.assertFalse(tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: cells }], t, 0, t, m.clock(), m.strings()).rows[0].tiles[0].kind = "cluster")
             tile = tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: [gap, unlisted] }], t, 0, t + 60, m.clock(), m.strings()).rows[0].tiles[1]
             m.assertEqual(tile.title, "Nothing scheduled")
         end sub
@@ -179,7 +179,17 @@ namespace tests
             m.assertEqual([hero.title, hero.facts, hero.overview, hero.art, hero.next], ["Kingdom", "S1 · E2 · Pilot", "", "", ""])
             m.assertEqual([hero.channel, hero.schedule], ["5 Channel a", "19:00 – 19:30"])
             empty = tv.view.hero(channel, tests.tvData.unavailable(t, t + 3600), invalid, invalid, invalid, m.clock(), m.strings(), "")
-            m.assertEqual([empty.title, empty.facts], ["Nothing scheduled", ""])
+            m.assertEqual([empty.title, empty.facts, empty.badge, empty.schedule], ["Nothing scheduled", "", "", ""])
+            waits = "This channel has nothing scheduled. It starts by itself when something comes on."
+            m.assertEqual([hero.note, empty.note, empty.overview], ["", "", waits])
+            ' Something follows, the channel is live, or it is another time.
+            cell = tests.tvData.unavailable(t, t + 3600)
+            m.assertEqual(tv.view.hero(channel, cell, invalid, m.episode(t + 3600, t + 5400), invalid, m.clock(), m.strings(), "").overview, "")
+            m.assertEqual(tv.view.hero(channel, tests.tvData.unavailable(t + 7200, t + 9000), invalid, invalid, invalid, m.clock(), m.strings(), "").overview, "")
+            channel.live = true
+            channel.unplayable = true
+            live = tv.view.hero(channel, cell, invalid, invalid, invalid, m.clock(), m.strings(), "")
+            m.assertEqual([live.overview, live.note], ["", "Can’t be played"])
             ' A row that has not been read yet has a channel and nothing else.
             loading = tv.view.hero(channel, invalid, invalid, invalid, invalid, m.clock(), m.strings(), "")
             m.assertEqual([loading.channel, loading.schedule, loading.title], ["5 Channel a", "", ""])

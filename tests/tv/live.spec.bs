@@ -53,10 +53,10 @@ namespace tests
             for each other in [invalid, "", "/master.m3u8", "//example.com" + path, origin + path]
                 m.assertEqual(tv.live.master(origin, other), "")
             end for
-            for each reason in ["expired", "ingest_ended", "upstream_lost", "server_stopping"]
+            for each reason in ["expired", "ingest_ended", "upstream_lost", "server_stopping", "source_changed"]
                 m.assertTrue(tv.live.ending(reason).retry)
             end for
-            for each reason in ["replaced", "access_changed", "stopped_by_admin", "repeating_clip", "unsupported_source", "source_changed", "unknown"]
+            for each reason in ["replaced", "access_changed", "stopped_by_admin", "repeating_clip", "unsupported_source", "unknown"]
                 m.assertFalse(tv.live.ending(reason).retry)
             end for
         end sub

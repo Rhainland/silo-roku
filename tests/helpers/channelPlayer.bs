@@ -94,7 +94,7 @@ namespace tests
                 if id = live then mode = "live"
                 items.Push({ id: id, number: (i + 1).ToStr(), name: "Channel " + id, mode: mode, tags: [], favorite: false, listed: true })
             end for
-            tests.scene.answer(m.one("/api/v2/tv/channels"), { items: items, lineup_revision: "rev" })
+            tests.scene.answer(tests.scene.last("/api/v2/tv/channels"), { items: items, lineup_revision: "rev" })
         end sub
     end class
 end namespace

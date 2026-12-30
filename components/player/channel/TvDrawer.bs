@@ -564,6 +564,11 @@ function drawRow(row as Object, item as Object, focused as Boolean) as Integer
 
     row.title.setFields({ text: title, width: TRACK_WIDTH, color: ink, opacity: 1 })
     if unlisted then row.title.opacity = 0.6
+    ' A mark beside the title narrows it, which can take a second line.
+    row.title.translation = [ROW_X, 0]
+    row.mark = tv.programMark.draw(row.mark, row.group, row.title, mark)
+    markTop = 0
+    if row.mark <> invalid then markTop = row.mark.group.translation[1]
     titleHeight = TITLE_HEIGHT
     if row.title.boundingRect().height > TITLE_HEIGHT * 1.5 then titleHeight = 2 * TITLE_HEIGHT
     row.found.setFields({ visible: match <> "", text: match, color: ink, opacity: 0.76 })
@@ -594,7 +599,7 @@ function drawRow(row as Object, item as Object, focused as Boolean) as Integer
     row.info.setFields({ text: channel.name, color: ink, opacity: 0.76, width: ends - width - 12 - x, translation: [x, y] })
     y = y + NAME_HEIGHT + 4
     row.title.translation = [ROW_X, y]
-    row.mark = tv.programMark.draw(row.mark, row.group, row.title, mark)
+    if row.mark <> invalid then row.mark.group.translation = [row.mark.group.translation[0], y + markTop]
     y = y + titleHeight
     row.found.translation = [ROW_X, y + 4]
     y = y + foundHeight + 7

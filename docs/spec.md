@@ -3383,7 +3383,9 @@ and a page that could not be read is asked for again after two seconds.
 half hour ruler and channel column stay in place while six rows and the top of a
 seventh show two and a half hours. The first time of another day has its date. A red line tracks the server clock behind the programs, as on Apple TV:
 it shows between cells and through their fill, never over a title or the cell
-in focus. The hero gives the channel, time, title, available details, an
+in focus. Beside a channel nobody can play the hero says "Can't be played". Time
+without a program has no badge and no times, and on a scheduled channel with
+nothing on now and nothing to follow it says that it starts by itself. The hero gives the channel, time, title, available details, an
 overview when space allows (two lines when nothing follows) and the following
 program. It uses the summaries the guide page carries (`include=summary`),
 and the schedule's own text on the low memory tier, which reads the guide
@@ -3401,12 +3403,12 @@ and the title has room. Pictures show in the hero, program details and On Now.
   corrected for the time since the answer) and may show another zone; it has no
   untitled unavailable blocks or episode lines; and the app's own grid runs
   under the headless tests. Rows and tiles are pooled: the node count follows
-  what is on screen, at most 14 tiles a row, never the lineup or the schedule.
-  Programs too short for a title, under about eight minutes, share one tile
-  where they stand side by side ("5 short programs", a run the server grouped
-  counted by its programs), so a row never shows a run of blank boxes;
-  Left and Right still step through each, and the line above names the one in
-  focus.
+  what is on screen, at most 36 tiles a row (three hours of five-minute
+  programs), never the lineup or the schedule. As on Apple TV, programs under
+  five minutes share one tile where they stand side by side ("5 short
+  programs", a run the server grouped counted by its programs), and a tile
+  under 110 px, about twelve minutes, has no text. Left and Right still step
+  through each program, and the hero names the one in focus.
 - Data is read lazily. The lineup (`GET /tv/channels`, with the filter) gives
   the rows at once. The guide is read in six-hour blocks, 25 channels a page,
   only as far as the viewer is near (the rows on screen and eight more), a
@@ -3425,7 +3427,9 @@ and the title has room. Pictures show in the hero, program details and On Now.
   program. Both also open details for time with nothing scheduled and for a
   run of short programs, which have a title and a time. On a channel the hero
   names what is on now, whatever time the grid shows; the block holding now
-  is read for that. Rewind and Fast Forward move two hours, a screen of time.
+  is read for that. Rewind, Fast Forward, Earlier and Later move three hours.
+  The clock's button says Now, or the time the grid starts at, led by the day
+  unless that is today, in a size that fits the channels' column.
   OK on the clock opens Now, Earlier, Later and Cancel. Cancel
   or any choice returns focus to the clock. Replay or selecting Now jumps to the current
   program. Its selection advances when the program changes, including within
@@ -3543,8 +3547,9 @@ the one Poster drawn. The channel list and the guide show none.
   still offers no Skip button and draws no marker bands.
 - `anchor: picture` uses the display aspect ratio of the file's video track,
   else the size in the plan. The Video node reports neither.
-- Over HDR and Dolby Vision, as the plan's `dynamic_range` says, the opacity is
-  scaled by Logo brightness in HDR (section 5.8.1).
+- Over HDR and Dolby Vision, as the plan's `dynamic_range` says, the logo's
+  colours are darkened to Logo brightness in HDR (section 5.8.1). Its opacity
+  stays the administrator's.
 
 Where Roku differs from Apple and the web:
 
@@ -3561,8 +3566,6 @@ Where Roku differs from Apple and the web:
 - **No fade and no shadow.** Apple and the web fade the logo for a second and
   put a soft shadow under it. A fade costs frames over playing video on the
   smallest devices, and a shadow would need a second image.
-- **Brightness** scales the opacity. Apple darkens the logo's colours and
-  keeps its opacity.
 - **Settings.** The Live TV buffer row sits beside the logo rows so all TV rows
   stay together, instead of under Video quality as on Apple. Logo brightness is
   kept per profile and restored by Reset playback, like the other rows there;
@@ -3620,14 +3623,21 @@ the rules in `source/tv/live.bs`.
   HLG where the output is known to show them (never Dolby Vision, which can play
   green over HLS), and the viewer's `playback.max_bitrate_kbps`.
   A decoder that takes 4K at 30 frames only counts as HD. `LiveHevcTask` probes
-  for each start, and a changed screen or video mode voids the last answer. A start waits at most 2 s for the probe
+  for each start, and a changed screen (its size or HDR) voids the last answer. A start waits at most 2 s for the probe
   and the limit, then takes H.264. A start sent again is the very same.
   - A Video error, an end, or 30 s of buffering before the session's first
-    picture starts the channel again as H.264, naming the old session, and HEVC is left out until the viewer picks
-    the channel again. A session that has shown a picture keeps its form.
+    picture can mean that Roku can't play the channel's HEVC. The session is
+    read first. Only when it is ready, and its player is given HEVC, does the
+    channel start again as H.264, naming the old session; HEVC is then left out
+    until the viewer picks the channel again. A session that is reconnecting,
+    has ended or can't be read goes on as after any other failure, and so does
+    one that has shown a picture. A channel whose HEVC has played before in
+    this player is loaded three times more first.
   - When the screen changes to one that shows less than the session's start said,
     the channel starts again with what is true then, naming the old session. A
     paused one keeps its place.
+  - A limit that can't be read makes the start H.264 without a wait. One that
+    failed while the server was away is asked for again before the start.
   - A refused start is handled as any other. While a channel's HEVC rests, the
     server gives H.264 on the same start.
   - A Streaming Stick Plus (3830R, Roku OS 16.0.4) plays such a playlist, fMP4 with
@@ -3658,7 +3668,9 @@ the rules in `source/tv/live.bs`.
   screen or held because another answer brings it again. A session that ends
   as `replaced` within 10 s of the viewer's own change, or within 65 s of
   one that left a start unfinished, was ended by this player: its channel
-  starts again, up to three times. Going back after a refused change counts as
+  starts again, up to three times. A start let go without an answer, with
+  none sent since, is asked for once more in the same way, and the session it
+  gives is stopped. Going back after a refused change counts as
   a change. Any other `replaced` is final.
 - Up and Down over the picture, in the guide's order (Down is the next channel),
   the channel keys, or the arrows in the controls, count presses and tune the channel they
@@ -3754,9 +3766,12 @@ the rules in `source/tv/live.bs`.
   from it: about 18 s once the playlist holds more, 5 s at a fresh start. While
   it plays from its buffer, Roku reads no playlist and `duration` stands
   still, so live is counted on by the clock: the controls say how far behind
-  that it is, Rewind stops at what the server still has, and Fast Forward past
+  that it is, Rewind stops at what the server still has, also when a
+  moment picked earlier is no longer kept, and Fast Forward past
   the end Roku knows goes to live. Replay means the same on scheduled
   channels.
+- A pause that outlasts the window goes on at the earliest moment the channel
+  still has, and a line says so, as on Apple TV.
 - `*` offers Roku's caption modes, which are the TV's own setting. A Roku TV
   opens its own settings instead. Roku draws captions over the app, so while
   the controls show `captionRenderArea` moves them above.
