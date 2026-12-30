@@ -68,6 +68,8 @@ sub onShow(event as Object)
         m.revision = personalRevision()
         m.metadataRev = metadataRevision()
         m.rows.callFunc("load", m.source)
+        ' The app may know the gate already, and its next read can fail.
+        if homeTvAllowed() then onHomeTvGate()
         startHeroTranslation()
         m.launchTimer.control = "start"
         platform.subscribe(m.top.owner, [platform.topic.USER_STATE], "onHomeWatchState")

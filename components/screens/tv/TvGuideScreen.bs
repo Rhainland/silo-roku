@@ -148,6 +148,8 @@ sub init()
     m.collectionsRead = invalid
     ' tv.timezone as { value, source }, and the zone the times show in.
     m.zoneSetting = invalid
+    ' The offsets last read for the zone of that name (resolveZone).
+    m.zoneKept = { name: "", offsets: [] }
     m.deviceZone = ""
     m.shown = tv.time.zone(invalid, "")
     m.clock24 = false
@@ -235,6 +237,10 @@ sub onShow(event as Object)
         if util.isObject(visit)
             m.visiting = true
             m.chosenFilter = tv.view.filterOf(tv.view.filterKey(visit.filter))
+            if util.isObject(visit.filter) and util.text(visit.filter.q) <> ""
+                if m.chosenFilter = invalid then m.chosenFilter = {}
+                m.chosenFilter.q = visit.filter.q
+            end if
             chosen = tv.prefs.view(visit.view)
         else if requested <> "" and not util.isObject(event.restore)
             chosen = tv.prefs.view(requested)
@@ -416,10 +422,20 @@ sub resolveZone()
         if block.stale <> invalid then lists.Push(block.stale.offsets)
     end for
     if onNowView() then lists.Push(m.onOffsets)
+    offsets = tv.time.mergeOffsets(lists)
+    named = ""
+    if util.isObject(m.zoneSetting) then named = util.text(m.zoneSetting.value)
+    ' Between two lists there is no page to say them: the zone stays the same.
+    if offsets.Count() = 0 and m.zoneKept.name = named then offsets = m.zoneKept.offsets
+    m.zoneKept = { name: named, offsets: offsets }
     before = zoneOffset()
-    m.shown = tv.time.zone(m.zoneSetting, m.deviceZone, tv.time.mergeOffsets(lists))
+    m.shown = tv.time.zone(m.zoneSetting, m.deviceZone, offsets)
     ' Another zone can have its half hours a quarter of an hour off.
-    if (zoneOffset() - before) mod tv.guide.STEP_SECONDS <> 0 then m.viewStart = tv.grid.clampView(halfHour(m.viewStart), guideBounds())
+    if (zoneOffset() - before) mod tv.guide.STEP_SECONDS <> 0
+        m.viewStart = tv.grid.clampView(halfHour(m.viewStart), guideBounds())
+        if m.focusAt >= m.viewStart + tv.grid.SPAN_SECONDS then m.focusAt = m.viewStart + tv.grid.SPAN_SECONDS - 1
+        if m.focusAt < m.viewStart then m.focusAt = m.viewStart
+    end if
 end sub
 
 ' The zone shown, from UTC, in seconds.

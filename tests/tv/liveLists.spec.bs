@@ -137,6 +137,23 @@ namespace tests
             m.assertEqual(tests.scene.last("/api/v2/tv/on-now").request.query.around, "c150")
         end sub
 
+        @it("goes back to all channels when the collection it shows is gone")
+        sub _()
+            node = m.opened()
+            tv.ui.setFilter(tv.ui.currentKey(), { collectionId: "col-1", favoritesOnly: false })
+            tv.ui.setListing(tv.ui.currentKey(), { collectionId: "col-1", favoritesOnly: false }, [])
+            list = node.createChild("TvDrawerProbe")
+            list.callFunc("open", { owner: "test", channel: { id: "c0" } })
+            for i = 1 to 4
+                read = tests.scene.last("/api/v2/tv/on-now")
+                if read.request.query.collection_id <> invalid then m.refuse(read, 404, "not_found")
+            end for
+            read = tests.scene.last("/api/v2/tv/on-now")
+            m.assertInvalid(read.request.query.collection_id)
+            tests.scene.answer(read, m.onNowBody(0, 2))
+            m.assertEqual(list.callFunc("probeRows").Count(), 3)
+        end sub
+
         @it("gives the time of a match in the zone the guide uses")
         sub _()
             node = m.opened()

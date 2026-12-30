@@ -273,6 +273,13 @@ sub onRows(event as Object)
             requestRows(0)
             return
         end if
+        if result.status = 404 and m.filter <> invalid
+            ' The collection is gone, or no longer shown to the profile.
+            m.filter = invalid
+            shareListing()
+            readRows(true)
+            return
+        end if
         m.pageAfter = tv.time.wallMs() + tv.repeat.FAILED_READ_MS
         if searchMissed(m.searchCheck) then return
         m.state.text = i18n.text("tv.onNow.loadFailed")

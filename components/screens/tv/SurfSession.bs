@@ -189,15 +189,18 @@ sub tuneStream(channel as Object)
         generation: CreateObject("roDeviceInfo").GetRandomUUID(),
         id: "",
         attempt: invalid,
-        form: { hevc: false, takes: {}, pictured: false, leftOut: false, doubt: false },
+        form: { asked: false, hevc: false, takes: {}, pictured: false, leftOut: false, doubt: false },
         askedAt: invalid,
         startAt: invalid,
         limitAsked: false,
         hevcFails: 0,
+        missedAt: 0#,
         openedAt: invalid,
         lost: 0,
         due: 0#,
         beatAt: 0#,
+        ' The server has said since the last load that the session goes on.
+        lives: false,
         shift: false,
         window: 0,
         waiting: false,
@@ -392,7 +395,7 @@ sub sendStart(now as Double)
         s.cleared = true
         if not hevcKnown(now) then return
         takes = hevcTakes()
-        s.form = { hevc: takes.Count() > 0, takes: takes, pictured: false, leftOut: s.form.leftOut, doubt: false }
+        s.form = { asked: takes.Count() > 0, hevc: takes.Count() > 0, takes: takes, pictured: false, leftOut: s.form.leftOut, doubt: false }
         replaced = s.gone
         if s.held <> invalid then replaced = s.held.id
         ' A lost answer is asked for again with the very same request.
@@ -502,7 +505,10 @@ end function
 ' The session as the server has it now.
 sub liveSession(body as Object, now as Double)
     s = m.stream
-    if s.id <> body.id then s.stalls = { times: 0, ms: 0# }
+    if s.id <> body.id
+        s.stalls = { times: 0, ms: 0# }
+        s.beatAt = 0#
+    end if
     s.id = body.id
     s.attempt = invalid
     if body.state = "ended"
@@ -517,6 +523,7 @@ sub liveSession(body as Object, now as Double)
     s.waiting = body.state = "reconnecting"
     hevcGiven(body)
     if body.state <> "ready"
+        s.lives = true
         ' Nor is this Roku's doing.
         s.form.doubt = false
         ' Starting, or the source is being dialled again. Read on; what is
@@ -580,6 +587,7 @@ sub loadLive(body as Object, now as Double)
     s.behind = false
     s.wentBack = false
     s.loaded = true
+    s.lives = false
     s.shown = false
     s.loadedAt = now
     m.liveVideo.content = content
@@ -594,13 +602,14 @@ sub liveRefused(operation as String, result as Object, now as Double)
         onLiveTimer()
         return
     end if
+    if result.status = 0 or result.status >= 500 then s.missedAt = now
     ' The server is away, or the session is: that explains the failure.
     s.form.doubt = false
     if tv.api.failureOf(result) = "disabled"
         turnedOff()
         return
     end if
-    if operation = "start" and result.status = 422 and s.form.hevc and util.isObject(result.error) and util.text(result.error.problemType) = "validation_failed"
+    if operation = "start" and result.status = 422 and s.form.asked and util.isObject(result.error) and util.text(result.error.problemType) = "validation_failed"
         ' A server older than its capability answer, as during an upgrade, does
         ' not know what a start says of HEVC. It gives H.264 without.
         s.form.leftOut = true
@@ -736,6 +745,7 @@ sub sleepLive(reason as String)
         startAt: invalid,
         limitAsked: false,
         hevcFails: 0,
+        missedAt: 0#,
         openedAt: invalid,
         trouble: invalid,
         final: invalid,
@@ -895,7 +905,8 @@ sub onLiveTimer()
         liveSend({ path: "/api/v2/playback/capabilities", auth: "profile", lane: "playback" }, "installation")
     else if s.id = ""
         sendStart(now)
-    else if s.loaded and (not s.waiting or now >= s.beatAt)
+    else if (s.loaded and (not s.waiting or now >= s.beatAt)) or (s.lives and s.beatAt > 0 and now >= s.beatAt)
+        ' A read keeps no session alive, also while nothing is loaded.
         s.beatAt = now + 15000
         liveSend(tv.live.session(s.id, "beat", s.paused, stallReport(now)), "beat")
     else
@@ -968,6 +979,7 @@ sub onLivePlatform(event as Object)
     if event.type <> platform.topic.NETWORK or not util.isTrue(event.up) then return
     m.walk.readAfter = 0#
     if s.zap <> invalid then walkAim()
+    s.missedAt = tv.time.wallMs()
     if s.failed or s.asleep or (s.trouble = invalid and m.liveRequest = invalid) then return
     s.due = 0#
     if s.trouble <> invalid
