@@ -350,11 +350,26 @@ namespace tests
         @it("starts the view on the half hour that holds now, inside what the server keeps")
         sub _()
             t = tests.tvData.start()
-            m.assertEqual(tv.guide.viewStart(t + 604), t)
-            m.assertEqual(tv.guide.viewStart(t + 1800), t + 1800)
-            limits = tv.guide.bounds(t + 604)
+            m.assertEqual(tv.guide.viewStart(t + 604, 0), t)
+            m.assertEqual(tv.guide.viewStart(t + 1800, 0), t + 1800)
+            limits = tv.guide.bounds(t + 604, 0)
             m.assertEqual(limits.first, t - 48 * 3600 + 1800)
             m.assertEqual(limits.last, t + 14 * 86400)
+        end sub
+
+        @it("reads :00 and :30 also where the zone is a quarter of an hour off")
+        sub _()
+            t = tests.tvData.start()
+            for each offset in [20700, 45900, -12600, 0]
+                start = tv.guide.viewStart(t + 604, offset)
+                m.assertEqual((start + offset) mod 1800, 0, offset.ToStr())
+                m.assertTrue(start <= t + 604 and t + 604 < start + 1800, offset.ToStr())
+                limits = tv.guide.bounds(t + 604, offset)
+                m.assertEqual([(limits.first + offset) mod 1800, (limits.last + offset) mod 1800], [0, 0])
+                ' A row without cells moves by the same half hours.
+                moved = tv.grid.moveTime([], start + 60, start, 1, limits)
+                m.assertEqual(moved.at, start + 1800)
+            end for
         end sub
 
         @it("counts blocks from the first one's start, before it too")

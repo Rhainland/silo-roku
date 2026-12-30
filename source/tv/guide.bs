@@ -25,7 +25,8 @@ import "pkg:/source/util/values.bs"
 namespace tv.guide
     ' The longest window one guide request may span.
     const BLOCK_SECONDS = 21600
-    ' The grid's ruler reads :00 and :30.
+    ' The grid's ruler reads :00 and :30 in the zone it shows. offset below
+    ' is that zone's from UTC, in seconds: it need not be whole half hours.
     const STEP_SECONDS = 1800
     ' The server keeps each channel's timeline from 48 hours back to 14
     ' days ahead; a window outside that reads as unavailable time.
@@ -41,15 +42,15 @@ namespace tv.guide
 
     ' Where the grid starts for a viewer at currentSeconds: the half hour that
     ' holds it, so the now-line is in the first column.
-    function viewStart(currentSeconds as Integer) as Integer
-        return tv.time.floorTo(currentSeconds, STEP_SECONDS)
+    function viewStart(currentSeconds as Integer, offset as Integer) as Integer
+        return tv.time.floorTo(currentSeconds + offset, STEP_SECONDS) - offset
     end function
 
     ' The earliest and latest instants the grid may show, { first, last },
     ' on half hours inside what the server holds.
-    function bounds(currentSeconds as Integer) as Object
-        first = tv.time.floorTo(currentSeconds - PAST_LIMIT_SECONDS, STEP_SECONDS) + STEP_SECONDS
-        last = tv.time.floorTo(currentSeconds + FUTURE_LIMIT_SECONDS, STEP_SECONDS)
+    function bounds(currentSeconds as Integer, offset as Integer) as Object
+        first = viewStart(currentSeconds - PAST_LIMIT_SECONDS, offset) + STEP_SECONDS
+        last = viewStart(currentSeconds + FUTURE_LIMIT_SECONDS, offset)
         return { first: first, last: last }
     end function
 

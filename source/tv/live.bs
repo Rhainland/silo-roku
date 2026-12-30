@@ -23,6 +23,7 @@ namespace tv.live
             end if
         else if operation = "stop"
             request.method = "DELETE"
+            request.tvStop = true
         end if
         return request
     end function
