@@ -65,5 +65,10 @@ namespace tests
             node.callFunc("probePass", 15000)
             return m.one("/api/v2/tv/sessions/grant-c0/heartbeat")
         end function
+
+        ' The read of c0's session after a failure: it is there.
+        sub stillReady(extra = {} as Object)
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), m.session("c0", "ready", extra))
+        end sub
     end class
 end namespace
