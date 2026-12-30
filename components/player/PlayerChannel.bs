@@ -362,8 +362,11 @@ end sub
 ' The lineup is another one than what was read of it: Up and Down need it as
 ' it is now.
 sub channelForget()
-    ' A channel of the old lineup can be hidden by now.
+    ' A channel of the old lineup can be hidden by now. The one playing is not,
+    ' and is history once it is left.
+    played = m.channel.played
     m.channel.played = []
+    if played.Count() > 0 and played.Peek().id = m.channel.channelId then m.channel.played.Push(played.Peek())
     if m.global.hasField("tvRecent") then m.global.tvRecent = {}
     if m.channel.drawer <> invalid then m.channel.drawer.recent = []
     walkForget()

@@ -42,6 +42,7 @@ sub hevcInit()
     m.hevcLadders = {}
     m.hevcScreen = ""
     m.liveBitrate = invalid
+    m.limitBefore = invalid
     m.bitrateRead = invalid
     m.bitrateAt = 0#
     m.hevcShown = {}
@@ -219,10 +220,14 @@ end function
 function hevcTakes() as Object
     m.stream.askedAt = invalid
     m.stream.startAt = invalid
-    if not hevcWanted() or m.hevcLimits = invalid or m.hevcLimits.Count() = 0 or m.liveBitrate = invalid then return {}
+    if not hevcWanted() or m.hevcLimits = invalid or m.hevcLimits.Count() = 0 then return {}
+    limit = m.liveBitrate
+    ' Opened again while the server is away: the limit it gave the last time.
+    if limit = invalid then limit = m.limitBefore
+    if limit = invalid then return {}
     takes = { video_codecs: ["hevc"] }
     takes.Append(m.hevcLimits)
-    if m.liveBitrate > 0 then takes.max_bitrate = m.liveBitrate * 1000
+    if limit > 0 then takes.max_bitrate = limit * 1000
     return takes
 end function
 
@@ -232,9 +237,15 @@ sub hevcGiven(body as Object)
     form = m.stream.form
     if not form.asked or not util.isObject(body.playback) or not util.isObject(body.playback.video) then return
     codec = util.text(body.playback.video.codec)
-    if codec = "" or (codec = "hevc") = form.hevc then return
-    ' A session can change from one to the other while it runs.
-    form.hevc = not form.hevc
+    if codec <> "" then form.given = codec = "hevc"
+end sub
+
+' Video gets the session's content as it is now. The server can change from one
+' to the other while a session runs, and until then Video plays the old one.
+sub hevcLoaded()
+    form = m.stream.form
+    if form.given = form.hevc then return
+    form.hevc = form.given
     form.pictured = false
 end sub
 
@@ -276,7 +287,8 @@ function hevcInDoubt() as Boolean
     s = m.stream
     if not s.form.doubt then return false
     s.form.doubt = false
-    if not s.form.hevc then return false
+    ' It may have changed to H.264 since.
+    if not s.form.hevc or not s.form.given then return false
     s.form.leftOut = true
     hevcAnew()
     onLiveTimer()

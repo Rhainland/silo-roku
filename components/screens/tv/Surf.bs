@@ -94,16 +94,7 @@ sub focusStation(id as String, guide as Boolean, listed as Boolean)
         end if
     end if
     if viewState() <> "ready" then return
-    ' Replace a background refresh before it can discard a target outside
-    ' the visible page. Navigation may still cancel the jump.
-    if m.windowTotal > viewCount() and viewIndex(m.focusChannel) < 0
-        if m.onHandle <> invalid then api.cancel(m.onHandle)
-        if m.lineupRead <> invalid then api.cancel(m.lineupRead)
-        m.onHandle = invalid
-        m.lineupRead = invalid
-        m.requestAround = ""
-        m.requestStart = m.windowStart
-    end if
+    dropPageReads()
     placeFirstFocus()
     if onNowView()
         keepCardFocus()

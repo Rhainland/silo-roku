@@ -4,6 +4,7 @@
 <component name="TvSearchPageProbe" extends="TvSearchPage">
     <interface>
         <function name="pressKey" />
+        <function name="probeHold" />
         <function name="probeType" />
         <!-- probePage(): the rows, the buttons, the message and where focus is. -->
         <function name="probePage" />

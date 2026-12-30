@@ -303,7 +303,7 @@ namespace playback.worker
         end for
         for each entry in startsOf(state, target)
             if entry.sessionId <> invalid
-                leaveSession(state, entry.sessionId)
+                leaveSession(state, entry)
                 decisions.Append(stopStart(state, entry, env, "its player left"))
             else if not entry.orphaned
                 orphan(entry, env)
@@ -626,6 +626,7 @@ namespace playback.worker
         entry = startEntry(state, attemptId)
         if entry <> invalid and entry.sessionId <> invalid
             ' It was answered with a session, which nobody will play.
+            leaveSession(state, entry)
             decisions.Append(stopStart(state, entry, env, "its player let go of it"))
             entry = invalid
         else if entry <> invalid
@@ -682,9 +683,11 @@ namespace playback.worker
         return [reply(api.response.failure(op.input, "cancelled", reason))]
     end function
 
-    ' The next start waits for the stop of this session (startWaits).
-    sub leaveSession(state as Object, sessionId as String)
-        state.left.Push(sessionId)
+    ' The next start waits for the stop of this start's session (startWaits),
+    ' unless its first answer was unclear.
+    sub leaveSession(state as Object, entry as Object)
+        if not util.isTrue(entry.clear) then return
+        state.left.Push(entry.sessionId)
         if state.left.Count() > MAX_STARTS then state.left.Shift()
     end sub
 
@@ -699,12 +702,11 @@ namespace playback.worker
         decision = result.body
         if kind = "ok" and util.isObject(decision) and decision.outcome = "playable" and playback.values.isText(decision.session_id)
             entry.sessionId = decision.session_id
+            entry.clear = util.isTrue(op.first)
             if entry.orphaned
                 ' The next start waits for this stop too (startWaits), but not
                 ' for that of a start whose first answer was unclear.
-                if util.isTrue(op.first)
-                    leaveSession(state, entry.sessionId)
-                end if
+                leaveSession(state, entry)
                 return stopStart(state, entry, env, "its player left")
             end if
             if departing(state, entry.fence) then return stopStart(state, entry, env, "its identity is changing")

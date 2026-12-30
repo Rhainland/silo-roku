@@ -1,6 +1,7 @@
 import "pkg:/components/theme/helpers.bs"
 import "pkg:/components/theme/tv.bs"
 import "pkg:/components/tv/OnNowCard.bs"
+import "pkg:/components/tv/keyRepeat.bs"
 import "pkg:/components/tv/searchCheck.bs"
 import "pkg:/source/api/client.bs"
 import "pkg:/source/tv/api.bs"
@@ -53,6 +54,7 @@ sub init()
     m.head = m.top.findNode("head")
     m.layer = m.top.findNode("rows")
     m.keys = m.top.findNode("keys")
+    keyRepeatInit()
     m.debounce = m.top.findNode("debounce")
     m.debounce.observeField("fire", "commitText")
     m.check = newSearchCheck("onAgain")
@@ -94,6 +96,7 @@ end sub
 sub closePage()
     if m.closed then return
     m.closed = true
+    keyRepeatStop()
     m.debounce.control = "stop"
     endSearchCheck(m.check)
     if m.read <> invalid then api.cancel(m.read)
@@ -192,6 +195,7 @@ sub onFound(event as Object)
     before = m.sections
     m.sections = sorted(m.found.items)
     keepPlaces(before)
+    keepRow(before)
     m.found = invalid
     keepZone()
     draw()
@@ -242,6 +246,35 @@ sub keepPlaces(before as Object)
             end for
         end if
     end for
+end sub
+
+' Focus stays on its row, or goes along with its channel to another one: rows
+' come and go as the server finds more.
+sub keepRow(before as Object)
+    if m.zone <> "row" or m.row >= before.Count() then return
+    old = before[m.row]
+    id = ""
+    if old.at < old.items.Count() then id = old.items[old.at].channel.id
+    same = -1
+    for i = 0 to m.sections.Count() - 1
+        section = m.sections[i]
+        if section.key = old.key
+            same = i
+            if tv.onNow.indexOf(section.items, id) >= 0
+                m.row = i
+                return
+            end if
+        end if
+    end for
+    for i = 0 to m.sections.Count() - 1
+        at = tv.onNow.indexOf(m.sections[i].items, id)
+        if at >= 0
+            m.row = i
+            m.sections[i].at = at
+            return
+        end if
+    end for
+    if same >= 0 then m.row = same
 end sub
 
 ' Focus stays where it was as far as that is still there.
@@ -532,6 +565,7 @@ sub toResults()
 end sub
 
 function onKeyEvent(key as String, press as Boolean) as Boolean
+    keyRepeatTrack(key, press)
     if not press or m.closed then return true
     if key = "back"
         finish({ kind: "cancel" })
@@ -542,7 +576,9 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         return true
     end if
     if m.zone = "row"
+        row = m.row
         rowKey(key)
+        if m.zone = "row" and not m.closed and (key = "left" or key = "right" or m.row <> row) then keyRepeatArm(key, m.keys)
     else if m.zone = "head"
         headKey(key)
     else if key = "up"
@@ -558,6 +594,24 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
     if not m.closed and m.zone <> "keyboard" then draw()
     return true
 end function
+
+' A held key goes on along the row, or from row to row, and stops at the end.
+sub keyRepeated(key as String, _steps as Integer)
+    if m.zone <> "row" or m.sections.Count() = 0 then return
+    section = m.sections[m.row]
+    if key = "left" and section.at > 0
+        section.at = section.at - 1
+    else if key = "right" and section.at < section.items.Count() - 1
+        section.at = section.at + 1
+    else if key = "up" and m.row > 0
+        m.row = m.row - 1
+    else if key = "down" and m.row < m.sections.Count() - 1
+        m.row = m.row + 1
+    else
+        return
+    end if
+    draw()
+end sub
 
 ' Focus on a row, where one was found.
 sub toRow(index as Integer)

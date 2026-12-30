@@ -1841,11 +1841,23 @@ sub onSearchChoice()
     end if
 end sub
 
+' A page that is still on its way can leave out the channel focus goes to, and
+' would take focus along: it is asked for again around that channel.
+sub dropPageReads()
+    if m.windowTotal <= viewCount() or (viewIndex(m.focusChannel) >= 0 and m.requestStart = m.windowStart) then return
+    if m.onHandle <> invalid then api.cancel(m.onHandle)
+    if m.lineupRead <> invalid then api.cancel(m.lineupRead)
+    m.onHandle = invalid
+    m.lineupRead = invalid
+    m.requestAround = ""
+    m.requestStart = m.windowStart
+end sub
+
 ' The guide where channel id shows the program that starts at seconds.
 sub showProgram(id as String, seconds as Integer)
     m.focusChannel = id
     m.lookedUp = ""
-    if onNowView() then setView(tv.prefs.VIEW_GUIDE)
+    if onNowView() then setView(tv.prefs.VIEW_GUIDE) else if viewReady() then dropPageReads()
     ' The blocks are counted from the anchor, which moves.
     dropBlocks()
     m.placed = true
