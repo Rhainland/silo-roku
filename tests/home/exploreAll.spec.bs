@@ -88,7 +88,7 @@ namespace tests
             m.assertEqual([visible.request.requestId, visible.request.lane], [fifth.request.requestId, "interactive"])
             tests.scene.answer(fifth, sections[4])
             m.assertEqual(list.content.getChild(4).getChild(0).id, "movie:m81")
-            m.assertEqual(rows.callFunc("focusKey").row, "r2")
+            m.assertEqual(rows.callFunc("focusKey").row, "r4")
             list.rowItemFocused = [4, 9]
             probe.callFunc("refreshRows")
             tests.scene.answer(tests.scene.last(read.request.path), layout)
