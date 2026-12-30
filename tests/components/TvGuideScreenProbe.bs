@@ -177,6 +177,7 @@ end function
 function probeVideo(report as Object) as Object
     if report.duration <> invalid then m.liveVideo.duration = report.duration
     if report.position <> invalid then m.liveVideo.position = report.position
+    if report.errorCode <> invalid then m.liveVideo.errorCode = report.errorCode
     ' A node field set to what it was reports nothing.
     if m.liveVideo.state = report.state then onLiveState() else m.liveVideo.state = report.state
     return probeLive()

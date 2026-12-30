@@ -3487,8 +3487,9 @@ the rules in `source/tv/live.bs`.
     channel start again as H.264, naming the old session; HEVC is then left out
     until the viewer picks the channel again. A session that is reconnecting,
     has ended or can't be read goes on as after any other failure, and so does
-    one that has shown a picture. A channel whose HEVC has played before in
-    this player is loaded three times more first.
+    one that has shown a picture. An error that Roku puts down to a request that
+    failed or timed out says nothing of HEVC either. A channel whose HEVC has
+    played before in this player is loaded three times more first.
   - A limit that can't be read makes the start H.264 without a wait. One that
     failed while the server was away is asked for again before the start.
   - A refused start is handled as any other. While a channel's HEVC rests, the
