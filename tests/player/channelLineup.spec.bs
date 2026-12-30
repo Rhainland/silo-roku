@@ -235,14 +235,21 @@ namespace tests
             tests.scene.answer(m.one("/api/v2/tv/channels"), { items: items, position: { offset: 88, total: 100000 }, lineup_revision: "rev" })
             for i = 1 to 3
                 node.callFunc("probePoll")
-                tests.scene.answer(m.one("/api/v2/tv/on-now"), m.nowBody("c100", "prog-1", "Later"))
+                tests.scene.answer(tests.scene.last("/api/v2/tv/on-now"), m.nowBody("c100", "prog-1", "Later"))
+            end for
+            m.assertEqual(m.waiting("/api/v2/tv/channels").Count(), 0)
+            ' An older read that answers late says nothing any more.
+            late = m.nowBody("c100", "prog-1", "Earlier")
+            late.lineup_revision = "rev-0"
+            for each read in m.waiting("/api/v2/tv/on-now")
+                tests.scene.answer(read, late)
             end for
             m.assertEqual(m.waiting("/api/v2/tv/channels").Count(), 0)
             ' Another lineup is read around the channel again, and the channel asked about.
             node.callFunc("probePoll")
             body = m.nowBody("c100", "prog-1", "Later")
             body.lineup_revision = "rev-2"
-            tests.scene.answer(m.one("/api/v2/tv/on-now"), body)
+            tests.scene.answer(tests.scene.last("/api/v2/tv/on-now"), body)
             m.assertEqual(m.one("/api/v2/tv/channels").request.query.around, "c100")
             node.callFunc("probeDue", "events")
             m.assertEqual(m.waiting("/api/v2/tv/channels/c100/tune").Count(), 1)
