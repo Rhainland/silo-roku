@@ -135,7 +135,7 @@ sub dockLive(guide as Boolean)
     if guide
         m.focusAt = guideNow()
         m.following = true
-        m.viewStart = tv.guide.viewStart(m.focusAt)
+        m.viewStart = halfHour(m.focusAt)
         m.column = false
         if onNowView()
             setView(tv.prefs.VIEW_GUIDE)
