@@ -141,7 +141,7 @@ namespace tests
         sub _()
             node = m.opened()
             tv.ui.setFilter(tv.ui.currentKey(), { collectionId: "col-1", favoritesOnly: false })
-            tv.ui.setListing(tv.ui.currentKey(), { collectionId: "col-1", favoritesOnly: false }, [])
+            tv.ui.setListing(tv.ui.currentKey(), { collectionId: "col-1", favoritesOnly: false }, "")
             list = node.createChild("TvDrawerProbe")
             list.callFunc("open", { owner: "test", channel: { id: "c0" } })
             for i = 1 to 4
