@@ -123,7 +123,7 @@ sub open(config as Object)
     if listing.filter <> invalid then m.query = util.text(listing.filter.q)
     m.filter = tv.view.filterOf(tv.view.filterKey(listing.filter))
     m.baseUrl = api.session.current().origin
-    m.strings = m.global.strings
+    m.strings = i18n.table()
     m.keys.setFocus(true)
     readRows(true)
     readGroups(m.owner)

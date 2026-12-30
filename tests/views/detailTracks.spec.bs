@@ -227,6 +227,29 @@ namespace tests
             m.assertFalse(plain.callFunc("sent")[1].request.map.DoesExist("fileIds"))
         end sub
 
+        @it("holds early movie reads for the confirmed play target and applies the saved audio before choosing subtitles")
+        sub _()
+            id = "movie:heat-1995"
+            probe = m.opened({ itemId: id, seed: { series: false } })
+            m.assertEqual(m.path(probe, 1), "/api/v2/watch/" + id)
+            m.assertEqual(m.path(probe, 2), "/api/v2/audio-prefs/" + id)
+            m.answer(probe, 2, { series_id: id, audio_track_index: 2, audio_language: "ja" })
+            m.answer(probe, 1, tests.catalogData.selectionWatch(invalid))
+            m.assertInvalid(probe.callFunc("playIntent", catalog.action.PLAY))
+            m.answer(probe, 0, { content_id: id, type: "movie", title: "Heat" })
+            m.assertEqual(probe.callFunc("playIntent", catalog.action.PLAY).tracks.audioIndex, 2)
+            m.assertEqual(probe.callFunc("inspect").readout.subtitles, "Auto · English · SRT")
+        end sub
+
+        @it("drops early reads when the item names another play target")
+        sub _()
+            probe = m.opened({ itemId: "movie:card", seed: { series: false } })
+            m.answer(probe, 0, { content_id: "movie:card", type: "movie", play_content_id: "movie:other" })
+            m.assertFalse(m.answer(probe, 1, tests.catalogData.selectionWatch(invalid)))
+            m.assertFalse(m.answer(probe, 2, { audio_track_index: 2, audio_language: "ja" }))
+            m.assertEqual(m.path(probe, 3), "/api/v2/watch/movie:other")
+        end sub
+
         @it("starts on the audio track the profile chose for the movie, and on Auto without one")
         sub _()
             probe = m.movie()

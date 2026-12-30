@@ -145,7 +145,7 @@ end function
 function subtitleSearchWords() as Object
     if m.subSearch.copy = invalid
         i18n.install()
-        m.subSearch.copy = playback.subtitleSearch.words(m.global.strings)
+        m.subSearch.copy = playback.subtitleSearch.words(i18n.table())
     end if
     return m.subSearch.copy
 end function

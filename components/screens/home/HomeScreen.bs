@@ -60,7 +60,6 @@ end sub
 
 sub onShow(event as Object)
     if event.first
-        shellStart()
         lowTier = platform.current().memory.tier = "low"
         m.hero.lowTier = lowTier
         m.rows.owner = m.top.owner
@@ -68,6 +67,8 @@ sub onShow(event as Object)
         m.revision = personalRevision()
         m.metadataRev = metadataRevision()
         m.rows.callFunc("load", m.source)
+        ' Queue the first rows before the bar's optional reads.
+        shellStart()
         ' The app may know the gate already, and its next read can fail.
         if homeTvAllowed() then onHomeTvGate()
         startHeroTranslation()

@@ -45,7 +45,7 @@ sub init()
     tvSocketInit()
     keyRepeatInit()
     i18n.install()
-    m.strings = m.global.strings
+    m.strings = i18n.table()
     m.filterRow = m.top.findNode("filter")
     m.filterRow.width = 1920 - 2 * theme.size.CONTENT_INSET
     m.filterRow.translation = [theme.size.CONTENT_INSET, theme.tv.FILTER_TOP]
