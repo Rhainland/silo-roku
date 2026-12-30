@@ -10,6 +10,7 @@
         <!-- probeCards(key): the cards on screen of a row. -->
         <function name="probeCards" />
         <function name="probeButtons" />
+        <function name="probeWhole" />
         <!-- probeSearchWait(ms): an unfinished search is asked again. -->
         <function name="probeSearchWait" />
     </interface>

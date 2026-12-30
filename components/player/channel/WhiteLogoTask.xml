@@ -7,6 +7,8 @@
 <component name="WhiteLogoTask" extends="Task">
     <interface>
         <field id="path" type="string" />
+        <!-- Set when the logo is let go before that: no file stays behind. -->
+        <field id="dropped" type="boolean" />
         <field id="result" type="string" alwaysNotify="true" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/player/channel/WhiteLogoTask.bs" />

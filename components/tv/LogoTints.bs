@@ -51,8 +51,9 @@ sub onDownloaded(event as Object)
     result = api.resultOf(m.download)
     m.download = invalid
     if not result.ok
-        ' One that got no answer is asked for again the next time it shows.
-        found("", result.status > 0)
+        ' One that got no answer, or a passing refusal, is asked for again the
+        ' next time it shows.
+        found("", result.status > 0 and result.status < 500 and result.status <> 408 and result.status <> 429)
         return
     end if
     m.task = CreateObject("roSGNode", "LogoTintTask")

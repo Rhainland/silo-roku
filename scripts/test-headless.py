@@ -158,6 +158,7 @@ SHARDS = [
     ("tv-lists", ["tv/keyRepeat.spec.bs", "tv/listing.spec.bs"]),
     ("tv-access", ["tv/access.spec.bs"]),
     ("tv-search-page", ["tv/searchPage.spec.bs"]),
+    ("tv-search-buttons", ["tv/searchButtons.spec.bs"]),
     ("tv-search-choice", ["tv/searchChoice.spec.bs"]),
     ("tv-live-remote", ["tv/liveRemote.spec.bs"]),
     ("tv-live-rewind", ["tv/liveRewindBar.spec.bs"]),

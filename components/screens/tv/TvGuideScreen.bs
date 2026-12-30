@@ -1,5 +1,6 @@
 import "pkg:/components/screens/home/shell.bs"
 import "pkg:/components/screens/tv/TvStationEntry.bs"
+import "pkg:/components/tv/fitted.bs"
 import "pkg:/components/theme/helpers.bs"
 import "pkg:/components/theme/library.bs"
 import "pkg:/components/theme/tv.bs"
@@ -54,6 +55,7 @@ sub init()
     m.nowLabel = m.top.findNode("nowLabel")
     m.nowLabel.font = theme.font(theme.textStyle.TAB_LABEL)
     m.nowLabel.text = i18n.text("tv.guide.now")
+    m.nowSpoken = m.nowLabel.text
     m.nowIcon = m.top.findNode("nowIcon")
     m.nowIcon.uri = tv.icons.uri("clock")
     m.nowChevron = m.top.findNode("nowChevron")
@@ -1118,7 +1120,7 @@ sub onGridFocus()
     if m.nowButton.hasFocus()
         m.nowFill.opacity = 1
         m.nowLabel.setFields({ color: theme.color.ON_FOCUS, opacity: 1 })
-        tvSay(m.nowLabel.text)
+        tvSay(m.nowSpoken)
     end if
     for each glyph in [m.nowIcon, m.nowChevron]
         glyph.setFields({ blendColor: m.nowLabel.color, opacity: m.nowLabel.opacity })
@@ -1250,18 +1252,10 @@ sub drawCards()
     m.zoneLine.text = tv.view.zoneLine(m.shown, m.strings)
 end sub
 
-sub layoutNow()
-    m.nowLabel.width = 0
-    ' Over the channels, whose column it stays in: a day before the time takes
-    ' a smaller size.
-    width = 0
-    for each scale in [1, 0.85, 0.75]
-        m.nowLabel.font = theme.font(theme.textStyle.TAB_LABEL, scale)
-        width = Int(m.nowLabel.boundingRect().width) + 2
-        if width <= NOW_TEXT_MAX then exit for
-    end for
-    if width > NOW_TEXT_MAX then width = NOW_TEXT_MAX
-    m.nowLabel.width = width
+' The time button's text, inside the channels' column it stands over.
+sub layoutNow(text as String, day = "" as String)
+    m.nowSpoken = text
+    width = fitted.time(m.nowLabel, text, day, theme.textStyle.TAB_LABEL, NOW_TEXT_MAX)
     m.nowChevron.translation = [62 + width + 10, 12]
     m.nowFill.width = 62 + width + 10 + 20 + 26
 end sub
@@ -1269,8 +1263,11 @@ end sub
 sub drawGrid()
     if m.covered or surfOpen() then return
     clock = guideClock()
-    if m.following then m.nowLabel.text = i18n.text("tv.guide.now") else m.nowLabel.text = tv.time.startText(clock.shown, m.viewStart, clock.now, clock.clock24, m.strings)
-    layoutNow()
+    if m.following
+        layoutNow(i18n.text("tv.guide.now"))
+    else
+        layoutNow(tv.time.startText(clock.shown, m.viewStart, clock.now, clock.clock24, m.strings), tv.time.dayLabel(clock.shown, m.viewStart, clock.now, m.strings))
+    end if
     rows = []
     last = m.rowTop + tv.grid.VISIBLE_ROWS
     if last > m.channels.Count() - 1 then last = m.channels.Count() - 1

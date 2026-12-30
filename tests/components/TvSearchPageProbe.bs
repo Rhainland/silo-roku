@@ -52,6 +52,16 @@ function probeButtons(_args = invalid as Dynamic) as Object
     return out
 end function
 
+' Whether the button named key shows all of its text.
+function probeWhole(key as String) as Boolean
+    label = m.buttons[key].label
+    given = label.width
+    label.width = 0
+    needs = label.boundingRect().width
+    label.width = given
+    return given = 0 or given >= needs
+end function
+
 ' The cards on screen in the row named key, where they are in the page's clip.
 function probeCards(key as String) as Object
     out = []

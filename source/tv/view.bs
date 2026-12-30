@@ -43,7 +43,7 @@ namespace tv.view
         marks = []
         ' The first time of a day has its date.
         for each mark in tv.grid.ruler(viewStart)
-            marks.Push({ x: mark.x, label: tv.time.startText(clock.shown, mark.seconds, mark.seconds - tv.guide.STEP_SECONDS, clock.clock24, strings) })
+            marks.Push({ x: mark.x, label: tv.time.startText(clock.shown, mark.seconds, mark.seconds - tv.guide.STEP_SECONDS, clock.clock24, strings), day: tv.time.dayLabel(clock.shown, mark.seconds, mark.seconds - tv.guide.STEP_SECONDS, strings) })
         end for
         return { ruler: marks, nowX: tv.grid.nowX(clock.now, viewStart), rows: out }
     end function

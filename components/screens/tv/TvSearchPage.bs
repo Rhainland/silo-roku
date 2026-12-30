@@ -27,7 +27,10 @@ const SHOWN = 4
 const ROW_X = 28
 const ROW_TITLE_HEIGHT = 40
 const ROW_GAP = 28
+const HEAD_START = 720
 const HEAD_END = 1840
+' A long name is cut to no less than this.
+const SCOPE_ENOUGH = 320
 const HEAD_BUTTON = 66
 const HEAD_GAP = 20
 const VIEW_HEIGHT = 764
@@ -370,33 +373,52 @@ end sub
 ' Above the rows: what is searched where the page is narrowed, then Clear
 ' search and Cancel at the right.
 sub drawHead()
+    title = m.top.findNode("title")
+    title.visible = true
+    if drawButtons(title, false) then return
+    ' A long name, or a language with long words: Clear search keeps its cross
+    ' alone, and then the title goes too.
+    if drawButtons(title, true) then return
+    title.visible = false
+    drawButtons(title, true)
+end sub
+
+' True when the name of what is searched has the room it needs, or enough.
+function drawButtons(title as Object, bare as Boolean) as Boolean
     for each key in m.buttons
         m.buttons[key].group.visible = false
     end for
     m.order = []
+    fits = true
     x = HEAD_END - placeButton("cancel", i18n.text("common.cancel"), "", HEAD_END)
-    if m.top.query <> "" then x = x - HEAD_GAP - placeButton("clear", i18n.text("search.clear"), "clear", x - HEAD_GAP)
+    if m.top.query <> "" then x = x - HEAD_GAP - placeButton("clear", i18n.text("search.clear"), "clear", x - HEAD_GAP, HEAD_END, bare)
     if m.config.filter <> invalid
         ' Up to those two. A collection can have a long name.
         icons = { scope: "check", everywhere: "all" }
         if m.everywhere then icons = { scope: "filter", everywhere: "check" }
         x = x - HEAD_GAP
-        all = i18n.text("tv.guide.all")
-        room = x - 740 - Int(m.top.findNode("title").boundingRect().width) - HEAD_GAP - placeButton("everywhere", all, icons.everywhere, x)
+        first = HEAD_START
+        if title.visible then first = first + HEAD_GAP + Int(title.boundingRect().width)
+        room = x - first - HEAD_GAP - placeButton("everywhere", i18n.text("tv.guide.all"), icons.everywhere, x)
         scope = placeButton("scope", m.config.scope, icons.scope, x, room)
         left = x - room - HEAD_GAP - m.buttons.everywhere.width
         m.buttons.scope.group.translation = [left, 0]
         m.buttons.everywhere.group.translation = [left + scope + HEAD_GAP, 0]
         m.order.Append(["scope", "everywhere"])
+        fits = scope < room or room >= SCOPE_ENOUGH
     end if
     if m.top.query <> "" then m.order.Push("clear")
     m.order.Push("cancel")
-end sub
+    return fits
+end function
 
-' Up to x at the right, no wider than room. Gives the width.
-function placeButton(key as String, text as String, icon as String, x as Integer, room = 1840 as Integer) as Integer
+' Up to x at the right, no wider than room, bare without its word. Gives the
+' width.
+function placeButton(key as String, text as String, icon as String, x as Integer, room = 1840 as Integer, bare = false as Boolean) as Integer
     node = headButton(key, m.head)
-    node.label.setFields({ width: 0, text: text })
+    shown = text
+    if bare then shown = ""
+    node.label.setFields({ width: 0, text: shown })
     sides = 61
     if icon <> "" then sides = sides + 38
     width = Int(node.label.boundingRect().width) + sides
