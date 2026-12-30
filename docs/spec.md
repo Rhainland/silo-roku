@@ -3245,7 +3245,7 @@ withdrawn (`supported_modes` without `live`), the live player closes and the
 guide stays.
 
 **Navigation.** The Live tab has no menu. The page starts with a row of pills:
-Full Guide and On Now, which share a capsule, the filter and Search, with Clear
+Guide and On Now, which share a capsule, the filter and Search, with Clear
 before them while a search or a filter is on. The view chosen is marked
 independently of focus and stored locally in `silo.tv`. Down from the tab
 reaches the view on screen. Back in the cards, the grid or the time button goes
@@ -3351,7 +3351,7 @@ and a page that could not be read is asked for again after two seconds.
   (`GET /tv/on-now`, `GET /tv/channels`), placed by the answer's `position`.
   With 24 entries left, a read fetches the next overlapping window using
   `offset`. A station outside the current window, as one carried over from
-  the Full Guide or a rebuilt page, is located with `around`. Guide blocks
+  the Guide or a rebuilt page, is located with `around`. Guide blocks
   start at the same offset. A manual focus move cancels an outstanding jump.
 - A refresh keeps the cards until its answer, and focus on its channel. One
   that fails leaves the cards; a first load that fails offers Retry.
@@ -3709,7 +3709,7 @@ the rules in `source/tv/live.bs`.
   picture once it is there.
 - **Leaving closes the channel.** A channel is on only while its player is
   on screen, live or scheduled, and nothing plays behind the page (Apple's
-  silo-apple#1661). Back, Close and the player's Full Guide button all stop
+  silo-apple#1661). Back, Close and the player's Guide button all stop
   the stream and release the server's session at once. Focus returns to the
   last watched channel, including after channel changes in the player and
   when the page must load another part of the lineup for it. A channel the
@@ -3717,7 +3717,7 @@ the rules in `source/tv/live.bs`.
   page keeps its place and does not ask for one around it. When the page's
   filter leaves the channel out, the server answers 404 and the page reads
   its own place again. Back and Close keep the page's view and time; the
-  Full Guide button opens the guide on that channel, at now. Watching the
+  Guide button opens the guide on that channel, at now. Watching the
   channel again tunes it again. A phone's Stop closes a live channel as Back
   does. While the picture plays with the controls visible, Back hides them
   first, as on Apple TV. While a channel is paused, tuning or failed, Back
@@ -3730,7 +3730,7 @@ the rules in `source/tv/live.bs`.
   back, Pause, Skip forward, Go to live while behind, the channel arrows, Full
   Guide, Channels, Captions where the stream has any, and Close. A button that can
   do nothing now is dimmed and keeps its place. Pause is selected first, or
-  Channels while nothing plays. Full Guide is never preselected, since pressing it
+  Channels while nothing plays. Guide is never preselected, since pressing it
   closes the channel. A failed channel has Try again where Pause was, and Up and
   Down still change it.
 - **The rewind bar** stands above that row: Up reaches it and Down returns. Left
@@ -3835,10 +3835,10 @@ the tune's answer.
   when the guide or On Now has read it, and the same buttons as the cards
   below. The arrow that chose the channel stays selected, else Channels.
 - `unavailable` identifies the station and tunes again after
-  `retry_after_seconds`. Channels starts focused. Left reaches Full Guide,
+  `retry_after_seconds`. Channels starts focused. Left reaches Guide,
   then the next and previous station buttons when another station is
   available. Back returns to the page that opened playback.
-  Full Guide is selected instead while the next program is more than ten
+  Guide is selected instead while the next program is more than ten
   minutes away, until the viewer moves. On a card with nothing to play before the next program ("Nothing playing right
   now" or a refused program), a line from the channel's On Now item names that
   program and when it starts (including the day unless it is today). Where the
@@ -3941,12 +3941,6 @@ the tune's answer.
   a block. It stands at the left, as in Silo's Search, and what is found at its
   right. In a player's channel list it stands over the picture, which is shown
   small above it.
-- **Words not in the translations yet.** The guide's button says Full Guide where
-  Apple says Guide, the distance behind live is "-0:14" for "0:14 behind live", a
-  pause has its sign without the word, watched stations stand under History for
-  Recent, the scheduled player's time left has no "Ends 12:10 PM", and the
-  details of time without a program have no sentence unless nothing follows on a
-  scheduled channel.
 - **No swipes.** A moment is picked with Left and Right alone.
 - **More keys.** `*` opens the menu too, and the captions in the live player.
   Rewind, Fast Forward, Replay, Play and a Roku TV's channel keys work at once,
@@ -3954,6 +3948,9 @@ the tune's answer.
 - **Captions** in the live player are Roku's, whose mode is the TV's own setting:
   the button opens Roku's modes instead of switching them on and off.
 - **No blur or shadows.** Panels are nearly opaque, and nothing fades.
+- **When it ends.** The scheduled player's time left says when its program ends
+  ("−12:34 · Ends 9:30 PM"), in the guide's zone. Apple TV says it for a film too;
+  Roku's film player does not yet.
 - **Audio, Subtitles and Playback** in the scheduled player show their picture
   alone when a language's names don't fit the row.
 - **A source that went to a higher rank** (`outranked`) says that the live

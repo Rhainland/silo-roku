@@ -118,10 +118,17 @@ namespace tests
 
         @it("say how far behind the picture is, and that it is paused")
         sub _()
-            m.draw({ atEdge: false, paused: true, offset: "-0:30" })
-            m.assertEqual([m.hud.findNode("offset").text, m.hud.findNode("paused").visible, m.hud.findNode("dot").visible], ["-0:30", true, false])
+            m.draw({ atEdge: false, paused: true, offset: "0:30 behind live" })
+            m.assertEqual([m.hud.findNode("offset").text, m.hud.findNode("paused").visible, m.hud.findNode("dot").visible], ["0:30 behind live", true, false])
+            word = m.hud.findNode("pausedText")
+            offset = m.hud.findNode("offset")
+            m.assertEqual([word.text, word.visible], ["Paused", true])
+            m.assertTrue(m.hud.findNode("paused").translation[0] + 30 <= word.translation[0])
+            m.assertTrue(word.translation[0] + word.boundingRect().width <= offset.translation[0])
+            m.assertTrue(offset.translation[0] + offset.boundingRect().width <= 1820)
             m.draw()
             m.assertEqual([m.hud.findNode("offset").text, m.hud.findNode("paused").visible, m.hud.findNode("dot").visible], ["LIVE", false, true])
+            m.assertFalse(m.hud.findNode("pausedText").visible)
         end sub
 
         @describe("the bar's bubble")
@@ -130,7 +137,7 @@ namespace tests
         sub _()
             for each at in [0.0, 0.5, 1.0]
                 for each speed in [0, -8, 8]
-                    m.draw({ bar: m.bar({ at: at, focused: true, picking: true, speed: speed, text: "-1:02:03" }) })
+                    m.draw({ bar: m.bar({ at: at, focused: true, picking: true, speed: speed, text: "1:02:03 behind live" }) })
                     bubble = m.hud.findNode("bubble")
                     ends = bubble.translation[0] + m.hud.findNode("bubbleFill").width
                     m.assertTrue(bubble.visible and bubble.translation[0] >= 0 and ends <= 1716, FormatJson([at, speed, bubble.translation[0], ends]))

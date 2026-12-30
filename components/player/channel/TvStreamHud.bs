@@ -58,6 +58,8 @@ sub init()
     m.title = textLine("title", theme.textStyle.LIVE_PLAYER_TITLE, TITLE_LINE)
     m.following = textLine("following", theme.textStyle.LIVE_CAPTION, LINE_HEIGHT)
     m.offset = textLine("offset", theme.textStyle.LIVE_LAG, LINE_HEIGHT)
+    m.pausedText = textLine("pausedText", theme.textStyle.LIVE_LAG, LINE_HEIGHT)
+    m.pausedText.text = i18n.text("player.stats.phasePaused")
     for each node in [m.name, m.range, m.following]
         node.color = "0xFFFFFFD6"
     end for
@@ -162,7 +164,7 @@ sub drawText(model as Object)
     m.bar.setFields({ width: Int((room - TEXT_X) * model.progress), color: accent, translation: [TEXT_X, y + 3] })
 end sub
 
-' At the right: LIVE, or how far behind it, with a sign while it is paused.
+' At the right: LIVE, or how far behind it, after Paused while it is.
 ' Gives its width.
 function drawLag(model as Object) as Integer
     text = util.text(model.offset)
@@ -172,11 +174,21 @@ function drawLag(model as Object) as Integer
     m.offset.visible = text <> ""
     m.dot.visible = model.atEdge
     m.paused.visible = model.paused
+    m.pausedText.visible = model.paused
+    m.offset.opacity = 1
+    if model.paused then m.offset.opacity = 0.84
     width = 0
     if text <> "" then width = Int(m.offset.boundingRect().width) + 1
     if model.atEdge then width = width + 18
-    if model.paused then width = width + 40
+    if model.paused
+        if text <> "" then width = width + 10
+        width = width + 40 + pausedWidth()
+    end if
     return width
+end function
+
+function pausedWidth() as Integer
+    return Int(m.pausedText.boundingRect().width) + 1
 end function
 
 sub placeLag(model as Object, middle as Integer, width as Integer)
@@ -186,7 +198,8 @@ sub placeLag(model as Object, middle as Integer, width as Integer)
         x = x + 18
     else if model.paused
         m.paused.translation = [x, middle - 15]
-        x = x + 40
+        m.pausedText.translation = [x + 40, middle - LINE_HEIGHT \ 2]
+        x = x + 40 + pausedWidth() + 10
     end if
     m.offset.translation = [x, middle - LINE_HEIGHT \ 2]
 end sub

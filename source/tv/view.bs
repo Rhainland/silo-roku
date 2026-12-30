@@ -278,7 +278,7 @@ namespace tv.view
         first = true
         for each channel in recent
             rows.Push({ key: "recent:" + channel.id, title: tv.player.displayName(channel), tile: tv.brand.tile(channel, baseUrl), divider: first })
-            if first then rows.Peek().head = i18n.lookup(strings, "menu.history")
+            if first then rows.Peek().head = i18n.lookup(strings, "setup.recent")
             first = false
         end for
         first = true
@@ -379,8 +379,10 @@ namespace tv.view
                 out.plateTinted = plate.tinted
                 out.Append(tv.onNow.artwork(cell.p, sum, baseUrl))
             end if
-        else if tv.guide.isEmpty(cell) and current and following = "" and not util.isTrue(channel.live)
-            body = i18n.lookup(strings, "tv.player.nothingPlaying.body")
+        else if tv.guide.isEmpty(cell)
+            key = "tv.detail.nothingScheduledBody"
+            if current and following = "" and not util.isTrue(channel.live) then key = "tv.player.nothingPlaying.body"
+            body = i18n.lookup(strings, key)
         end if
         out.body = body
         return out

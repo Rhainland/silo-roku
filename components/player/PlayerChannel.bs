@@ -1337,6 +1337,8 @@ sub channelChrome()
     if onAir then m.overlay.channelPosition = tv.tuner.livePosition(live, channelNow(live))
     channelLogoDraw()
     if onAir
+        clock = { shown: tv.time.zone(c.zoneSetting, c.deviceZone, c.offsets), clock24: c.clock24 }
+        if not playback.values.equal(m.overlay.channelClock, clock) then m.overlay.channelClock = clock
         ' The station stays identifiable when the brief tuning banner ends.
         info = { channel: tv.player.displayName(station), atEdge: banner.live, range: banner.time, following: banner.next }
         if c.station <> invalid then info.tile = tv.brand.tile(c.station, c.baseUrl)

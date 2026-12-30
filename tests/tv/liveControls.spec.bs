@@ -146,7 +146,7 @@ namespace tests
         sub _()
             node = m.buffered()
             node.callFunc("probeStale", { key: "fastforward", ms: 70000 })
-            m.assertEqual(node.callFunc("probeLive").hud.offset, "-3:10")
+            m.assertEqual(node.callFunc("probeLive").hud.offset, "3:10 behind live")
             m.assertEqual(node.callFunc("probeSettle").seek, 180#)
         end sub
 
@@ -156,7 +156,7 @@ namespace tests
             for i = 1 to 13
                 node.callFunc("probeStale", { key: "fastforward", ms: 70000 })
             end for
-            m.assertEqual(node.callFunc("probeLive").hud.offset, "-1:10")
+            m.assertEqual(node.callFunc("probeLive").hud.offset, "1:10 behind live")
             node.callFunc("probeStale", { key: "fastforward", ms: 70000 })
             m.assertEqual(node.callFunc("probeLive").hud.offset, "", "live")
             view = node.callFunc("probeSettle")
@@ -174,7 +174,7 @@ namespace tests
             for i = 1 to 30
                 node.callFunc("probeStale", { key: "fastforward", ms: 70000 })
             end for
-            m.assertEqual(node.callFunc("probeLive").hud.offset, "-1:10")
+            m.assertEqual(node.callFunc("probeLive").hud.offset, "1:10 behind live")
             view = node.callFunc("probeSettle")
             m.assertEqual(view.seek, 300#)
             m.assertEqual([view.control, m.button(view.hud, "pause").icon], ["pause", "play"])

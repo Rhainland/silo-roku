@@ -323,7 +323,7 @@ namespace tests
 
         @it("applies the search with the button below, which names the view it goes to")
         sub _()
-            for each view in [["onNow", "tv.view.onNow"], ["guide", "tv.view.fullGuide"]]
+            for each view in [["onNow", "tv.view.onNow"], ["guide", "tv.guide.guide"]]
                 node = m.searched({ view: view[0] })
                 m.assertEqual(node.callFunc("probePage").list, i18n.text(view[1]))
                 choice = m.chosen(node, ["down", "down", "down", "OK"])[0]

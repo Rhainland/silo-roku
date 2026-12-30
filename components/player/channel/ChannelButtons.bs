@@ -11,7 +11,7 @@ const NAME_MIN = 160
 ' The same channel actions are available while waiting for a program.
 function newChannelActions(layer as Object) as Object
     return {
-        guide: newChannelButton(layer, "guide", i18n.text("tv.view.fullGuide")),
+        guide: newChannelButton(layer, "guide", i18n.text("tv.guide.guide")),
         channels: newChannelButton(layer, "channels", i18n.text("tv.player.channels")),
         channelDown: newChannelButton(layer, "channelDown", ""),
         channelUp: newChannelButton(layer, "channelUp", "")
@@ -19,7 +19,7 @@ function newChannelActions(layer as Object) as Object
 end function
 
 function channelActionText(key as String) as String
-    if key = "guide" then return i18n.text("tv.view.fullGuide")
+    if key = "guide" then return i18n.text("tv.guide.guide")
     if key = "channels" then return i18n.text("tv.player.channels")
     if key = "channelDown" then return i18n.text("tv.player.channelDown")
     return i18n.text("tv.player.channelUp")
