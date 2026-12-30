@@ -47,6 +47,8 @@ sub release(_args = invalid as Dynamic)
     m.image.uri = ""
     if m.download <> invalid then api.cancel(m.download)
     m.download = invalid
+    ' Nobody waits for its file any more.
+    if m.whitening <> invalid then m.whitening.dropped = true
     m.whitening = invalid
     if m.whiteFile <> "" then DeleteFile(m.whiteFile)
     m.whiteFile = ""

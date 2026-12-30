@@ -241,6 +241,30 @@ namespace tests
             m.assertEqual([m.takes().video_codecs, m.takes().max_bitrate], [["hevc"], 9000000])
         end sub
 
+        @it("goes by the limit it knew when the player opens again while the server is away")
+        sub _()
+            node = m.picked()
+            m.limited(9000)
+            node.callFunc("probeHevc", m.limits())
+            m.assertEqual(m.takes().max_bitrate, 9000000)
+            m.ready("c0")
+            node.callFunc("probeVideo", { state: "playing" })
+            node.callFunc("surfClose")
+            for each entry in m.waiting("/api/v2/tv/sessions/grant-c0")
+                tests.scene.answer(entry, {})
+            end for
+            m.switchTo("c1")
+            for i = 1 to 2
+                for each entry in m.limitReads()
+                    tests.scene.fail(entry)
+                end for
+                node.callFunc("probePass", 1000)
+            end for
+            if m.starts("c1") = 0 then node.callFunc("probeHevc", m.limits())
+            node.callFunc("probePass", 2000)
+            m.assertEqual([m.takes("c1").video_codecs, m.takes("c1").max_bitrate], [["hevc"], 9000000])
+        end sub
+
         ' The reads of the viewer's bitrate limit that wait for an answer.
         function limitReads() as Object
             out = []

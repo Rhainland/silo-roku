@@ -141,9 +141,16 @@ namespace tests
             node = m.asked()
             tests.scene.answer(m.startOf("c0"), m.session("c0", "ready", { playback: { video: { codec: "h264" } } }))
             node.callFunc("probeVideo", { state: "playing" })
-            tests.scene.answer(m.beat(node), m.session("c0", "ready", { playback: { video: { codec: "hevc" } } }))
+            hevc = { playback: { video: { codec: "hevc" } } }
+            tests.scene.answer(m.beat(node), m.session("c0", "ready", hevc))
+            ' What Video had was the H.264 before it, which ends.
+            node.callFunc("probeVideo", { state: "finished" })
+            node.callFunc("probePass", 1000)
+            m.stillReady(hevc)
+            m.assertEqual(m.starts(), 0, "the HEVC has not been tried yet")
             node.callFunc("probeVideo", { state: "error" })
-            m.stillReady({ playback: { video: { codec: "hevc" } } })
+            node.callFunc("probePass", 1000)
+            m.stillReady(hevc)
             m.assertEqual(m.takes(), {})
         end sub
 

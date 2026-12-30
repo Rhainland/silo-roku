@@ -105,6 +105,19 @@ namespace tests
             m.assertTrue(m.has(node, "0x3366CCFF"))
         end sub
 
+        @it("is asked for again too when the server could not answer just then")
+        sub _()
+            for each status in [503, 429]
+                logo = "https://cdn.example.org/" + status.ToStr() + ".png"
+                m.plate(logo)
+                tests.scene.refuse(m.downloads().Peek(), status)
+                count = m.downloads().Count()
+                m.plate(logo)
+                m.assertEqual(m.downloads().Count(), count + 1, status.ToStr())
+                tests.scene.refuse(m.downloads().Peek(), 404)
+            end for
+        end sub
+
         @it("does not colour a plate that has gone on to another channel")
         sub _()
             node = m.plate("https://cdn.example.org/a.png")

@@ -42,6 +42,7 @@ namespace theme.tv
     ' The time button and the ruler, then the rows.
     const RULER_TOP = 416
     const RULER_HEIGHT = 44
+    const RULER_LABEL = 256
     const NOW_HEIGHT = 42
     const GRID_TOP = 468
     ' A row: 84 px, its cells 74 px in it; the channel column, then the

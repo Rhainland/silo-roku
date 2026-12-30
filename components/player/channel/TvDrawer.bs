@@ -152,7 +152,7 @@ end sub
 sub refreshRows()
     if m.closed or m.keyboard <> invalid or m.sheet <> invalid then return
     now = tv.time.wallMs()
-    change = tv.onNow.changeAt(m.items, m.first, m.first + DRAWER_ROWS - 1)
+    change = tv.onNow.changeAt(m.items, m.first, m.first + DRAWER_POOL - 1)
     over = change <> invalid and change <= tv.time.serverSeconds(now, m.clock)
     if m.read = invalid and (now - m.readAt >= DRAWER_REFRESH_MS or (over and now - m.readAt >= tv.onNow.REFRESH_FLOOR_MS)) then requestRows(m.offset)
     draw()
@@ -318,7 +318,7 @@ sub onRows(event as Object)
             if m.searchCheck.checking then m.state.text = i18n.text("tv.search.checkingPrograms")
         end if
         ' Focus waits for the rows while the server still looks.
-        if m.keyboard = invalid and not m.searchCheck.checking and (m.focus = "row" or m.focus = "retry")
+        if m.keyboard = invalid and not m.searchCheck.checking and (m.focus = "row" or (m.focus = "retry" and emptyAction() = ""))
             m.focus = "filter"
             if m.query <> "" then m.focus = "clear"
         end if

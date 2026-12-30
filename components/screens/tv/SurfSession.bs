@@ -136,6 +136,7 @@ sub surfStart(channel as Object)
         ' The scheduled player left while its own start was out: that stream
         ' still counts until it is stopped.
         if util.isTrue(channel.unfinished) then m.stream.strayUntil = tv.time.wallMs() + OVERTAKE_MS
+        if m.liveBitrate <> invalid then m.limitBefore = m.liveBitrate
         m.liveBitrate = invalid
         readSkips()
         tuneStream(channel)
@@ -189,7 +190,7 @@ sub tuneStream(channel as Object)
         generation: CreateObject("roDeviceInfo").GetRandomUUID(),
         id: "",
         attempt: invalid,
-        form: { asked: false, hevc: false, takes: {}, pictured: false, leftOut: false, doubt: false },
+        form: { asked: false, given: false, hevc: false, takes: {}, pictured: false, leftOut: false, doubt: false },
         askedAt: invalid,
         startAt: invalid,
         limitAsked: false,
@@ -395,7 +396,7 @@ sub sendStart(now as Double)
         s.cleared = true
         if not hevcKnown(now) then return
         takes = hevcTakes()
-        s.form = { asked: takes.Count() > 0, hevc: takes.Count() > 0, takes: takes, pictured: false, leftOut: s.form.leftOut, doubt: false }
+        s.form = { asked: takes.Count() > 0, given: takes.Count() > 0, hevc: takes.Count() > 0, takes: takes, pictured: false, leftOut: s.form.leftOut, doubt: false }
         replaced = s.gone
         if s.held <> invalid then replaced = s.held.id
         ' A lost answer is asked for again with the very same request.
@@ -586,6 +587,7 @@ sub loadLive(body as Object, now as Double)
     s.seek = invalid
     s.behind = false
     s.wentBack = false
+    hevcLoaded()
     s.loaded = true
     s.lives = false
     s.shown = false

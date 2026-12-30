@@ -141,6 +141,35 @@ namespace tests
             m.assertEqual(m.focusOf(node), "channels 2")
         end sub
 
+        @it("keeps focus on its row when another row comes in above it, and on its channel when that moves")
+        sub _()
+            node = m.page()
+            answer = m.found(0, 2, 2)
+            answer.search_partial = true
+            tests.scene.answer(m.reads().Peek(), answer)
+            for each key in ["right", "down", "right"]
+                node.callFunc("pressKey", key)
+            end for
+            m.assertEqual(m.focusOf(node), "later 1")
+            m.assertTrue(node.callFunc("probeSearchWait", 5000))
+            tests.scene.answer(m.reads().Peek(), m.found(2, 2, 2))
+            m.assertEqual(node.callFunc("probePage").rows.Count(), 3)
+            m.assertEqual(m.focusOf(node), "later 1")
+        end sub
+
+        @it("runs along a row while a key is held, and stops at its end")
+        sub _()
+            node = m.page()
+            tests.scene.answer(m.reads().Peek(), m.found(6, 0, 0))
+            node.callFunc("pressKey", "right")
+            node.callFunc("probeHold", { key: "right", ticks: 3 })
+            m.assertEqual(m.focusOf(node), "channels 4")
+            node.callFunc("probeHold", { key: "right", ticks: 9 })
+            m.assertEqual(m.focusOf(node), "channels 5")
+            node.callFunc("probeHold", { key: "left", ticks: 20 })
+            m.assertEqual(m.focusOf(node), "channels 0", "only a new press goes to the keyboard")
+        end sub
+
         @it("begins anew when its programs changed meanwhile, twice at most")
         sub _()
             node = m.page()

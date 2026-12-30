@@ -4,6 +4,17 @@ function pressKey(key as String) as Boolean
     return handled
 end function
 
+' A held key: the press, ticks fires of the repeat Timer, and the release.
+sub probeHold(held as Object)
+    onKeyEvent(held.key, true)
+    for i = 1 to held.ticks
+        ' However slowly the spec runs, the key is not held for long.
+        m.keyRepeat.since = tv.time.wallMs()
+        onKeyRepeat()
+    end for
+    onKeyEvent(held.key, false)
+end sub
+
 ' text on the keyboard, and the pause after the last letter over.
 function probeType(text as String) as Boolean
     m.keyboard.text = text
@@ -50,6 +61,16 @@ function probeButtons(_args = invalid as Dynamic) as Object
         out.Push([node.group.translation[0], node.group.translation[0] + node.width])
     end for
     return out
+end function
+
+' Whether the button named key shows all of its text.
+function probeWhole(key as String) as Boolean
+    label = m.buttons[key].label
+    given = label.width
+    label.width = 0
+    needs = label.boundingRect().width
+    label.width = given
+    return given = 0 or given >= needs
 end function
 
 ' The cards on screen in the row named key, where they are in the page's clip.
