@@ -48,6 +48,8 @@ import "pkg:/source/tv/player.bs"
 ' generation changes with the channel, and when a pause gives a session up,
 ' so a late answer is never taken for the current one.
 
+' Shorter than playback.jobs.SETTLE_MS.
+const START_ANSWER_MS = 8000
 const BANNER_MS = 9000
 ' How long Up and Down go on from a channel that refused to play.
 const REFUSED_MS = 60000
@@ -278,6 +280,9 @@ function liveHandle(request as Object, operation as String) as Object
         s.starts[s.generation] = count + 1
     end if
     handle.observeField("status", "onLiveAnswer")
+    ' A change of profile waits this long for a start (playback.jobs.SETTLE_MS),
+    ' to stop what it brings.
+    if operation = "start" then request.timeoutMs = START_ANSWER_MS
     request.fence = m.liveFence
     api.send(request, handle)
     return handle
