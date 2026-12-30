@@ -3490,8 +3490,9 @@ the rules in `source/tv/live.bs`.
     one that has shown a picture. An error that Roku puts down to a request that
     failed or timed out says nothing of HEVC either. A channel whose HEVC has
     played before in this player is loaded three times more first.
-  - A limit that can't be read makes the start H.264 without a wait. One that
-    failed while the server was away is asked for again before the start.
+  - While the limit can't be read, the one read before on this page counts. When
+    there was none, the start takes H.264 without a wait. A read that went out
+    or failed while the server was away is sent again before the start.
   - A refused start is handled as any other. While a channel's HEVC rests, the
     server gives H.264 on the same start.
   - Not proven yet: that Roku plays a live HEVC playlist in fMP4 with its sound
