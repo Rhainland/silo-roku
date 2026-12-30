@@ -33,6 +33,8 @@ import "pkg:/source/util/values.bs"
 const HEVC_ANSWER_MS = 2000
 ' HEVC that has played here is loaded again this often before it is given up.
 const HEVC_SHOWN_TRIES = 3
+' Video.errorCode of a request that failed, and of one that got no answer.
+const VIDEO_REQUEST_ERRORS = [-1, -2]
 
 sub hevcInit()
     m.hevcProbe = invalid
@@ -230,17 +232,23 @@ sub hevcPictured()
     form = m.stream.form
     form.pictured = true
     form.doubt = false
+    m.stream.hevcFails = 0
     if form.hevc then m.hevcShown[m.stream.channel.id] = true
 end sub
 
 ' Video failed. True when that may be a Roku that can't play a session's HEVC:
 ' one that has shown no picture, on a channel whose HEVC has shown none here
 ' before, or fails time after time. A source or a server that went away looks
-' the same, so the session is read before it is given up (hevcInDoubt).
+' the same, so the session is read before it is given up (hevcInDoubt). A request
+' that failed says nothing of HEVC.
 function hevcFailed() as Boolean
     s = m.stream
     if not s.form.hevc or s.form.pictured or s.paused or s.waiting or s.id = "" then return false
-    if m.hevcShown.DoesExist(s.channel.id) and (s.trouble = invalid or s.trouble.tries < HEVC_SHOWN_TRIES) then return false
+    if m.liveVideo.state = "error" and util.contains(VIDEO_REQUEST_ERRORS, m.liveVideo.errorCode) then return false
+    if m.hevcShown.DoesExist(s.channel.id)
+        s.hevcFails = s.hevcFails + 1
+        if s.hevcFails <= HEVC_SHOWN_TRIES then return false
+    end if
     s.form.doubt = true
     s.loaded = false
     s.due = 0#

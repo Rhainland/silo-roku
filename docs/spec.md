@@ -3632,8 +3632,9 @@ the rules in `source/tv/live.bs`.
     channel start again as H.264, naming the old session; HEVC is then left out
     until the viewer picks the channel again. A session that is reconnecting,
     has ended or can't be read goes on as after any other failure, and so does
-    one that has shown a picture. A channel whose HEVC has played before in
-    this player is loaded three times more first.
+    one that has shown a picture. An error that Roku puts down to a request that
+    failed or timed out says nothing of HEVC either. A channel whose HEVC has
+    played before in this player is loaded three times more first.
   - When the screen changes to one that shows less than the session's start said,
     the channel starts again with what is true then, naming the old session. A
     paused one keeps its place.
@@ -3964,7 +3965,7 @@ the tune's answer.
   run of short ones, and whose `utc_offsets` cover those times; they show in
   the zone the guide uses. A read that fails is tried again after 20 s, as on
   Apple TV.
-- A session the server ends after a long pause leaves the player for the
+- A scheduled channel's session that the server ends after a long pause leaves the player for the
   guide with the paused-timeout notice, as for a title.
 - Home station cards and external links open the guide and use its normal
   channel controls. The server supplies the channel mode under the active

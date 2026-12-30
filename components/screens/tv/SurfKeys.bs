@@ -293,6 +293,9 @@ sub liveSkip(seconds as Integer)
     if ahead > 0 and target > reach
         target = reach
         if seconds > 0 and not s.paused then target = limits.last
+    else if target > reach
+        ' Roku has read a playlist since, and its end is known again.
+        target = reach
     end if
     endStall()
     s.seek = { target: target, first: limits.first, last: limits.last, toLive: ahead > 0 and target > reach, sent: false }

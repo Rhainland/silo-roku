@@ -63,7 +63,7 @@ namespace tests
             m.assertEqual(m.one("/api/v2/watch/movie-8").request.lane, "prefetch")
             m.watchable("movie-8", ["4218"])
             m.assertEqual(m.trail(), ["start"], "nothing starts before the tune names it")
-            node.callFunc("probeClock", m.endsAt + 1)
+            node.callFunc("probeClock", m.endsAt + 2)
             m.names("prog-2", "4218", "movie-8", m.endsAt, m.endsAt + 1800)
             m.assertEqual(m.trail(), ["start", "stop s-1"])
             m.stopped()
@@ -77,7 +77,7 @@ namespace tests
                 node = m.airing()
                 node.callFunc("probeClock", m.endsAt - 6)
                 if other <> "late" then m.watchable("movie-8", ["4218"])
-                answered = 1
+                answered = 2
                 if other = "old" then answered = 25
                 node.callFunc("probeClock", m.endsAt + answered)
                 named = { program: "prog-2", file: "4218", item: "movie-8", s: m.endsAt }

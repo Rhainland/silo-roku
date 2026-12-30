@@ -51,12 +51,23 @@ namespace tv.onNow
         return earliest
     end function
 
-    ' Whether the view is read again now: change is changeAt's answer,
-    ' nowSeconds the server's time, readMs when the last read was sent and
-    ' nowMs this device's clock.
-    function refreshDue(change as Dynamic, currentSeconds as Integer, readMs as Double, nowMs as Double) as Boolean
+    ' Whether one of the items first to last has nothing on and nothing to come,
+    ' so that only a read tells when that changes.
+    function anyIdle(items as Object, first as Integer, last as Integer) as Boolean
+        if last > items.Count() - 1 then last = items.Count() - 1
+        for i = first to last
+            if items[i].on = invalid and items[i].next = invalid then return true
+        end for
+        return false
+    end function
+
+    ' Whether the view is read again now: change is changeAt's answer, idle
+    ' anyIdle's, nowSeconds the server's time, readMs when the last read was
+    ' sent and nowMs this device's clock.
+    function refreshDue(change as Dynamic, idle as Boolean, currentSeconds as Integer, readMs as Double, nowMs as Double) as Boolean
         waited = nowMs - readMs
-        if change = invalid then return waited >= IDLE_REFRESH_MS
+        if (change = invalid or idle) and waited >= IDLE_REFRESH_MS then return true
+        if change = invalid then return false
         return currentSeconds >= change and waited >= REFRESH_FLOOR_MS
     end function
 

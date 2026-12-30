@@ -65,17 +65,24 @@ namespace tests
         @it("reads again once a program has ended, at most every twenty seconds")
         sub _()
             t = tests.tvData.start()
-            m.assertFalse(tv.onNow.refreshDue(t + 60, t + 59, 0#, 100000#), "not before the end")
-            m.assertTrue(tv.onNow.refreshDue(t + 60, t + 60, 0#, 100000#))
-            m.assertFalse(tv.onNow.refreshDue(t + 60, t + 61, 90000#, 100000#), "a read ten seconds ago")
-            m.assertTrue(tv.onNow.refreshDue(t + 60, t + 61, 80000#, 100000#))
+            m.assertFalse(tv.onNow.refreshDue(t + 60, false, t + 59, 0#, 100000#), "not before the end")
+            m.assertTrue(tv.onNow.refreshDue(t + 60, false, t + 60, 0#, 100000#))
+            m.assertFalse(tv.onNow.refreshDue(t + 60, false, t + 61, 90000#, 100000#), "a read ten seconds ago")
+            m.assertTrue(tv.onNow.refreshDue(t + 60, false, t + 61, 80000#, 100000#))
         end sub
 
         @it("reads cards that name no instant again every five minutes")
         sub _()
             t = tests.tvData.start()
-            m.assertFalse(tv.onNow.refreshDue(invalid, t, 0#, 299999#))
-            m.assertTrue(tv.onNow.refreshDue(invalid, t, 0#, 300000#))
+            m.assertFalse(tv.onNow.refreshDue(invalid, true, t, 0#, 299999#))
+            m.assertTrue(tv.onNow.refreshDue(invalid, true, t, 0#, 300000#))
+            ' Also beside one whose program goes on for hours.
+            list = [tests.tvData.offItem("q", "9"), tests.tvData.offItem("r", "10")]
+            m.assertTrue(tv.onNow.anyIdle(list, 0, 11))
+            list[0].next = { s: t + 7200 }
+            m.assertFalse(tv.onNow.anyIdle(list, 0, 0))
+            m.assertTrue(tv.onNow.refreshDue(t + 7200, true, t, 0#, 300000#))
+            m.assertFalse(tv.onNow.refreshDue(t + 7200, false, t, 0#, 300000#))
         end sub
 
         @describe("a card")

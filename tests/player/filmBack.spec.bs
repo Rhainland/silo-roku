@@ -259,7 +259,8 @@ namespace tests
             node = m.starting({ party: { roomId: "room-1", revision: 1, fileId: "4217" } })
             m.fails()
             node.callFunc("probeRoomCloses")
-            m.assertTrue(m.heldFor(node) > 30000, "until the last repeat")
+            waited = m.heldFor(node)
+            m.assertTrue(waited > 30000 and waited < 60000, "until the last repeat " + waited.ToStr())
         end sub
     end class
 end namespace

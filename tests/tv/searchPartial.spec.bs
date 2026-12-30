@@ -95,6 +95,8 @@ namespace tests
                 node.callFunc("probeSearchWait", 1500)
                 tests.scene.fail(m.one(path))
                 m.assertEqual(node.callFunc("probeView").status.message, "Checking program titles…", view)
+                m.assertTrue(node.callFunc("probeSearchWait", 5000), view + ": it asks again")
+                tests.scene.answer(m.one(path), m.found(view, 0, true))
                 node.callFunc("onHide")
                 m.assertFalse(node.callFunc("probeSearchWait", 1500), view)
             end for
