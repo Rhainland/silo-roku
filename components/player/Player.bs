@@ -613,7 +613,7 @@ sub onShow(event as Object)
         showLocalError({ title: "Nothing to play", message: "No title was chosen." }, false)
         return
     end if
-    loadWatch(event.firstWatch)
+    loadWatch()
     ' A phone's profile handoff (docs/silocontrol.md section 4.2).
     if util.isObject(params) and util.text(params.profileName) <> ""
         line = "Playing as " + params.profileName
@@ -680,7 +680,7 @@ end function
 ' --- Starting -------------------------------------------------------------------
 
 ' GET /api/v2/watch/{id}: the file, its audio tracks, and the saved position.
-sub loadWatch(firstWatch = invalid as Dynamic)
+sub loadWatch()
     hideError()
     view = api.session.current()
     if view = invalid or view.status <> "signed_in" or not util.isObject(view.profile)
@@ -688,16 +688,10 @@ sub loadWatch(firstWatch = invalid as Dynamic)
         return
     end if
     m.flags.starting = true
-    if firstWatch = invalid
-        m.requests[api.send(nav.player.watchRequest(m.itemId), handleFor("onWatch"))] = "watch"
-    else
-        m.requests[firstWatch.requestId] = "watch"
-        ' A result already on the handle won't notify a new observer.
-        if firstWatch.status = "" then firstWatch.observeField("status", "onWatch")
-    end if
+    handle = handleFor("onWatch")
+    m.requests[api.send({ path: "/api/v2/watch/" + api.request.escape(m.itemId), auth: "profile" }, handle)] = "watch"
     loadPreferences()
     refreshChrome()
-    if firstWatch <> invalid and firstWatch.status <> "" and m.requests.DoesExist(firstWatch.requestId) then watchRead(firstWatch)
 end sub
 
 ' The profile's playback preferences, once per session and in parallel with

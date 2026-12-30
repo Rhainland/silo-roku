@@ -52,7 +52,7 @@ namespace tests
             read = tests.scene.last("/api/v2/home/layout")
             m.assertNotInvalid(read)
             m.assertInvalid(m.sectionsRead())
-            m.assertEqual([read.request.query.include_items, read.request.query.item_limit], [2, 20])
+            m.assertEqual([read.request.query.include_items, read.request.query.item_limit], [4, 20])
             sections = []
             layout = { sections: [], included_sections: [] }
             for i = 1 to 80
@@ -79,19 +79,13 @@ namespace tests
             m.assertEqual(list.content.getChildCount(), catalog.rows.MAX_ROWS)
             m.assertEqual(list.content.getChild(0).getChild(0).id, "movie:m1")
             m.assertInvalid(tests.scene.last("/api/v2/home/sections/r5/items"))
-            for i = 3 to 4
-                ahead = tests.scene.last("/api/v2/home/sections/r" + i.ToStr() + "/items")
-                m.assertEqual(ahead.request.lane, "prefetch")
-                if i = 3
-                    list.rowItemFocused = [1, 0]
-                    visible = tests.scene.last(ahead.request.path)
-                    m.assertEqual(visible.request.requestId, ahead.request.requestId)
-                    m.assertEqual(visible.request.lane, "interactive")
-                end if
-                tests.scene.answer(ahead, sections[i - 1])
-            end for
+            list.rowItemFocused = [1, 0]
             fifth = tests.scene.last("/api/v2/home/sections/r5/items")
             m.assertEqual([fifth.request.lane, fifth.request.query.item_limit], ["prefetch", 20])
+            ' The viewer gets there first: the same request goes on, sooner.
+            list.rowItemFocused = [3, 0]
+            visible = tests.scene.last(fifth.request.path)
+            m.assertEqual([visible.request.requestId, visible.request.lane], [fifth.request.requestId, "interactive"])
             tests.scene.answer(fifth, sections[4])
             m.assertEqual(list.content.getChild(4).getChild(0).id, "movie:m81")
             m.assertEqual(rows.callFunc("focusKey").row, "r2")

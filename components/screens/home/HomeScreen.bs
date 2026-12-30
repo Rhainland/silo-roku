@@ -63,7 +63,7 @@ sub onShow(event as Object)
         lowTier = platform.current().memory.tier = "low"
         m.hero.lowTier = lowTier
         m.rows.owner = m.top.owner
-        m.source = { surface: "home", lowTier: lowTier, tvOwner: homeWatchOwner(), restoring: event.restore <> invalid }
+        m.source = { surface: "home", lowTier: lowTier, tvOwner: homeWatchOwner() }
         m.revision = personalRevision()
         m.metadataRev = metadataRevision()
         m.rows.callFunc("load", m.source)

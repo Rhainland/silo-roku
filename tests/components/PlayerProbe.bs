@@ -966,7 +966,7 @@ sub shuffleForget(id as String)
 end sub
 
 ' The intent the next item would read, recorded instead of read.
-sub loadWatch(_firstWatch = invalid as Dynamic)
+sub loadWatch()
     m.probeWanted = m.wanted
 end sub
 

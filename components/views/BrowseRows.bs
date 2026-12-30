@@ -266,11 +266,7 @@ function layoutRequest() as Object
     end if
     if m.source.surface = "library" then return catalog.rowLimit.capped(catalog.request.librarySections(util.text(m.source.libraryId), m.lowTier), m.limits.sections)
     if m.source.dev <> invalid or util.isTrue(m.limits.legacy) then return catalog.rowLimit.capped(catalog.request.homeSections(m.lowTier), m.limits.sections)
-    ' Map only the visible rows before showing a new page. plan() fetches
-    ' the next two on the prefetch lane. Quiet refreshes can bundle all four.
-    included = m.limits.included
-    if m.content = invalid and not util.isTrue(m.source.restoring) and included > catalog.rows.VISIBLE_ROWS then included = catalog.rows.VISIBLE_ROWS
-    return catalog.request.homeLayout(m.lowTier, included, m.limits.row)
+    return catalog.request.homeLayout(m.lowTier, m.limits.included, m.limits.row)
 end function
 
 sub send(request as Object, entry as Object, lane as String)

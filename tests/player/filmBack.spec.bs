@@ -75,25 +75,6 @@ namespace tests
             return waited
         end function
 
-        @describe("reading the film while the player is built")
-
-        @it("takes a watch error that arrived before onShow without sending a second read")
-        sub _()
-            theme.install()
-            tests.scene.reset()
-            m.top.callFunc("sceneSession", m.viewer())
-            handle = CreateObject("roSGNode", "RequestHandle")
-            handle.requestId = "early"
-            tests.scene.refuse({ handle: handle }, 404)
-            node = CreateObject("roSGNode", "FilmPlayerProbe")
-            node.owner = "player-1"
-            node.entry = { id: node.owner, route: nav.route.PLAYER, params: { itemId: "movie-7" } }
-            m.top.appendChild(node)
-            node.callFunc("onShow", { first: true, firstWatch: handle })
-            m.assertTrue(node.callFunc("probePlay").error)
-            m.assertInvalid(tests.scene.last("/api/v2/watch/movie-7"))
-        end sub
-
         @describe("a film started from a phone while a channel closes")
 
         ' How many starts the player handed to ApiTask.

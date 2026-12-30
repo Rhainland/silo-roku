@@ -9,8 +9,9 @@
         <!-- One request (source/api/request.bs) or session operation
              (source/auth/coordinator.bs) with its requestId; each set queues one. -->
         <field id="request" type="assocarray" alwaysNotify="true" />
-        <!-- { owner } or { requestId }: cancels interactive and prefetch requests. -->
+        <!-- The requestId of a prefetch whose row is now on screen: it takes interactive priority. -->
         <field id="showPrefetch" type="string" alwaysNotify="true" />
+        <!-- { owner } or { requestId }: cancels interactive and prefetch requests. -->
         <field id="cancel" type="assocarray" alwaysNotify="true" />
         <!-- { maxConcurrent }: the transfer limit. Debug builds also take baseUrl. -->
         <field id="config" type="assocarray" alwaysNotify="true" />
