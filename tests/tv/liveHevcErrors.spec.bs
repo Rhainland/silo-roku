@@ -98,6 +98,39 @@ namespace tests
             end for
         end sub
 
+        @it("that is a failed request keeps HEVC, whatever has played before")
+        sub _()
+            for each code in [-1, -2]
+                node = m.asked()
+                m.ready("c0")
+                node.callFunc("probeVideo", { state: "error", errorCode: code })
+                node.callFunc("probePass", 1000)
+                m.stillReady()
+                m.assertEqual(m.starts(), 0, code.ToStr())
+                view = node.callFunc("probeVideo", { state: "playing", errorCode: 0 })
+                m.assertEqual([view.playing, view.failed], [true, false], code.ToStr())
+            end for
+        end sub
+
+        @it("counts only HEVC that failed, not a server that was away meanwhile")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            node.callFunc("probeVideo", { state: "playing" })
+            tests.scene.answer(m.beat(node), m.session("c0", "ended", { end_reason: "upstream_lost" }))
+            node.callFunc("probeVideo", { state: "finished" })
+            node.callFunc("probePass", 1000)
+            for i = 1 to 4
+                m.refuseWith(m.probed(), 503, "unavailable")
+                node.callFunc("probePass", 60000)
+            end for
+            tests.scene.answer(m.probed(), m.session("c0", "ready", { id: "again" }))
+            node.callFunc("probeVideo", { state: "error", errorCode: -5 })
+            node.callFunc("probePass", 60000)
+            tests.scene.answer(m.one("/api/v2/tv/sessions/again"), m.session("c0", "ready", { id: "again" }))
+            m.assertEqual(m.starts(), 0, "the same HEVC is loaded again")
+        end sub
+
         @it("on a channel whose HEVC has played here loads it again, and gives it up only when that keeps failing")
         sub _()
             node = m.asked()
