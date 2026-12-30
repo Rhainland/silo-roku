@@ -191,7 +191,7 @@ end function
 ' ms pass for the live player, and its Timers fire.
 function probePass(ms as Integer) as Object
     s = m.stream
-    for each at in ["due", "beatAt", "loadedAt", "darkAt", "openedAt", "hideAt", "ownUntil", "stalledAt", "askedAt"]
+    for each at in ["due", "beatAt", "loadedAt", "darkAt", "openedAt", "hideAt", "ownUntil", "stalledAt", "askedAt", "startAt"]
         if s[at] <> invalid then s[at] = s[at] - ms
     end for
     if s.held <> invalid then s.held.beatAt = s.held.beatAt - ms

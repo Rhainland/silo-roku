@@ -3481,9 +3481,16 @@ the rules in `source/tv/live.bs`.
   green over HLS), and the viewer's `playback.max_bitrate_kbps`.
   `LiveHevcTask` probes for each start. A start waits at most 2 s for the probe
   and the limit, then takes H.264. A start sent again is the very same.
-  - A Video error before the session's first picture starts the channel again as
-    H.264, naming the old session, and HEVC is left out until the viewer picks
-    the channel again. A session that has shown a picture keeps its form.
+  - A Video error, an end, or 30 s of buffering before the session's first
+    picture can mean that Roku can't play the channel's HEVC. The session is
+    read first. Only when it is ready, and its player is given HEVC, does the
+    channel start again as H.264, naming the old session; HEVC is then left out
+    until the viewer picks the channel again. A session that is reconnecting,
+    has ended or can't be read goes on as after any other failure, and so does
+    one that has shown a picture. A channel whose HEVC has played before in
+    this player is loaded three times more first.
+  - A limit that can't be read makes the start H.264 without a wait. One that
+    failed while the server was away is asked for again before the start.
   - A refused start is handled as any other. While a channel's HEVC rests, the
     server gives H.264 on the same start.
   - Not proven yet: that Roku plays a live HEVC playlist in fMP4 with its sound

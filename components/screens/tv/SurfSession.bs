@@ -133,8 +133,10 @@ sub tuneStream(channel as Object)
         generation: CreateObject("roDeviceInfo").GetRandomUUID(),
         id: "",
         attempt: invalid,
-        form: { hevc: false, pictured: false, leftOut: false },
+        form: { hevc: false, pictured: false, leftOut: false, doubt: false },
         askedAt: invalid,
+        startAt: invalid,
+        limitAsked: false,
         openedAt: invalid,
         due: 0#,
         beatAt: 0#,
@@ -308,7 +310,7 @@ sub sendStart(now as Double)
     if s.attempt = invalid
         if not hevcKnown(now) then return
         takes = hevcTakes()
-        s.form = { hevc: takes.Count() > 0, pictured: false, leftOut: s.form.leftOut }
+        s.form = { hevc: takes.Count() > 0, pictured: false, leftOut: s.form.leftOut, doubt: false }
         replaced = s.gone
         if s.held <> invalid then replaced = s.held.id
         ' A lost answer is asked for again with the very same request.
@@ -392,7 +394,10 @@ sub liveSession(body as Object, now as Double)
     s.shift = s.window > 0
     s.due = now + 1000
     s.waiting = body.state = "reconnecting"
+    hevcGiven(body)
     if body.state <> "ready"
+        ' Nor is this Roku's doing.
+        s.form.doubt = false
         ' Starting, or the source is being dialled again. Read on; what is
         ' buffered goes on playing.
         if not s.playing then s.show = true
@@ -404,6 +409,7 @@ sub liveSession(body as Object, now as Double)
     s.home = true
     s.held = invalid
     s.gone = ""
+    if hevcInDoubt() then return
     beat = 15
     if util.isNumber(body.heartbeat_interval_seconds) and body.heartbeat_interval_seconds > 0 then beat = body.heartbeat_interval_seconds
     s.due = now + beat * 1000
@@ -455,6 +461,8 @@ end sub
 
 sub liveRefused(operation as String, result as Object, now as Double)
     s = m.stream
+    ' The server is away, or the session is: that explains the failure.
+    s.form.doubt = false
     if tv.api.failureOf(result) = "disabled"
         turnedOff()
         return
@@ -578,6 +586,8 @@ sub sleepLive(reason as String)
         id: "",
         attempt: invalid,
         askedAt: invalid,
+        startAt: invalid,
+        limitAsked: false,
         openedAt: invalid,
         trouble: invalid,
         final: invalid,
@@ -799,7 +809,7 @@ sub onLiveState()
         s.resumePaused = false
         s.seen = true
         s.shown = true
-        if s.loaded then s.form.pictured = true
+        if s.loaded then hevcPictured()
         s.played = true
         s.moving = false
         s.resumed = false
