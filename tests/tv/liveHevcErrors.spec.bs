@@ -112,6 +112,41 @@ namespace tests
             end for
         end sub
 
+        @it("is not settled by a heartbeat from before it")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            before = m.beat(node)
+            node.callFunc("probeVideo", { state: "error" })
+            tests.scene.answer(before, m.session("c0", "ready"))
+            m.assertEqual(m.starts(), 0, "the source may have gone away since")
+            m.stillReady()
+            m.assertEqual(m.takes(), {})
+        end sub
+
+        @it("waits with the read for as long as the server asked")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            m.refuseWith(m.beat(node), 503, "unavailable", invalid, 60)
+            node.callFunc("probeVideo", { state: "error" })
+            m.assertEqual(m.waiting("/api/v2/tv/sessions/grant-c0"), [])
+            node.callFunc("probePass", 60000)
+            m.stillReady()
+            m.assertEqual(m.takes(), {})
+        end sub
+
+        @it("gives up HEVC that the server changed to while the channel ran")
+        sub _()
+            node = m.asked()
+            tests.scene.answer(m.startOf("c0"), m.session("c0", "ready", { playback: { video: { codec: "h264" } } }))
+            node.callFunc("probeVideo", { state: "playing" })
+            tests.scene.answer(m.beat(node), m.session("c0", "ready", { playback: { video: { codec: "hevc" } } }))
+            node.callFunc("probeVideo", { state: "error" })
+            m.stillReady({ playback: { video: { codec: "hevc" } } })
+            m.assertEqual(m.takes(), {})
+        end sub
+
         @it("counts only HEVC that failed, not a server that was away meanwhile")
         sub _()
             node = m.asked()

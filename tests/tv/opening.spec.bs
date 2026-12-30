@@ -154,6 +154,14 @@ namespace tests
             m.assertEqual(node.callFunc("focusKey").content.visit.view, "onNow")
         end sub
 
+        @it("keeps the search of a page opened from Home when it is rebuilt")
+        sub _()
+            restore = { zone: "content", content: { visit: { view: "onNow", filter: { collectionId: "", favoritesOnly: true, q: "news" } } } }
+            m.opened("guide", restore)
+            query = m.one("/api/v2/tv/on-now").request.query
+            m.assertEqual([query.q, query.favorites_only], ["news", true])
+        end sub
+
         @describe("the tab")
 
         ' Back onto the tab, once the server offers it.

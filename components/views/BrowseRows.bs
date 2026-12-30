@@ -678,17 +678,7 @@ end function
 ' Loads and drops row items around focus (catalog.rows.plan). A whole
 ' request's rows stay; stale ones are read again (loadRow).
 sub plan()
-    focus = focusGoal().row
-    ' Keep the original transfer when a viewer reaches a still-loading row.
-    for each entry in m.pending
-        if entry.kind = "row" and entry.layout = m.layout and entry.prefetch = true
-            if catalog.rows.lane(rowIndexOf(entry.key), focus) = "interactive"
-                entry.prefetch = false
-                api.showPrefetch(entry.handle)
-            end if
-        end if
-    end for
-    decision = catalog.rows.plan(m.rows, focus, nowSeconds())
+    decision = catalog.rows.plan(m.rows, focusGoal().row, nowSeconds())
     if wholeRows() then decision.drop = []
     for each index in decision.drop
         dropRow(index)
@@ -719,7 +709,7 @@ sub loadRow(index as Integer, refreshArt as Boolean)
         if m.source.surface <> "library" then limit = m.limits.row
         request = rowRequest(record.key, limit)
     end if
-    send(request, { kind: "row", key: record.key, refresh: refreshArt, layout: m.layout, limited: limit > 0, prefetch: lane = "prefetch" }, lane)
+    send(request, { kind: "row", key: record.key, refresh: refreshArt, layout: m.layout, limited: limit > 0 }, lane)
 end sub
 
 ' The request for one Home or library row's items.

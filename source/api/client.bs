@@ -23,11 +23,6 @@ namespace api
         return m.top.getScene().callFunc("apiSend", req, handle)
     end function
 
-    ' A prefetched row has come on screen. Keep its handle and deadline.
-    sub showPrefetch(handle as Object)
-        m.top.getScene().callFunc("apiShowPrefetch", handle.requestId)
-    end sub
-
     ' Drops interest in one request, cancelling it unless it is on the playback lane.
     sub cancel(handle as Object)
         m.top.getScene().callFunc("apiCancel", handle.requestId)

@@ -43,6 +43,7 @@ sub hevcInit()
     m.hevcScreen = ""
     m.liveBitrate = invalid
     m.bitrateRead = invalid
+    m.bitrateAt = 0#
     m.hevcShown = {}
 end sub
 
@@ -95,6 +96,7 @@ end sub
 
 sub readLiveBitrate()
     m.bitrateRead = api.newHandle(m.top.owner)
+    m.bitrateAt = tv.time.wallMs()
     m.bitrateRead.observeField("status", "onLiveBitrate")
     request = playback.preferences.maxBitrateRequest()
     request.fence = m.liveFence
@@ -168,7 +170,7 @@ sub hevcAnew()
     s.id = ""
     s.loaded = false
     s.waiting = false
-    s.due = 0#
+    s.due = liveSoonest()
     m.liveVideo.control = "stop"
     ' A heartbeat of it can still be out.
     m.liveRequest = invalid
@@ -192,6 +194,12 @@ function hevcKnown(now as Double) as Boolean
     if not hevcWanted() then return true
     s = m.stream
     if hevcScreen() <> m.hevcScreen then s.askedAt = invalid
+    if m.bitrateRead <> invalid and m.bitrateAt < s.missedAt
+        ' It was sent into an outage that is over.
+        m.bitrateRead.unobserveField("status")
+        m.bitrateRead = invalid
+        readLiveBitrate()
+    end if
     if s.startAt = invalid
         s.startAt = now
         s.limitAsked = m.bitrateRead <> invalid or s.askedAt = invalid
@@ -222,9 +230,12 @@ end function
 ' web's isHevc. Without a word of it, what the start asked for counts.
 sub hevcGiven(body as Object)
     form = m.stream.form
-    if not form.hevc or not util.isObject(body.playback) or not util.isObject(body.playback.video) then return
+    if not form.asked or not util.isObject(body.playback) or not util.isObject(body.playback.video) then return
     codec = util.text(body.playback.video.codec)
-    if codec <> "" and codec <> "hevc" then form.hevc = false
+    if codec = "" or (codec = "hevc") = form.hevc then return
+    ' A session can change from one to the other while it runs.
+    form.hevc = not form.hevc
+    form.pictured = false
 end sub
 
 ' Video shows a picture of the session.
@@ -251,9 +262,10 @@ function hevcFailed() as Boolean
     end if
     s.form.doubt = true
     s.loaded = false
-    s.due = 0#
+    s.due = liveSoonest()
     m.liveVideo.control = "stop"
-    ' What is out by now was sent before the failure, and is an answer too.
+    ' What is out by now can have been answered before the source went away.
+    m.liveRequest = invalid
     onLiveTimer()
     return true
 end function
@@ -269,6 +281,12 @@ function hevcInDoubt() as Boolean
     hevcAnew()
     onLiveTimer()
     return true
+end function
+
+' The next request goes out at once, unless the server asked for a wait.
+function liveSoonest() as Double
+    if m.stream.trouble = invalid then return 0#
+    return m.stream.trouble.notBefore
 end function
 
 ' No start will replace that session any more.

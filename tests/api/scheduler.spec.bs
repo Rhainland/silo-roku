@@ -48,17 +48,6 @@ namespace tests
             m.assertEqual(m.submitAll(state, ["a", "b", "c", "d", "e", "f"], "prefetch", 0), ["start a", "start b", "start c", "start d", "start e"])
         end sub
 
-        @it("gives a newly visible row interactive priority and keeps the playback slot free")
-        sub _()
-            state = api.scheduler.create({ maxConcurrent: 2 })
-            m.submitAll(state, ["busy"], "interactive", 0)
-            m.submitAll(state, ["later", "visible"], "prefetch", 1)
-            m.assertEqual(api.scheduler.showPrefetch(state, "visible", 2), [])
-            m.assertEqual(m.summary(api.scheduler.finish(state, "busy", 3)), ["deliver busy", "start visible"])
-            m.assertEqual(m.summary(api.scheduler.setShedding(state, true, 4)), ["cancel later queued shed"])
-            m.assertEqual(m.summary(api.scheduler.finish(state, "visible", 5)), ["deliver visible"])
-        end sub
-
         @it("lets the playback lane use every slot")
         sub _()
             state = api.scheduler.create()

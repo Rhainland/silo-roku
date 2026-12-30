@@ -53,7 +53,7 @@ sub init()
     m.debounce = m.top.findNode("debounce")
     m.debounce.observeField("fire", "commitText")
     m.check = newSearchCheck("onAgain")
-    m.strings = m.global.strings
+    m.strings = i18n.table()
     m.read = invalid
     m.closed = false
     m.everywhere = false

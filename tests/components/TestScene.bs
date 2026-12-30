@@ -35,12 +35,6 @@ function navOwnerOpen(owner as String) as Boolean
     return true
 end function
 
-sub apiShowPrefetch(requestId as String)
-    for each entry in m.log.sent
-        if entry.request.requestId = requestId then entry.request.lane = "interactive"
-    end for
-end sub
-
 sub apiCancel(requestId as String)
     m.log.cancelled.Push(requestId)
 end sub

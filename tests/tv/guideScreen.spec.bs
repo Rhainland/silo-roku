@@ -179,6 +179,21 @@ namespace tests
             zone = { kind: "table", entries: [{ from: first, offset: 20700 }] }
             clock24 = CreateObject("roDeviceInfo").GetClockFormat() = "24h"
             m.assertTrue(Instr(1, view.time, tv.time.rangeText(zone, first, first + 1800, clock24, strings)) > 0, view.time)
+            ' Another list of channels says the same zone: the view stays put.
+            node.callFunc("pressKey", "right")
+            node.callFunc("pressKey", "fastforward")
+            before = node.callFunc("probeView")
+            node.callFunc("probeFilter", "favorites")
+            tests.scene.answer(m.one("/api/v2/tv/channels"), m.lineupBody(2))
+            for each read in m.waiting("/api/v2/tv/guide")
+                page = m.pageBody(read.request, 0, 1)
+                page.timezone = "Asia/Kathmandu"
+                page.utc_offsets = [{ from: read.request.query.start, utc_offset_seconds: 20700 }]
+                tests.scene.answer(read, page)
+            end for
+            after = node.callFunc("probeView")
+            m.assertEqual(after.viewStart, before.viewStart)
+            m.assertTrue(after.focusAt >= after.viewStart)
         end sub
 
         @it("says so when the profile has no channels, and offers Retry when the lineup cannot be read")

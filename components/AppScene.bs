@@ -106,10 +106,6 @@ sub supersede(request as Object)
     if handle <> invalid then api.router.deliver(handle, api.response.failure(request, "cancelled", "superseded"))
 end sub
 
-sub apiShowPrefetch(requestId as String)
-    setApiField("showPrefetch", requestId)
-end sub
-
 ' One still waiting in its line never reached ApiTask.
 sub apiCancel(requestId as String)
     api.router.take(m.apiRouter, requestId)

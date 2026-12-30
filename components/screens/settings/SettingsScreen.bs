@@ -109,7 +109,7 @@ sub init()
     m.themeOffered = false
     m.themeObserved = false
     i18n.install()
-    m.copy = m.global.strings
+    m.copy = i18n.table()
     styleLabel("heading", theme.textStyle.SETTINGS_TITLE, theme.color.TEXT).text = i18n.text("settings.title")
     styleLabel("paneTitle", theme.textStyle.SETTINGS_PANE_TITLE, theme.color.TEXT)
     styleLabel("description", theme.textStyle.SETTINGS_BODY, DETAIL_COLOR)

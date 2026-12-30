@@ -1108,8 +1108,7 @@ their existing HD/FHD assets.
     Roku's 2 MiB decoded response budget. When
     `GET /api/v2/home/capabilities` advertises `include_items_max`, the
     layout request asks for up to four initial rows via `include_items`,
-    bounded by `include_items_max`. A row's cards that load ahead take
-    interactive priority once the row is on screen. When `include_items_max` is absent, or
+    bounded by `include_items_max`. When `include_items_max` is absent, or
     the capability read fails or takes over 3 seconds, Home requests the
     layout without included cards. If a layout response with included cards
     exceeds the 2 MiB decoded response budget or returns 422 for unknown

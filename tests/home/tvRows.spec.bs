@@ -601,8 +601,17 @@ namespace tests
             m.assertEqual([content.getChild(0).sectionType, content.getChild(0).getChild(0).caption], ["tvOnNow", "First Light"])
         end sub
 
+        @it("asks for them when the app knows of them already, whatever the next answer is")
+        sub _()
+            m.opened()
+            tv.ui.setAvailable(tv.ui.currentKey(), true, true, true)
+            m.opened()
+            m.assertNotInvalid(tests.scene.last("/api/v2/tv/home-rows"))
+        end sub
+
         @it("does not fetch a shelf when the server omits discovery support")
         sub _()
+            tv.ui.setAvailable("https://media.example.com|a|p-1", false, false)
             m.opened()
             tests.scene.answer(tests.scene.last("/api/v2/tv/capabilities"), { state: "available", allowed: true })
             m.assertInvalid(tests.scene.last("/api/v2/tv/home-rows"))

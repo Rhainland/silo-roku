@@ -82,13 +82,9 @@ namespace tests
             list.rowItemFocused = [1, 0]
             fifth = tests.scene.last("/api/v2/home/sections/r5/items")
             m.assertEqual([fifth.request.lane, fifth.request.query.item_limit], ["prefetch", 20])
-            ' The viewer gets there first: the same request goes on, sooner.
-            list.rowItemFocused = [3, 0]
-            visible = tests.scene.last(fifth.request.path)
-            m.assertEqual([visible.request.requestId, visible.request.lane], [fifth.request.requestId, "interactive"])
             tests.scene.answer(fifth, sections[4])
             m.assertEqual(list.content.getChild(4).getChild(0).id, "movie:m81")
-            m.assertEqual(rows.callFunc("focusKey").row, "r4")
+            m.assertEqual(rows.callFunc("focusKey").row, "r2")
             list.rowItemFocused = [4, 9]
             probe.callFunc("refreshRows")
             tests.scene.answer(tests.scene.last(read.request.path), layout)

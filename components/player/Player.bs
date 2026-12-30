@@ -3275,7 +3275,7 @@ end sub
 function optionsWords() as Object
     if m.optionsCopy = invalid
         i18n.install()
-        m.optionsCopy = playback.options.words(m.global.strings)
+        m.optionsCopy = playback.options.words(i18n.table())
     end if
     return m.optionsCopy
 end function
