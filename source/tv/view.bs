@@ -163,12 +163,12 @@ namespace tv.view
     end function
 
     ' "Up next · 9:00 PM · News" for the cell after a program, or "" when it
-    ' holds none. sum is that program's summary, invalid without one.
+    ' holds none; a run of short ones is named as its cell is. sum is that program's summary, invalid without one.
     function nextLine(following as Dynamic, sum as Dynamic, clock as Object, strings as Object) as String
-        if not util.isObject(following) or following.p = invalid or isUnlisted(following) then return ""
-        title = following.p.title
+        if not util.isObject(following) or tv.guide.isEmpty(following) or isUnlisted(following) then return ""
+        title = cellTitle(following, strings)
         if sum <> invalid and sum.heading <> "" then title = sum.heading
-        return i18n.format(i18n.lookup(strings, "tv.onNow.next"), { time: tv.time.clockText(clock.shown, following.p.s, clock.clock24, strings), title: title })
+        return i18n.format(i18n.lookup(strings, "tv.onNow.next"), { time: tv.time.clockText(clock.shown, cellSpan(following).s, clock.clock24, strings), title: title })
     end function
 
     function isUnlisted(cell as Dynamic) as Boolean

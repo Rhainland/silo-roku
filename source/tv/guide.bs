@@ -363,7 +363,7 @@ namespace tv.guide
         out.now = current
         for i = index + 1 to cells.Count() - 1
             if not isEmpty(cells[i])
-                if cells[i].p <> invalid then out.next = cells[i]
+                out.next = cells[i]
                 exit for
             end if
         end for
