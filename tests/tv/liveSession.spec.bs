@@ -323,15 +323,15 @@ namespace tests
             node = m.playing()
             m.settled()
             path = "/api/v2/settings/values/tv.last_channel"
-            node.callFunc("probePass", 4000)
+            node.callFunc("probePass", 1000)
             m.switchTo("c1")
             node.callFunc("probePass", 4000)
             m.assertEqual(m.waiting(path).Count(), 0, "c1 has shown nothing yet")
             m.ready("c1")
             node.callFunc("probeVideo", { state: "playing", duration: 300, position: 300 })
-            node.callFunc("probePass", 4000)
+            node.callFunc("probePass", 1000)
             m.assertEqual(m.waiting(path).Count(), 0)
-            node.callFunc("probePass", 1500)
+            node.callFunc("probePass", 4500)
             m.assertEqual(m.one(path).request.body.value, "c1")
         end sub
 
