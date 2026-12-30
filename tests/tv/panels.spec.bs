@@ -28,7 +28,7 @@ namespace tests
             out = []
             for each row in m.sheet.findNode("list").getChildren(-1, 0)
                 for each node in row.getChildren(-1, 0)
-                    if row.visible and node.subtype() = "Label" and node.visible and node.text = "History" then out.Push(row.translation[1] + node.translation[1])
+                    if row.visible and node.subtype() = "Label" and node.visible and node.text = "Recent" then out.Push(row.translation[1] + node.translation[1])
                 end for
             end for
             return out
@@ -188,7 +188,7 @@ namespace tests
             for each row in m.sheet.findNode("list").getChildren(-1, 0)
                 if row.visible and row.getChild(1).visible then heads.Push(row.getChild(1).text)
             end for
-            m.assertEqual(heads, [i18n.text("menu.history")])
+            m.assertEqual(heads, [i18n.text("setup.recent")])
             ' OK on it is the choice.
             m.sheet.callFunc("pressKey", "down")
             for i = 1 to rows.Count()

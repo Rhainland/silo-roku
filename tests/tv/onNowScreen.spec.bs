@@ -42,7 +42,7 @@ namespace tests
             for each pill in view.pills
                 labels.Push(pill[1])
             end for
-            m.assertEqual(labels, ["Full Guide", "On Now", "All", "Search"])
+            m.assertEqual(labels, ["Guide", "On Now", "All", "Search"])
         end sub
 
         @it("reads this Roku's view from the registry first, once since the app started")

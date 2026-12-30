@@ -39,7 +39,7 @@ namespace tests
             node.callFunc("pressKey", "replay")
             m.assertEqual(node.callFunc("probeLive").hud.lag, "")
             hud = node.callFunc("probeSettle").hud
-            m.assertEqual([hud.lag, hud.lag = hud.offset], ["-0:10", true])
+            m.assertEqual([hud.lag, hud.lag = hud.offset], ["0:10 behind live", true])
             m.assertEqual(node.callFunc("probeVideo", { state: "playing", position: 290 }).hud.lag, "")
         end sub
 
@@ -88,10 +88,10 @@ namespace tests
         sub _()
             node = m.hudOf()
             m.says(node, {})
-            m.assertEqual(m.says(node, { lag: "-0:10" }), [["-0:10", true]])
-            m.assertEqual(m.says(node, { lag: "-0:10" }), [])
+            m.assertEqual(m.says(node, { lag: "0:10 behind live" }), [["0:10 behind live", true]])
+            m.assertEqual(m.says(node, { lag: "0:10 behind live" }), [])
             m.says(node, {})
-            m.assertEqual(m.says(node, { lag: "-0:10" }), [["-0:10", true]])
+            m.assertEqual(m.says(node, { lag: "0:10 behind live" }), [["0:10 behind live", true]])
         end sub
     end class
 end namespace

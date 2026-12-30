@@ -248,7 +248,7 @@ namespace tests
             for i = 1 to 3
                 node.callFunc("pressKey", "rewind")
             end for
-            m.assertEqual(node.callFunc("probeLive").hud.offset, "-0:30")
+            m.assertEqual(node.callFunc("probeLive").hud.offset, "0:30 behind live")
             m.assertEqual(node.callFunc("probeSettle").seek, 270#)
             ' More presses while Roku still buffers go on from there.
             node.callFunc("probeVideo", { state: "buffering" })

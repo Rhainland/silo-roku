@@ -504,7 +504,7 @@ end sub
 ' Below the rows: the page's own view, narrowed to the search.
 sub drawListButton(y as Integer)
     node = headButton("list", m.layer)
-    text = i18n.text("tv.view.fullGuide")
+    text = i18n.text("tv.guide.guide")
     icon = "guide"
     if m.config.view = tv.prefs.VIEW_ON_NOW
         text = i18n.text("tv.view.onNow")

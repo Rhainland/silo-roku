@@ -237,7 +237,7 @@ namespace tests
             tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
             m.switchTo("c1")
             rows = m.history(node)
-            m.assertEqual([rows[0].title, rows[0].head, rows[0].divider], ["1 Channel c0", "History", true])
+            m.assertEqual([rows[0].title, rows[0].head, rows[0].divider], ["1 Channel c0", "Recent", true])
             m.leaveList(node)
             tests.scene.answer(m.startOf("c1"), m.session("c1", "ready"))
             node.callFunc("probeVideo", { state: "playing" })

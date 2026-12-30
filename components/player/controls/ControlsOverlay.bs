@@ -3,6 +3,7 @@ import "pkg:/components/theme/upNext.bs"
 import "pkg:/source/playback/controls.bs"
 import "pkg:/source/playback/chapters.bs"
 import "pkg:/source/playback/media.bs"
+import "pkg:/source/tv/time.bs"
 import "pkg:/components/player/channel/ChannelButtons.bs"
 import "pkg:/source/util/i18n.bs"
 import "pkg:/source/util/values.bs"
@@ -184,6 +185,8 @@ end sub
 
 ' The mark where the channel is now, which nothing goes past.
 sub updateLivePoint()
+    ' It moves on in a pause, and so does the time the program ends.
+    updateRemaining()
     if m.livePoint = invalid or m.top.runtime <= 0 then return
     share = m.top.channelPosition / m.top.runtime
     if share > 1 then share = 1
@@ -485,10 +488,17 @@ sub updateProgress()
     m.elapsedLabel.text = playback.media.clock(shown)
 end sub
 
-' Time left at shownPosition, right-aligned at the right inset as "−12:34".
+' Time left at shownPosition, right-aligned at the right inset as "−12:34",
+' on a channel with when that is over: "−12:34 · Ends 9:30 PM".
 sub updateRemaining()
     if not m.top.shown then return
     remaining = playback.controls.remainingText(shownPosition(), runtimeOrInvalid())
+    clock = m.top.channelClock
+    rest = m.top.runtime - shownPosition()
+    if m.top.channelMode <> "" and remaining <> "" and rest > 0 and util.isObject(clock) and util.isObject(clock.shown)
+        ends = CreateObject("roDateTime").AsSeconds() + Int(rest)
+        remaining = remaining + " · " + i18n.text("player.scrubber.endsAt", { time: tv.time.clockText(clock.shown, ends, clock.clock24, i18n.table()) })
+    end if
     if remaining = m.remaining then return
     m.remaining = remaining
     m.remainingLabel.text = remaining

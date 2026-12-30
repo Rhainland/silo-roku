@@ -36,6 +36,7 @@
             <Rectangle id="bar" height="3" />
             <Poster id="dot" uri="pkg:/images/player/live_disc.png" width="8" height="8" blendColor="0xFF453AFF" />
             <Poster id="paused" uri="pkg:/images/player/pause.png" width="30" height="30" />
+            <Label id="pausedText" />
             <Label id="offset" />
             <Group id="rewind" translation="[102,894]">
                 <Rectangle id="rewindTrack" width="1716" />

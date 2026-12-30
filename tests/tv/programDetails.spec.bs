@@ -125,6 +125,10 @@ namespace tests
             gap = tv.view.detailModel(channel, tests.tvData.unavailable(t, t + 3600), invalid, invalid, m.clock(), strings, "")
             m.assertEqual([gap.title, gap.badge, gap.lines], ["Nothing scheduled", "", [""]], "neither badge nor times, as on Apple TV")
             m.assertEqual(gap.body, strings["tv.player.nothingPlaying.body"])
+            later = tv.view.detailModel(channel, tests.tvData.unavailable(t + 3600, t + 7200), invalid, invalid, m.clock(), strings, "")
+            m.assertEqual(later.body, strings["tv.detail.nothingScheduledBody"])
+            followed = tv.view.detailModel(channel, tests.tvData.unavailable(t, t + 3600), invalid, invalid, m.clock(), strings, "", "Up next")
+            m.assertEqual(followed.body, strings["tv.detail.nothingScheduledBody"])
             m.assertInvalid(gap.progress)
             m.assertInvalid(gap.plate)
         end sub

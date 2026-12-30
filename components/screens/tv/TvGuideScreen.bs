@@ -1202,7 +1202,7 @@ sub drawFilter()
     ' Guide or On Now, first so that it stays in place from one view to the
     ' other.
     pills = [
-        ["view:" + tv.prefs.VIEW_GUIDE, i18n.text("tv.view.fullGuide"), "guide", tv.prefs.view(m.view) = tv.prefs.VIEW_GUIDE],
+        ["view:" + tv.prefs.VIEW_GUIDE, i18n.text("tv.guide.guide"), "guide", tv.prefs.view(m.view) = tv.prefs.VIEW_GUIDE],
         ["view:" + tv.prefs.VIEW_ON_NOW, i18n.text("tv.view.onNow"), "onNow", tv.prefs.view(m.view) = tv.prefs.VIEW_ON_NOW]
     ]
     filtered = tv.view.filterKey(m.chosenFilter) <> tv.view.FILTER_ALL

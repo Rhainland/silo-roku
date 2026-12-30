@@ -200,7 +200,7 @@ namespace tests
             node.callFunc("pressKey", "play")
             node.callFunc("probeVideo", { state: "paused" })
             m.assertNotEqual(node.callFunc("probeHold", { key: "rewind", ticks: 0 }), invalid)
-            m.assertEqual(node.callFunc("probeLive").hud.offset, "-0:10")
+            m.assertEqual(node.callFunc("probeLive").hud.offset, "0:10 behind live")
             node.callFunc("probeVideo", { state: "error" })
             m.assertEqual(node.callFunc("probeLive").hud.offset, "", "a rewind not sent yet goes too")
             m.assertEqual(m.released(), ["grant-c0"])

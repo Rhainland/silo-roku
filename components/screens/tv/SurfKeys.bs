@@ -456,7 +456,7 @@ end function
 function seekText() as String
     seek = m.stream.seek
     if seek = invalid then return ""
-    return tv.live.behindText(seek.last - seek.target)
+    return tv.live.behindText(seek.last - seek.target, i18n.table())
 end function
 
 ' How far behind live the picture is, or the moment chosen: "" at live.
@@ -466,7 +466,7 @@ function lagText() as String
     if not s.behind and not s.paused then return ""
     rewind = liveRewind()
     if rewind = invalid then return ""
-    return tv.live.behindText(rewind.lag)
+    return tv.live.behindText(rewind.lag, i18n.table())
 end function
 
 ' ---- Up and Down

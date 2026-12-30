@@ -1377,7 +1377,7 @@ function liveBar() as Dynamic
     bar = { at: rewind.at, focused: s.selected = "rewind", picking: s.picking <> invalid, speed: 0, text: "" }
     if s.picking <> invalid then bar.speed = s.picking.speed
     if (s.seek <> invalid and not s.seek.sent) or s.picking <> invalid
-        bar.text = tv.live.behindText(rewind.lag)
+        bar.text = tv.live.behindText(rewind.lag, i18n.table())
         if bar.text = "" then bar.text = i18n.upper(i18n.text("tv.player.live"))
     end if
     return bar
@@ -1447,7 +1447,7 @@ function liveButtons() as Object
         buttons.Push({ key: "channelDown", text: i18n.text("tv.player.channelDown") })
         buttons.Push({ key: "channelUp", text: i18n.text("tv.player.channelUp") })
     end if
-    buttons.Push({ key: "guide", text: i18n.text("tv.view.fullGuide") })
+    buttons.Push({ key: "guide", text: i18n.text("tv.guide.guide") })
     buttons.Push({ key: "channels", text: i18n.text("tv.player.channels") })
     if hasCaptions() then buttons.Push({ key: "captions", text: i18n.text("options.captions") })
     buttons.Push({ key: "close", text: i18n.text("player.audio.close") })

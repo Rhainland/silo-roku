@@ -48,10 +48,10 @@ namespace tests
                 node.callFunc("pressKey", "left")
             end for
             view = node.callFunc("probeLive")
-            m.assertEqual([view.seek, view.seekWaits, view.hud.bar.text, view.hud.bar.picking], [before, true, "-1:00", false], "nothing is sent yet")
+            m.assertEqual([view.seek, view.seekWaits, view.hud.bar.text, view.hud.bar.picking], [before, true, "1:00 behind live", false], "nothing is sent yet")
             m.assertEqual([m.button(view.hud, "back").number, m.button(view.hud, "forward").number], ["15", "45"])
             node.callFunc("pressKey", "right")
-            m.assertEqual(node.callFunc("probeLive").hud.bar.text, "-0:15")
+            m.assertEqual(node.callFunc("probeLive").hud.bar.text, "0:15 behind live")
             m.assertEqual(node.callFunc("probeSettle").seek, 285#)
         end sub
 
@@ -89,7 +89,7 @@ namespace tests
             node.callFunc("pressKey", "up")
             node.callFunc("pressKey", "left")
             hud = node.callFunc("probeLive").hud
-            m.assertEqual([hud.bar.text, hud.offset], ["-0:25", "-0:25"])
+            m.assertEqual([hud.bar.text, hud.offset], ["0:25 behind live", "0:25 behind live"])
             m.assertTrue(hud.bar.at < 0.01, "the oldest moment is at the start of the bar")
         end sub
 
@@ -112,12 +112,12 @@ namespace tests
             node = m.running()
             view = node.callFunc("probeLive")
             before = view.seek
-            m.assertEqual([view.picking.speed, view.hud.bar.picking, view.hud.bar.speed, view.hud.bar.text], [-1, true, -1, "-0:10"])
-            m.assertEqual(node.callFunc("probeScan", 5).hud.bar.text, "-0:20")
+            m.assertEqual([view.picking.speed, view.hud.bar.picking, view.hud.bar.speed, view.hud.bar.text], [-1, true, -1, "0:10 behind live"])
+            m.assertEqual(node.callFunc("probeScan", 5).hud.bar.text, "0:20 behind live")
             node.callFunc("pressKey", "left")
             speed = node.callFunc("probeLive").picking.speed
             m.assertTrue(speed < -1, FormatJson(speed))
-            m.assertEqual(node.callFunc("probeScan", 1).hud.bar.text, "-0:" + (20 - 2 * speed).ToStr())
+            m.assertEqual(node.callFunc("probeScan", 1).hud.bar.text, "0:" + (20 - 2 * speed).ToStr() + " behind live")
             node.callFunc("pressKey", "right")
             m.assertEqual(node.callFunc("probeLive").picking.speed, -1)
             view = node.callFunc("probeLive")
@@ -203,7 +203,7 @@ namespace tests
             node.callFunc("pressKey", "left")
             node.callFunc("pressKey", "left")
             view = node.callFunc("probeLive")
-            m.assertEqual([view.seek, view.seekWaits, view.hud.bar.text], [before, false, "-0:20"])
+            m.assertEqual([view.seek, view.seekWaits, view.hud.bar.text], [before, false, "0:20 behind live"])
             node.callFunc("pressKey", "OK")
             m.assertEqual(node.callFunc("probeLive").seek, 280#)
         end sub
@@ -270,7 +270,7 @@ namespace tests
                 node = m.playing()
                 node.callFunc("pressKey", key)
                 hud = node.callFunc("probeLive").hud
-                m.assertEqual([hud.open, hud.selected, hud.bar.text], [true, "rewind", "-0:10"], key)
+                m.assertEqual([hud.open, hud.selected, hud.bar.text], [true, "rewind", "0:10 behind live"], key)
                 m.assertEqual(node.callFunc("probeSettle").seek, 290#, key)
             end for
         end sub
