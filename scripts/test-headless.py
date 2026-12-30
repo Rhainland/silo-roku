@@ -71,6 +71,7 @@ SHARDS = [
     ("basics", ["onboarding", "storage", "theme", "util", "diagnostics", "smoke.spec.bs"]),
     # Keeping the detail views alive through the account tests exceeds the heap.
     ("detail-tracks", ["views/detailTracks.spec.bs"]),
+    ("detail-edition", ["views/detailEdition.spec.bs"]),
     ("auth", ["auth"]),
     # Socket and pairing probes need a separate heap with the TV catalog, and
     # so do the player's phone and device specs.
@@ -112,15 +113,20 @@ SHARDS = [
     ("player-ended", ["player/serverEnded.spec.bs"]),
     ("player-channel", ["player/channel.spec.bs"]),
     ("player-channel-next", ["player/channelNext.spec.bs"]),
+    ("player-channel-versions", ["player/channelVersions.spec.bs"]),
+    ("player-channel-preload", ["player/channelPreload.spec.bs", "player/channelPause.spec.bs"]),
     # The headless runner retains each channel player until the shard exits.
     ("player-lineup", ["player/channelLineup.spec.bs"]),
     ("player-steps", ["player/channelSteps.spec.bs"]),
     ("player-programs", ["player/channelProgramChange.spec.bs", "player/filmBack.spec.bs"]),
+    ("player-logo", ["player/channelLogo.spec.bs"]),
     ("screens", ["library", "people", "personal", "search", "calendar"]),
     # With the screens above, the settings specs sat at the heap limit.
     ("settings", ["settings"]),
     # Home's screens and the row page outgrew the screens shard's heap on CI.
     ("home", ["home"]),
+    # Home's On Now rows build a page per case and tipped it over again.
+    ("home-tv", ["home/tvRows.spec.bs"]),
     # Requests' pure logic and screens (source/requests/, components/screens/requests/).
     ("requests", ["requests"]),
     # Watch Party's room logic (source/watchparty/) and its room Task.
@@ -140,15 +146,25 @@ SHARDS = [
     ("tv-live-offline", ["tv/liveOffline.spec.bs"]),
     ("tv-live-controls", ["tv/liveControls.spec.bs"]),
     ("tv-opening", ["tv/opening.spec.bs"]),
-    ("tv-marks", ["tv/marks.spec.bs"]),
-    ("tv-search", ["tv/searchPartial.spec.bs"]),
+    ("tv-marks", ["tv/marks.spec.bs", "tv/programDetails.spec.bs"]),
+    ("tv-search", ["tv/searchPartial.spec.bs", "tv/guideFocus.spec.bs"]),
     ("tv-live-changes", ["tv/liveChanges.spec.bs"]),
     ("tv-live-uneven", ["tv/liveUneven.spec.bs"]),
     ("tv-live-stall", ["tv/liveStall.spec.bs"]),
     ("tv-live-hevc", ["tv/liveHevc.spec.bs"]),
     ("tv-live-hevc-errors", ["tv/liveHevcErrors.spec.bs"]),
     ("tv-live-steps", ["tv/liveSteps.spec.bs"]),
+    ("tv-live-lists", ["tv/liveLists.spec.bs"]),
     ("tv-lists", ["tv/keyRepeat.spec.bs", "tv/listing.spec.bs"]),
+    ("tv-access", ["tv/access.spec.bs"]),
+    ("tv-search-page", ["tv/searchPage.spec.bs"]),
+    ("tv-search-buttons", ["tv/searchButtons.spec.bs"]),
+    ("tv-search-choice", ["tv/searchChoice.spec.bs"]),
+    ("tv-live-remote", ["tv/liveRemote.spec.bs"]),
+    ("tv-live-rewind", ["tv/liveRewindBar.spec.bs"]),
+    ("tv-live-handover", ["tv/liveHandover.spec.bs", "tv/liveListing.spec.bs"]),
+    ("tv-panels", ["tv/panels.spec.bs", "tv/logoTints.spec.bs", "tv/heldOk.spec.bs"]),
+    ("tv-live-ends", ["tv/liveEnds.spec.bs", "tv/liveSpeech.spec.bs"]),
     # The Explore all and Home layout specs build a full Home page each, and
     # tipped the home shard over its heap on CI.
     ("home-rows", ["home/exploreAll.spec.bs"]),

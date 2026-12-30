@@ -87,7 +87,8 @@ namespace tests
             row = node.callFunc("probeView").focusRow
             m.assertFalse(node.callFunc("probeRepeat"))
             m.assertEqual(node.callFunc("probeView").focusRow, row)
-            node.callFunc("pressKey", "back")
+            node.callFunc("pressKey", "down")
+            node.callFunc("pressKey", "down")
             m.assertTrue(node.callFunc("probeHold", { key: "down", ticks: 1, released: false }))
             node.callFunc("onHide")
             m.assertFalse(node.callFunc("probeRepeat"))
@@ -182,7 +183,7 @@ namespace tests
             list.callFunc("probeHold", { key: "down", ticks: 6 })
             m.assertEqual(list.callFunc("probeAt"), "c7")
             list.callFunc("pressKey", "fastforward")
-            m.assertEqual(list.callFunc("probeAt"), "c15")
+            m.assertEqual(list.callFunc("probeAt"), "c13", "a screen of six rows")
             list.callFunc("pressKey", "rewind")
             m.assertEqual(list.callFunc("probeAt"), "c7")
             m.assertFalse(list.callFunc("probeHold", { key: "up", ticks: 30 }))

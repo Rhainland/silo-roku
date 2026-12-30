@@ -3,6 +3,7 @@ import "pkg:/components/tv/OnNowCard.bs"
 import "pkg:/source/tests/helpers/liveScreen.bs"
 import "pkg:/source/tests/helpers/scene.bs"
 import "pkg:/source/tests/helpers/tvData.bs"
+import "pkg:/source/tv/brand.bs"
 import "pkg:/source/tv/map.bs"
 import "pkg:/source/tv/onNow.bs"
 import "pkg:/source/tv/time.bs"
@@ -116,6 +117,17 @@ namespace tests
             return shown
         end function
 
+        @it("draws the red line behind the cells")
+        sub _()
+            theme.install()
+            grid = CreateObject("roSGNode", "TvGuideGrid")
+            ids = []
+            for each child in grid.getChildren(-1, 0)
+                ids.Push(child.id)
+            end for
+            m.assertEqual(ids, ["ruler", "nowLine", "nowDot", "rows"])
+        end sub
+
         @it("leaves a cell's title its room")
         sub _()
             theme.install()
@@ -130,21 +142,46 @@ namespace tests
             theme.install()
             parent = m.top.createChild("Group")
             node = tv.onNowCard.create(parent, false)
-            model = { key: "c", tile: { fill: "", logo: "" }, channel: "One", title: "Short", line: "", chips: "", range: "", left: "", progress: -1, next: "", mark: { kind: "new", text: "New" } }
+            model = { key: "c", tile: { fill: "", logo: "" }, plate: tv.brand.plate(invalid), number: "", name: "One", title: "Short", facts: "", left: "", progress: -1, next: "", mark: { kind: "new", text: "New" } }
             tv.onNowCard.draw(node, model)
             mark = node.group.findNode("programMark")
             m.assertTrue(mark.visible)
-            m.assertEqual(Int(node.title.width), node.width - 8)
+            m.assertEqual(Int(node.title.width), node.width - 4)
             beside = mark.translation[0]
             m.assertTrue(beside > node.title.translation[0] + 50 and beside < node.width \ 2, "right after a short title: " + beside.ToStr())
             model.title = "A title that is far too long for one line of a card and runs over two"
             tv.onNowCard.draw(node, model)
-            m.assertTrue(node.title.wrap and node.title.width < node.width - 8)
+            m.assertTrue(node.title.wrap and node.title.width < node.width - 4)
             m.assertTrue(mark.translation[0] >= node.title.translation[0] + node.title.width)
             m.assertTrue(mark.translation[0] + mark.getChild(0).width <= node.width, "inside the card")
             model.Delete("mark")
             tv.onNowCard.draw(node, model)
-            m.assertEqual([mark.visible, Int(node.title.width)], [false, node.width - 8])
+            m.assertEqual([mark.visible, Int(node.title.width)], [false, node.width - 4])
+            m.top.removeChild(parent)
+        end sub
+
+        @it("gives a program that a search found room for its time, inside the card")
+        sub _()
+            theme.install()
+            parent = m.top.createChild("Group")
+            node = tv.onNowCard.create(parent, false)
+            model = { key: "c", tile: { fill: "", logo: "" }, plate: tv.brand.plate(invalid), number: "", name: "One", title: "Short", facts: "Drama · 2026", left: "", progress: -1, next: "A late film with a long name, Tomorrow 6:00 AM", found: true }
+            tv.onNowCard.draw(node, model)
+            m.assertEqual([node.line.text, node.following.maxLines], ["Drama · 2026", 2])
+            short = node.height
+            model.title = "A title that is far too long for one line of a card and runs over two"
+            tv.onNowCard.draw(node, model)
+            m.assertEqual([node.line.visible, node.line.text, node.following.maxLines], [true, "Drama · 2026", 2])
+            m.assertTrue(node.height > short, "the card grows for a second line of title")
+            m.assertTrue(node.title.translation[1] + node.title.boundingRect().height <= node.line.translation[1])
+            m.assertTrue(node.line.translation[1] + node.line.height <= node.following.translation[1])
+            m.assertTrue(node.following.translation[1] + node.following.height <= node.height)
+            m.assertTrue(node.surface.translation[1] + node.surface.height >= node.height, "its face covers all of it")
+            tall = node.height
+            model.found = false
+            tv.onNowCard.draw(node, model)
+            m.assertEqual([node.line.text, node.following.maxLines, node.following.wrap], ["Drama · 2026", 1, false], "a recycled card")
+            m.assertTrue(node.height < tall)
             m.top.removeChild(parent)
         end sub
 
@@ -160,32 +197,28 @@ namespace tests
             tests.scene.answer(m.one("/api/v2/tv/on-now"), body)
             rows = list.callFunc("probeRows")
             m.assertEqual([rows[0].mark, rows[1].mark], ["LIVE", ""])
+            ' A title that fits on one line until its mark takes room there.
+            title = "New"
+            low = list.callFunc("probeTitle", title)[0].height
+            for i = 1 to 40
+                title = title + "n n"
+                rows = list.callFunc("probeTitle", title)
+                if rows[0].height > low then exit for
+            end for
+            m.assertTrue(rows[0].height > low, "the row makes room for the second line")
+            m.assertEqual(rows[1].height, low, "without a mark it still fits on one")
         end sub
 
         @describe("the live player")
 
-        ' The listing of c0 while it plays, from the server's members.
-        sub listed(members as Object)
-            now = tv.time.secondsOf(tv.time.wallMs())
-            for each read in m.waiting("/api/v2/tv/guide")
-                if read.request.query.channel_id = "c0"
-                    body = m.pageBody(read.request, 0, 0)
-                    source = { id: "p", title: "City Marathon", is_live: false, is_new: false, start_at: tv.time.formatSeconds(now - 600), end_at: tv.time.formatSeconds(now + 6000) }
-                    source.Append(members)
-                    body.items[0].cells = [{ status: "program", start_at: body.start, end_at: body.end, program: source }]
-                    tests.scene.answer(read, body)
-                end if
-            end for
-        end sub
-
         @it("marks a premiere or a first airing, and leaves Live to the player's own mark")
         sub _()
             node = m.playing()
-            m.listed({ is_live: true, is_new: true })
+            m.listed("c0", "City Marathon", { is_live: true, is_new: true })
             hud = node.callFunc("probeLive").hud
             m.assertEqual([hud.title, hud.atEdge, hud.mark.text], ["City Marathon", true, "New"])
             node = m.playing()
-            m.listed({ is_live: true })
+            m.listed("c0", "City Marathon", { is_live: true })
             m.assertInvalid(node.callFunc("probeLive").hud.mark)
             node.callFunc("pressKey", "up")
             m.assertInvalid(node.callFunc("probeLive").hud.mark)

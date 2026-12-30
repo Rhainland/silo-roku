@@ -1,3 +1,4 @@
+import "pkg:/source/tv/grid.bs"
 import "pkg:/source/tv/guide.bs"
 import "pkg:/source/tests/helpers/tvData.bs"
 
@@ -327,6 +328,14 @@ namespace tests
             m.assertInvalid(found.now)
             m.assertInvalid(found.next)
             m.assertInvalid(tv.guide.nowAndNext(invalid, t).now)
+            ' A run of short programs is one, named as its cell is.
+            strings = i18n.load("en_US")
+            cells = tv.guide.grouped([tests.tvData.program("a", t, t + h), tests.tvData.program("a", t + h, t + h + 180, "b"), tests.tvData.program("a", t + h + 180, t + h + 360, "c")])
+            found = tv.guide.nowAndNext(cells, t)
+            m.assertEqual(found.next.run.count, 2)
+            clock = { shown: tv.time.zone(invalid, "UTC", invalid), now: t, clock24: true }
+            starts = tv.time.clockText(clock.shown, t + h, true, strings)
+            m.assertEqual(tv.view.nextLine(found.next, invalid, clock, strings), "Up next · " + starts + " · 2 short programs")
         end sub
 
         @it("finds the cell at a time, and the cells a view overlaps")

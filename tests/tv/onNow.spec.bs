@@ -46,20 +46,43 @@ namespace tests
             m.assertInvalid(tv.onNow.changeAt([], 0, 11))
         end sub
 
+        @it("moves an item on to what follows as its time comes")
+        sub _()
+            t = tests.tvData.start()
+            item = tests.tvData.onItem("c", "1", t, t + 3600)
+            item.next = { id: "n", itemId: "i", s: t + 3700, e: t + 7200, title: "Next" }
+            m.assertEqual(tv.onNow.advance(item, t + 3599).on.p.id, item.on.p.id)
+            gap = tv.onNow.advance(item, t + 3600)
+            m.assertEqual([gap.on, gap.next.title], [invalid, "Next"], "a gap before it")
+            later = tv.onNow.advance(item, t + 3700)
+            m.assertEqual([later.on.p.title, later.on.p.e, later.next], ["Next", t + 7200, invalid])
+            m.assertEqual(tv.onNow.advance(gap, t + 3700).on.p.title, "Next", "also on a silent channel")
+            m.assertEqual(tv.onNow.advance(item, t + 7200).on.p.id, item.on.p.id, "nothing is known after both")
+            item.next = invalid
+            m.assertEqual(tv.onNow.advance(item, t + 3600).on.p.id, item.on.p.id)
+        end sub
+
         @it("reads again once a program has ended, at most every twenty seconds")
         sub _()
             t = tests.tvData.start()
-            m.assertFalse(tv.onNow.refreshDue(t + 60, t + 59, 0#, 100000#), "not before the end")
-            m.assertTrue(tv.onNow.refreshDue(t + 60, t + 60, 0#, 100000#))
-            m.assertFalse(tv.onNow.refreshDue(t + 60, t + 61, 90000#, 100000#), "a read ten seconds ago")
-            m.assertTrue(tv.onNow.refreshDue(t + 60, t + 61, 80000#, 100000#))
+            m.assertFalse(tv.onNow.refreshDue(t + 60, false, t + 59, 0#, 100000#), "not before the end")
+            m.assertTrue(tv.onNow.refreshDue(t + 60, false, t + 60, 0#, 100000#))
+            m.assertFalse(tv.onNow.refreshDue(t + 60, false, t + 61, 90000#, 100000#), "a read ten seconds ago")
+            m.assertTrue(tv.onNow.refreshDue(t + 60, false, t + 61, 80000#, 100000#))
         end sub
 
         @it("reads cards that name no instant again every five minutes")
         sub _()
             t = tests.tvData.start()
-            m.assertFalse(tv.onNow.refreshDue(invalid, t, 0#, 299999#))
-            m.assertTrue(tv.onNow.refreshDue(invalid, t, 0#, 300000#))
+            m.assertFalse(tv.onNow.refreshDue(invalid, true, t, 0#, 299999#))
+            m.assertTrue(tv.onNow.refreshDue(invalid, true, t, 0#, 300000#))
+            ' Also beside one whose program goes on for hours.
+            list = [tests.tvData.offItem("q", "9"), tests.tvData.offItem("r", "10")]
+            m.assertTrue(tv.onNow.anyIdle(list, 0, 11))
+            list[0].next = { s: t + 7200 }
+            m.assertFalse(tv.onNow.anyIdle(list, 0, 0))
+            m.assertTrue(tv.onNow.refreshDue(t + 7200, true, t, 0#, 300000#))
+            m.assertFalse(tv.onNow.refreshDue(t + 7200, false, t, 0#, 300000#))
         end sub
 
         @describe("a card")
@@ -71,10 +94,13 @@ namespace tests
             item.channel.favorite = true
             card = tv.onNow.card(item, m.clock(900), m.strings(), "https://media.example.com")
             m.assertEqual([card.key, card.channel, card.favorite, card.inactive], ["a", "5 · Channel a", true, false])
+            m.assertEqual([card.number, card.name], ["5", "Channel a"])
             m.assertEqual([card.title, card.line, card.chips], ["Show a", "Animation · Family · 2020", "PG · 1h 36m"])
-            m.assertEqual([card.range, card.left, card.next], ["18:00 – 19:00", "45 min left", "Up next · 19:00 · Later"])
+            m.assertEqual(card.facts, "Animation · Family · 2020 · PG")
+            m.assertEqual([card.range, card.left, card.next], ["18:00 – 19:00", "45m left", "Up next · 19:00 · Later"])
             m.assertEqual(card.progress, 0.25)
             m.assertEqual(card.art, "https://media.example.com/api/v2/artwork/item-a/backdrop.webp?sig=x", "a root-relative picture resolves against the server")
+            m.assertEqual(card.plate, { fill: "0x4F46E5FF", accent: "0x818CF8FF", tinted: false })
             ' Indigo is too dark for black: the accent is its lighter tint.
             m.assertEqual([card.accent, card.tile.fill, card.tile.text], ["0x818CF8FF", "0x4F46E5FF", "CA"])
         end sub
@@ -112,7 +138,7 @@ namespace tests
             item.on.p.episode = 5
             item.on.sum = tests.tvData.summary("item-a", "The Long Voyage", 2)
             card = tv.onNow.card(item, m.clock(), m.strings(), "")
-            m.assertEqual([card.title, card.line], ["The Long Voyage", "S2 · E5 · Pilot"])
+            m.assertEqual([card.title, card.line, card.facts], ["The Long Voyage", "S2 · E5 · Pilot", "S2 · E5 · Pilot · PG"])
         end sub
 
         @it("falls back to the schedule's own text for a program without a summary")
@@ -122,10 +148,25 @@ namespace tests
             item.on.sum = invalid
             item.on.p.rating = "TV-14"
             card = tv.onNow.card(item, m.clock(), m.strings(), "")
-            m.assertEqual([card.title, card.line, card.chips, card.art], ["On a", "", "TV-14", ""])
+            m.assertEqual([card.title, card.line, card.chips, card.facts, card.art], ["On a", "", "TV-14", "TV-14", ""])
             item.on.p.categories = ["News", "Weather"]
             item.on.p.year = 2026
             m.assertEqual(tv.onNow.card(item, m.clock(), m.strings(), "").line, "News · Weather · 2026")
+        end sub
+
+        @it("names the program to come that a search found in place of what follows, on air or not")
+        sub _()
+            t = tests.tvData.start()
+            for each item in [tests.tvData.onItem("a", "5", t, t + 3600), tests.tvData.offItem("a", "5")]
+                item.channel.matchedTitle = "Late Film"
+                item.channel.matchedAt = t + 7200
+                card = tv.onNow.card(item, m.clock(), m.strings(), "")
+                m.assertEqual([card.next, card.found], ["Late Film, 20:00", true])
+                m.assertTrue(Instr(1, tv.onNow.spoken(card, m.strings()), "Late Film, 20:00") > 0)
+                ' One found by what is on already has it as its title.
+                item.channel.Delete("matchedAt")
+                m.assertFalse(tv.onNow.card(item, m.clock(), m.strings(), "").found)
+            end for
         end sub
 
         @it("keeps an inactive channel's place with the reason, and no bar")
@@ -145,6 +186,24 @@ namespace tests
             t = tests.tvData.start()
             card = tv.onNow.card(tests.tvData.onItem("a", "5", t, t + 600), m.clock(600), m.strings(), "")
             m.assertEqual([card.progress, card.left, card.title], [-1, "", "Show a"])
+        end sub
+
+        @it("says the time left in minutes, with the hours from one hour on")
+        sub _()
+            t = tests.tvData.start()
+            for each entry in [[45, "45m left"], [59, "59m left"], [60, "1h left"], [65, "1h 5m left"]]
+                card = tv.onNow.card(tests.tvData.onItem("a", "5", t, t + entry[0] * 60), m.clock(0), m.strings(), "")
+                m.assertEqual(card.left, entry[1])
+            end for
+        end sub
+
+        @it("says when for a program that has only its channel's name")
+        sub _()
+            t = tests.tvData.start()
+            item = tests.tvData.onItem("a", "5", t, t + 3600)
+            item.on.sum = invalid
+            item.on.p.title = item.channel.name
+            m.assertEqual(tv.onNow.card(item, m.clock(), m.strings(), "").facts, "18:00 – 19:00")
         end sub
 
         @it("rounds the time left up to the minute")

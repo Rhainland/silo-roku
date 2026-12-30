@@ -29,18 +29,6 @@ namespace tests
             m.assertEqual(node.callFunc("probeLive").hud.selected, "channelDown")
         end sub
 
-        @it("is Full Guide again after the preview")
-        sub _()
-            node = m.playing()
-            m.pressed("channelUp")
-            m.ready("c1")
-            node.callFunc("probeVideo", { state: "playing" })
-            node.callFunc("pressKey", "back")
-            m.assertTrue(node.callFunc("probeLive").docked)
-            node.callFunc("surfStart", { id: "c1", number: "", name: "Channel c1", live: true })
-            m.assertEqual(node.callFunc("probeLive").hud.selected, "guide")
-        end sub
-
         @it("stays on the button across a scheduled channel, both ways")
         sub _()
             node = m.playing()
@@ -68,21 +56,72 @@ namespace tests
                 tests.scene.answer(read, m.liveLineup())
             end for
             hud = node.callFunc("probeSettle").hud
-            m.assertEqual([hud.channel, hud.selected], ["3 · Channel c2", "channelUp"])
+            m.assertEqual([hud.channel, hud.selected], ["3 Channel c2", "channelUp"])
         end sub
 
-        @it("opens on Full Guide for a channel chosen another way")
+        @it("starts on Channels while tuning and on Pause over the picture, never on Full Guide, which closes the channel")
+        sub _()
+            node = m.chosen()
+            node.callFunc("pressKey", "OK")
+            hud = node.callFunc("probeLive").hud
+            m.assertEqual([hud.open, hud.selected], [true, "channels"])
+            node = m.playing()
+            node.callFunc("pressKey", "OK")
+            view = node.callFunc("probeLive")
+            m.assertEqual([view.open, view.hud.shown, view.hud.open, view.hud.selected], [true, true, true, "pause"])
+            ' Also after the viewer had moved to Full Guide.
+            for i = 1 to 4
+                node.callFunc("pressKey", "right")
+            end for
+            m.assertEqual(node.callFunc("probeLive").hud.selected, "guide")
+            node.callFunc("pressKey", "back")
+            node.callFunc("pressKey", "right")
+            m.assertEqual(node.callFunc("probeLive").hud.selected, "pause")
+            node.callFunc("pressKey", "back")
+            ' Reconnecting, there is no picture to pause.
+            node.callFunc("probeVideo", { state: "buffering" })
+            node.callFunc("pressKey", "right")
+            m.assertEqual(node.callFunc("probeLive").hud.selected, "channels")
+            node.callFunc("probeVideo", { state: "playing" })
+            ' A rewind buffers without a picture, and Pause stays where it is.
+            node.callFunc("pressKey", "replay")
+            node.callFunc("probeSettle")
+            node.callFunc("probeVideo", { state: "buffering" })
+            hud = node.callFunc("probeLive").hud
+            m.assertEqual([hud.buttons[1].key, hud.selected], ["pause", "rewind"])
+        end sub
+
+        @it("goes from the bar that Replay opened to Pause, not to a button of the last time")
         sub _()
             node = m.playing()
-            m.assertEqual(node.callFunc("probeLive").hud.selected, "guide")
+            for each key in ["OK", "right", "right", "right", "right", "back", "replay", "down"]
+                node.callFunc("pressKey", key)
+            end for
+            m.assertEqual(node.callFunc("probeLive").hud.selected, "pause", "OK on Full Guide would close the channel")
         end sub
 
         @it("shows no live mark beside a channel that is not tuned yet")
         sub _()
             node = m.playing()
             m.assertTrue(node.callFunc("probeLive").hud.atEdge)
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             m.assertFalse(node.callFunc("probeLive").hud.atEdge)
+        end sub
+
+        @it("go away on Back before the channel closes, but not while it is paused")
+        sub _()
+            node = m.playing()
+            node.callFunc("pressKey", "OK")
+            node.callFunc("pressKey", "back")
+            live = node.callFunc("probeLive")
+            m.assertTrue(live.open)
+            m.assertFalse(live.hud.shown)
+            node.callFunc("pressKey", "back")
+            m.assertFalse(node.callFunc("probeLive").open)
+            node = m.playing()
+            node.callFunc("pressKey", "play")
+            node.callFunc("pressKey", "back")
+            m.assertFalse(node.callFunc("probeLive").open, "paused")
         end sub
 
         @describe("Fast Forward while Roku plays from its buffer")
@@ -107,7 +146,7 @@ namespace tests
         sub _()
             node = m.buffered()
             node.callFunc("probeStale", { key: "fastforward", ms: 70000 })
-            m.assertEqual(node.callFunc("probeLive").hud.offset, "-3:10")
+            m.assertEqual(node.callFunc("probeLive").hud.offset, "3:10 behind live")
             m.assertEqual(node.callFunc("probeSettle").seek, 180#)
         end sub
 
@@ -117,7 +156,7 @@ namespace tests
             for i = 1 to 13
                 node.callFunc("probeStale", { key: "fastforward", ms: 70000 })
             end for
-            m.assertEqual(node.callFunc("probeLive").hud.offset, "-1:10")
+            m.assertEqual(node.callFunc("probeLive").hud.offset, "1:10 behind live")
             node.callFunc("probeStale", { key: "fastforward", ms: 70000 })
             m.assertEqual(node.callFunc("probeLive").hud.offset, "", "live")
             view = node.callFunc("probeSettle")
@@ -135,10 +174,10 @@ namespace tests
             for i = 1 to 30
                 node.callFunc("probeStale", { key: "fastforward", ms: 70000 })
             end for
-            m.assertEqual(node.callFunc("probeLive").hud.offset, "-1:10")
+            m.assertEqual(node.callFunc("probeLive").hud.offset, "1:10 behind live")
             view = node.callFunc("probeSettle")
             m.assertEqual(view.seek, 300#)
-            m.assertEqual([view.control, view.hud.buttons[0].icon], ["pause", "play"])
+            m.assertEqual([view.control, m.button(view.hud, "pause").icon], ["pause", "play"])
         end sub
 
         @it("rewinds no further than the server still has")
@@ -213,7 +252,7 @@ namespace tests
 
         @describe("captions")
 
-        @it("move above the controls while they show, and back")
+        @it("move above the controls while they show")
         sub _()
             node = m.playing()
             area = node.callFunc("probeLive").captionArea
@@ -224,8 +263,6 @@ namespace tests
             m.assertEqual(node.callFunc("probeLive").captionArea.mode, "fullscreen")
             node.callFunc("pressKey", "OK")
             m.assertEqual(node.callFunc("probeLive").captionArea.mode, "override")
-            node.callFunc("pressKey", "back")
-            m.assertEqual(node.callFunc("probeLive").captionArea.mode, "fullscreen")
         end sub
     end class
 end namespace

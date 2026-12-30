@@ -7,11 +7,18 @@
         <function name="probeAt" />
         <function name="probeRow" />
         <function name="probeRows" />
+        <function name="probeTitle" />
         <function name="probeSearch" />
         <function name="probeState" />
+        <function name="probeWaited" />
         <function name="probeSearchWait" />
+        <!-- probeFilters(): the filter's panel, opened; probeChoose(key): OK on
+             a row of it. -->
+        <function name="probeFilters" />
+        <function name="probeChoose" />
         <function name="chooseFilter" />
         <function name="editSearch" />
+        <function name="editCancel" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/tests/TvDrawerProbe.bs" />
 </component>

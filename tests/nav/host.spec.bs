@@ -53,6 +53,7 @@ namespace tests
             m.top.callFunc("sceneSession", { status: "signed_in", origin: "https://media.example.com", accountId: "a", profile: { id: "p-1", name: "Adult" }, accounts: [], servers: [] })
             tv.ui.setAvailable(tv.ui.currentKey(), true, true)
             tv.ui.setView("guide")
+            if m.global.hasField("tvInstallation") then m.global.tvInstallation = {}
             host.callFunc("probeStart", nav.route.LIVE_TV)
             host.callFunc("probeRoom", roomId)
             guide = host.callFunc("probeScreen", nav.route.LIVE_TV)
@@ -93,6 +94,19 @@ namespace tests
             m.assertTrue(host.callFunc("probeScreen", nav.route.LIVE_TV).isInFocusChain())
             m.assertEqual(host.leaves, 0)
             m.assertInvalid(tests.scene.last("/api/v2/playback/capabilities"))
+        end sub
+
+        @it("forgets the live channel a closing player left for once another screen takes over")
+        sub _()
+            host = m.host()
+            m.top.callFunc("sceneSession", { status: "signed_in", origin: "https://media.example.com", accountId: "a", profile: { id: "p-1", name: "Adult" }, accounts: [], servers: [] })
+            tv.ui.setAvailable(tv.ui.currentKey(), true, true)
+            host.callFunc("probeStart", nav.route.LIVE_TV)
+            if not m.global.hasField("tvReturn") then m.global.addFields({ tvReturn: {} })
+            m.global.tvReturn = { key: tv.ui.currentKey(), id: "c1", handoff: { id: "c2", name: "Two", number: "2", live: true } }
+            host.callFunc("probeCompanion", true)
+            m.assertInvalid(m.global.tvReturn.handoff)
+            m.assertEqual(m.global.tvReturn.id, "c1")
         end sub
 
         @it("rejects a late confirmation after the room, viewer or visible screen changes")
@@ -143,31 +157,6 @@ namespace tests
         end sub
 
         @describe("a screen's navigation")
-
-        @it("releases a scheduled player when its guide opens a library item, including after a companion overlay")
-        sub _()
-            host = m.host()
-            m.top.callFunc("sceneSession", { status: "signed_in", origin: "https://media.example.com", accountId: "a", profile: { id: "p-1", name: "Adult" }, accounts: [], servers: [] })
-            tv.ui.setAvailable(tv.ui.currentKey(), true, true)
-            tv.ui.setView("guide")
-            host.callFunc("probeStart", nav.route.LIVE_TV)
-            host.callFunc("navPush", nav.route.PLAYER, { channel: { channelId: "c1" } })
-            player = host.callFunc("probeScreen", nav.route.PLAYER)
-            owner = player.owner
-            ' A scene overlay can cover playback without ending it.
-            host.callFunc("probeCompanion", true)
-            m.assertEqual(m.routes(host), [nav.route.LIVE_TV, nav.route.PLAYER, nav.route.COMPANION])
-            m.assertTrue(m.top.callFunc("navOwnerOpen", owner))
-            ' The scheduled guide sends the player's entry ID as its origin.
-            host.callFunc("navPush", nav.route.DETAIL, { itemId: "movie-1" }, player.entry.id)
-            host.callFunc("probeCompanion", false)
-            m.assertEqual(m.routes(host), [nav.route.LIVE_TV, nav.route.DETAIL])
-            m.assertFalse(m.top.callFunc("navOwnerOpen", owner))
-            m.assertInvalid(host.callFunc("probeScreen", nav.route.PLAYER))
-            host.callFunc("navPop")
-            m.assertEqual(m.routes(host), [nav.route.LIVE_TV])
-            m.assertTrue(host.callFunc("probeScreen", nav.route.LIVE_TV).isInFocusChain())
-        end sub
 
         @it("acts at once from the top screen")
         sub _()

@@ -5,97 +5,101 @@ import "pkg:/components/tv/programMark.bs"
 import "pkg:/source/tv/brand.bs"
 import "pkg:/source/tv/icons.bs"
 
-' Home and Live TV share the same station card. The Home shelf has room
-' for one title line beneath the artwork. Focus fills the whole card.
+' A channel's card on the Live page and on Home, as Apple TV draws it
+' (LiveTVOnNowTile): its place is its picture's top left. In focus the whole
+' card is white and a little larger. Home's has room for one line of title.
 namespace tv.onNowCard
     sub highlight(node as Object, lit as Boolean)
         node.surface.visible = lit
-        primary = theme.color.WHITE
-        secondary = theme.color.TEXT_SECONDARY
-        if lit
-            primary = theme.color.ON_FOCUS
-            secondary = "0x35353AFF"
-        end if
-        node.title.color = primary
-        node.title.opacity = 1
-        if util.isTrue(node.muted) then node.title.opacity = theme.tv.MUTED
-        ' Dimmed, but still readable in focus.
-        node.group.opacity = 1
-        if util.isTrue(node.dim)
-            node.group.opacity = theme.tv.UNPLAYABLE
-            if lit then node.group.opacity = theme.tv.UNPLAYABLE_FOCUS
-        end if
-        for each label in [node.channel, node.line, node.following]
-            label.color = secondary
+        ink = theme.color.WHITE
+        if lit then ink = theme.color.ON_FOCUS
+        for each entry in [[node.number, 0.64], [node.name, 0.82], [node.title, 1], [node.line, 0.72], [node.following, 0.7]]
+            entry[0].setFields({ color: ink, opacity: entry[1] })
         end for
-        node.play.blendColor = primary
-        node.disc.blendColor = theme.color.ON_FOCUS
-        if lit then node.disc.blendColor = theme.color.WHITE
+        if util.isTrue(node.muted) then node.title.opacity = theme.tv.MUTED
+        ' Dimmed, but readable in focus.
+        node.group.opacity = 1
+        if util.isTrue(node.dim) and not lit then node.group.opacity = 0.5
+        node.play.blendColor = ink
+        node.disc.setFields({ blendColor: theme.color.ON_FOCUS, opacity: 0.64 })
+        if lit then node.disc.setFields({ blendColor: theme.color.WHITE, opacity: 1 })
+        ' The corners outside the picture are the page's or the card's.
+        node.corners.blendColor = theme.color.ON_FOCUS
+        if lit then node.corners.blendColor = theme.color.WHITE
+        scale = 1
+        if lit and not node.home then scale = theme.tv.CARD_FOCUS_SCALE
+        node.group.scale = [scale, scale]
     end sub
 
-    function cardLabel(group as Object, style as String, x as Integer, y as Integer, width as Integer, height as Integer) as Object
+    function cardLabel(group as Object, style as String) as Object
         label = group.createChild("Label")
-        label.setFields({ font: theme.font(style), width: width, height: height, translation: [x, y], vertAlign: "center" })
+        label.setFields({ font: theme.font(style), vertAlign: "center", height: theme.tv.CARD_LINE })
         return label
     end function
 
-    function create(parent as Object, lowTier as Boolean, home = false as Boolean) as Object
-        width = theme.tv.CARD_WIDTH
-        h = theme.tv.CARD_ART_HEIGHT
-        height = theme.tv.CARD_HEIGHT
+    function create(parent as Object, lowTier as Boolean, home = false as Boolean, width = theme.tv.CARD_WIDTH as Integer, h = theme.tv.CARD_ART_HEIGHT as Integer) as Object
         if home
             width = theme.size.LANDSCAPE_WIDTH
             h = theme.size.LANDSCAPE_HEIGHT
-            height = h + theme.tv.HOME_CAPTION
         end if
+        inset = theme.tv.CARD_INSET
         group = parent.createChild("Group")
         group.id = "stationCard"
         surface = group.createChild("Poster")
-        surface.setFields({ uri: "pkg:/images/player/rounded_20_fill_$$RES$$.9.png", translation: [-10, -10], width: width + 20, height: height + 16 })
-        surface.id = "stationFocus"
-        tint = group.createChild("Poster")
-        tint.setFields({ uri: theme.browseArt.SECTION_FILL, width: width, height: h })
+        surface.setFields({ id: "stationFocus", uri: "pkg:/images/player/rounded_20_fill_$$RES$$.9.png", translation: [-inset, -inset], width: width + 2 * inset, height: h })
+        base = group.createChild("Poster")
+        ' A pixel inside the picture, so that no edge of it shows when the card grows.
+        base.setFields({ uri: "pkg:/images/player/rounded_20_fill_$$RES$$.9.png", width: width - 2, height: h - 2, translation: [1, 1], blendColor: "0x000000FF" })
+        plate = group.createChild("ChannelPlate")
+        plate.setFields({ uri: "pkg:/images/player/live_plate.png", width: width, height: h })
+        logoSize = h \ 2
         fallback = group.createChild("TvChannelTile")
-        fallback.setFields({ size: 106, translation: [(width - 106) \ 2, (h - 106) \ 2] })
+        fallback.setFields({ size: logoSize, translation: [(width - logoSize) \ 2, (h - logoSize) \ 2] })
+        monogram = group.createChild("Label")
+        monogram.setFields({ font: theme.font(theme.textStyle.LIVE_MONOGRAM), width: width, height: h, horizAlign: "center", vertAlign: "center" })
         art = group.createChild("Poster")
         decodeWidth = width
         if lowTier then decodeWidth = 300
         art.setFields({ width: width, height: h, loadWidth: decodeWidth, loadHeight: decodeWidth * h \ width, loadDisplayMode: "scaleToZoom" })
         effect = invalid
         if theme.ambientWash(lowTier)
-            effect = theme.roundedEffect([theme.size.CARD_RADIUS])
+            effect = theme.roundedEffect([20])
             if not theme.attachEffect(art, effect) then effect = invalid
         end if
-        badge = group.createChild("Poster")
-        badge.setFields({ uri: "pkg:/images/player/capsule_36_fill_$$RES$$.9.png", height: 38, translation: [10, 10], blendColor: "0x000000DB" })
-        remaining = cardLabel(group, theme.textStyle.MENU_SECTION, 20, 10, 0, 38)
-        remaining.color = theme.color.WHITE
-        disc = group.createChild("Poster")
-        disc.setFields({ uri: "pkg:/images/player/capsule_46_fill_$$RES$$.9.png", width: 50, height: 50, translation: [width - 62, h - 70] })
-        play = group.createChild("Poster")
-        play.setFields({ uri: "pkg:/images/player/play.png", width: 28, height: 28, translation: [width - 50, h - 59] })
         track = group.createChild("Rectangle")
-        track.setFields({ width: width, height: 6, color: "0xFFFFFF42", translation: [0, h - 6] })
+        track.setFields({ width: width, height: 6, color: "0x00000080", translation: [0, h - 6] })
         bar = group.createChild("Rectangle")
         bar.setFields({ height: 6, translation: [0, h - 6] })
-        tile = group.createChild("TvChannelTile")
-        tile.setFields({ size: theme.tv.CARD_BADGE, translation: [4, h + 4] })
-        channel = cardLabel(group, theme.textStyle.MENU_SECTION, 48, h + 4, width - 54, 34)
-        channel.id = "station"
+        ' Home's page has no one colour to cut the corners with.
+        corners = group.createChild("Poster")
+        corners.setFields({ uri: "pkg:/images/player/frame_20_$$RES$$.9.png", width: width, height: h, visible: not home })
+        ring = group.createChild("Poster")
+        ring.setFields({ uri: "pkg:/images/player/rounded_20_ring_$$RES$$.9.png", width: width, height: h, opacity: 0.1 })
+        badge = group.createChild("Poster")
+        badge.setFields({ uri: "pkg:/images/player/capsule_36_fill_$$RES$$.9.png", height: 36, translation: [inset, inset], blendColor: "0x000000FF", opacity: 0.72 })
+        remaining = cardLabel(group, theme.textStyle.LIVE_BADGE)
+        remaining.setFields({ height: 36, translation: [2 * inset, inset], color: theme.color.WHITE })
         starFill = group.createChild("Poster")
-        starFill.setFields({ uri: "pkg:/images/player/capsule_36_fill_$$RES$$.9.png", width: 42, height: 42, translation: [width - 52, 10], blendColor: "0x000000DB" })
+        starFill.setFields({ uri: "pkg:/images/player/live_disc.png", width: 46, height: 46, translation: [width - inset - 46, inset], blendColor: "0x000000FF", opacity: 0.72 })
         star = group.createChild("Poster")
-        star.setFields({ uri: tv.icons.uri("star"), width: 26, height: 26, translation: [width - 44, 18], blendColor: theme.tv.FAVORITE })
-        title = cardLabel(group, theme.textStyle.TAB_LABEL, 4, h + 38, width - 8, 0)
-        if home
-            title.setFields({ wrap: false, numLines: 1, height: 34 })
-        else
-            title.setFields({ wrap: true, maxLines: 2, vertAlign: "top" })
-        end if
-        line = cardLabel(group, theme.textStyle.FACT_VALUE, 4, h + 102, width - 8, theme.tv.CARD_LINE)
-        following = cardLabel(group, theme.textStyle.FACT_VALUE, 4, h + 102 + theme.tv.CARD_LINE, width - 8, theme.tv.CARD_LINE)
-        following.id = "following"
-        return { group: group, width: width, height: height, artHeight: h, effect: effect, surface: surface, tint: tint, fallback: fallback, art: art, badge: badge, remaining: remaining, disc: disc, play: play, track: track, bar: bar, tile: tile, channel: channel, star: star, starFill: starFill, title: title, mark: invalid, line: line, following: following }
+        star.setFields({ uri: tv.icons.uri("star"), width: 26, height: 26, translation: [width - inset - 36, inset + 10], blendColor: theme.tv.FAVORITE })
+        disc = group.createChild("Poster")
+        disc.setFields({ uri: "pkg:/images/player/live_disc.png", width: 50, height: 50, translation: [width - inset - 50, h - inset - 56] })
+        play = group.createChild("Poster")
+        play.setFields({ uri: "pkg:/images/player/play.png", width: 30, height: 30, translation: [width - inset - 40, h - inset - 46] })
+        tile = group.createChild("TvChannelTile")
+        tile.setFields({ size: theme.tv.CARD_BADGE, translation: [2, h + inset] })
+        number = cardLabel(group, theme.textStyle.LIVE_NUMBER)
+        number.setFields({ height: theme.tv.CARD_BADGE, translation: [theme.tv.CARD_BADGE + 7, h + inset] })
+        name = cardLabel(group, theme.textStyle.LIVE_META)
+        name.setFields({ id: "station", height: theme.tv.CARD_BADGE })
+        title = cardLabel(group, theme.textStyle.LIVE_CARD_TITLE)
+        title.setFields({ translation: [2, h + inset + theme.tv.CARD_BADGE + theme.tv.CARD_LINE_GAP], width: width - 4, height: 0, vertAlign: "top", lineSpacing: 0, wrap: not home, maxLines: 2 })
+        if home then title.setFields({ height: 34, numLines: 1, maxLines: 1, vertAlign: "center" })
+        line = cardLabel(group, theme.textStyle.LIVE_FACT)
+        following = cardLabel(group, theme.textStyle.LIVE_FACT)
+        following.setFields({ id: "following", lineSpacing: 0 })
+        return { group: group, home: home, width: width, height: h, artHeight: h, effect: effect, surface: surface, plate: plate, fallback: fallback, monogram: monogram, art: art, corners: corners, badge: badge, remaining: remaining, disc: disc, play: play, track: track, bar: bar, tile: tile, number: number, name: name, star: star, starFill: starFill, title: title, mark: invalid, line: line, following: following }
     end function
 
     sub clear(node as Object)
@@ -104,21 +108,19 @@ namespace tv.onNowCard
         node.fallback.model = node.tile.model
     end sub
 
-    sub draw(node as Object, card as Object, playing = false as Boolean)
+    ' Draws a card (tv.onNow.card). node.height is then what it takes, from its
+    ' picture's top to the end of its face.
+    sub draw(node as Object, card as Object)
         width = node.width
-        accent = util.text(card.accent)
-        fill = accent
-        if util.isTrue(card.inactive) then fill = tv.brand.NEUTRAL_FILL
-        if fill = ""
-            palette = ["0x26364BFF", "0x473152FF", "0x224547FF", "0x543039FF", "0x3A4053FF", "0x39492DFF"]
-            hash = 0
-            for i = 1 to Len(card.key)
-                hash = (hash * 31 + Asc(Mid(card.key, i, 1))) mod palette.Count()
-            end for
-            fill = palette[hash]
-        end if
-        node.tint.setFields({ blendColor: fill, opacity: 1 })
-        node.fallback.model = card.tile
+        inset = theme.tv.CARD_INSET
+        ' A card with a picture needs no colour from its logo.
+        paint = { fill: card.plate.fill, logo: "" }
+        if util.isTrue(card.plate.tinted) and util.text(card.art) = "" then paint.logo = util.text(card.tile.logo)
+        node.plate.paint = paint
+        logo = util.text(card.tile.logo) <> ""
+        node.fallback.visible = logo
+        if logo then node.fallback.model = card.tile else node.fallback.model = tv.brand.blank()
+        node.monogram.setFields({ visible: not logo, text: util.text(card.tile.text), color: card.plate.accent })
         art = util.text(card.art)
         if node.art.uri <> art
             mode = "scaleToZoom"
@@ -131,48 +133,55 @@ namespace tv.onNowCard
         node.muted = util.isTrue(card.muted)
         node.star.visible = util.isTrue(card.favorite)
         node.starFill.visible = node.star.visible
-        node.channel.text = card.channel
-        node.disc.visible = playing or not (util.isTrue(card.inactive) or node.dim)
-        icon = "play"
-        if playing then icon = "expand"
-        node.play.uri = tv.icons.uri(icon)
+        node.disc.visible = not (util.isTrue(card.inactive) or node.dim)
         node.play.visible = node.disc.visible
+        x = theme.tv.CARD_BADGE + 7
+        number = util.text(card.number)
+        node.number.setFields({ text: number, width: 0 })
+        if number <> "" then x = x + Int(node.number.boundingRect().width) + 6
+        node.name.setFields({ text: util.text(card.name), width: width - x - 2, translation: [x, node.artHeight + inset] })
         title = card.title
         badge = card.left
-        parts = []
+        facts = util.text(card.facts)
         if util.isTrue(card.inactive)
             title = card.line
+            facts = ""
             if not node.dim then badge = card.title
-        else
-            ' Show the program facts under the title. The schedule is the
-            ' fallback on stations that only carry a title.
-            for each part in [card.line, card.chips]
-                if util.text(part) <> "" then parts.Push(part)
-            end for
-            if parts.Count() = 0 then parts.Push(card.range)
         end if
-        node.title.setFields({ text: title, width: width - 8 })
+        node.title.setFields({ text: title, width: width - 4 })
         node.mark = tv.programMark.draw(node.mark, node.group, node.title, card.mark)
-        top = node.artHeight + 38 + Int(node.title.boundingRect().height) + 6
-        if top > node.height - 2 * theme.tv.CARD_LINE then top = node.height - 2 * theme.tv.CARD_LINE
-        node.line.setFields({ text: parts.Join(" · "), translation: [4, top] })
-        if parts.Count() > 0 then top = top + theme.tv.CARD_LINE
-        node.following.setFields({ text: card.next, translation: [4, top] })
+        top = node.title.translation[1] + theme.tv.CARD_LINE_GAP
+        if node.home then top = top + 34 else top = top + Int(node.title.boundingRect().height)
+        node.line.setFields({ text: facts, visible: facts <> "", width: width - 4, translation: [2, top] })
+        if facts <> "" then top = top + theme.tv.CARD_LINE + theme.tv.CARD_LINE_GAP
+        ' A program to come that a search found may take two lines, since its
+        ' time ends them.
+        lines = 1
+        if util.isTrue(card.found) then lines = 2
+        following = util.text(card.next)
+        ' Two lines get no height: Roku draws none that a wrapped label is too low for.
+        height = theme.tv.CARD_LINE
+        if lines = 2 then height = 0
+        node.following.setFields({ text: following, visible: following <> "", width: width - 4, wrap: lines = 2, maxLines: lines, height: height, translation: [2, top] })
+        if following <> "" then top = top + lines * theme.tv.CARD_LINE + theme.tv.CARD_LINE_GAP
+        node.height = top - theme.tv.CARD_LINE_GAP + inset
+        node.surface.height = node.height + inset
+        node.group.scaleRotateCenter = [width \ 2, node.height \ 2]
         node.track.visible = card.progress >= 0
         node.bar.visible = node.track.visible
         node.badge.visible = badge <> ""
         node.remaining.visible = node.badge.visible
         if node.badge.visible
-            node.remaining.width = 0
-            node.remaining.text = badge
-            room = Int(node.remaining.boundingRect().width)
-            if room > width - 94 then room = width - 94
-            node.remaining.width = room + 2
-            node.badge.width = room + 24
+            node.remaining.setFields({ width: 0, text: badge })
+            room = Int(node.remaining.boundingRect().width) + 2
+            if room > width - 90 then room = width - 90
+            node.remaining.width = room
+            node.badge.width = room + 2 * inset
         end if
         if node.bar.visible
             filled = Int(width * card.progress + 0.5)
             if filled < 2 then filled = 2
+            accent = util.text(card.accent)
             if accent = "" then accent = theme.tv.NOW_COLOR
             node.bar.setFields({ width: filled, color: accent })
         end if

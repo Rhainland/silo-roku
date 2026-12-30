@@ -40,7 +40,6 @@ function probeChannel(_args = invalid as Dynamic) as Object
         zap: zap,
         stored: c.stored,
         drawer: c.drawer,
-        guide: c.guide,
         control: m.controls.focus,
         controls: m.controls.shown,
         canStep: c.canStep,
@@ -67,6 +66,11 @@ function probeChannel(_args = invalid as Dynamic) as Object
     }
 end function
 
+' What its channel list gets as the history.
+function probeRecent(_args = invalid as Dynamic) as Object
+    return channelRecent()
+end function
+
 ' The session playing, or "".
 function probeSessionId() as String
     if m.state = invalid or m.state.attempt = invalid then return ""
@@ -76,7 +80,10 @@ end function
 function probeDue(what as String) as Boolean
     c = m.channel
     if what = "zap" and c.zap <> invalid then c.zap.at = 0#
-    if what = "retry" and c.retryAt <> invalid then c.retryAt = 0#
+    if what = "retry" and c.retryAt <> invalid
+        c.retryAt = 0#
+        c.notBefore = 0#
+    end if
     if what = "walk" and m.walk <> invalid then m.walk.readAfter = 0#
     ' The tuner's settled schedule event, and the reloads frames owe.
     if what = "events"
@@ -93,13 +100,20 @@ end function
 
 sub probeAdvance(elapsedMs as Integer)
     c = m.channel
-    if c.nowMs = invalid
-        c.nowMs = c.wallMs()
-        c.wallMs = probeWallMs
-        m.last.wallMs = probeWallMs
-    end if
-    c.nowMs = c.nowMs + elapsedMs
-    m.last.nowMs = c.nowMs
+    if c.nowMs = invalid then c.nowMs = c.wallMs()
+    probeSetClock(c.nowMs + elapsedMs)
+end sub
+
+sub probeClock(seconds as Integer)
+    probeSetClock(seconds * 1000#)
+end sub
+
+sub probeSetClock(nowMs as Double)
+    c = m.channel
+    c.wallMs = probeWallMs
+    m.last.wallMs = probeWallMs
+    c.nowMs = nowMs
+    m.last.nowMs = nowMs
     onChannelTimer()
 end sub
 
@@ -118,6 +132,30 @@ end function
 
 function probeClamp(position as Dynamic) as Dynamic
     return channelSeekLimit(position)
+end function
+
+function probeLive(_args = invalid as Dynamic) as Dynamic
+    return channelLimit()
+end function
+
+function probePlace(_args = invalid as Dynamic) as Dynamic
+    if util.isNumber(m.state.seekTarget) then return m.state.seekTarget
+    return m.state.player.position
+end function
+
+function probeGoLive(_args = invalid as Dynamic) as Boolean
+    channelGoLive()
+    return true
+end function
+
+function probeQuality(quality as String) as Boolean
+    dispatch({ type: "qualityChange", quality: quality })
+    return true
+end function
+
+function probeSeek(position as Dynamic) as Boolean
+    commitSeek(position)
+    return true
 end function
 
 function probePlaying(_args = invalid as Dynamic) as Boolean
@@ -146,6 +184,17 @@ function probePoll(_args = invalid as Dynamic) as Boolean
     return true
 end function
 
+' What the player last told the Video node.
+function probePlayback(_args = invalid as Dynamic) as Object
+    return { control: m.video.control }
+end function
+
+' The channel has gone on by ms.
+sub probeLater(ms as Integer)
+    tuned = channelLiveTune()
+    tuned.startPositionSeconds = tuned.startPositionSeconds + ms / 1000
+end sub
+
 function probeTick(_args = invalid as Dynamic) as Boolean
     onProgressTimer()
     return true
@@ -155,3 +204,7 @@ function probeError(args as Object) as Boolean
     execute({ type: "error", reason: args.reason, retryable: args.retryable })
     return true
 end function
+
+sub probeRefusedOver()
+    onRefusedTimer()
+end sub

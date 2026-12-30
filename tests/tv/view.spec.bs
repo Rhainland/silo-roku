@@ -41,7 +41,7 @@ namespace tests
             m.assertEqual([row.tiles[0].title, row.tiles[0].detail, row.tiles[0].kind, row.tiles[0].onAir, row.tiles[0].focused], ["Kingdom", "S1 · E2", "program", true, true])
             m.assertEqual([row.tiles[1].title, row.tiles[1].kind, row.tiles[1].onAir, row.tiles[1].focused], ["Nothing scheduled", "unavailable", false, false])
             m.assertEqual(model.ruler[1].label, "18:30")
-            m.assertEqual(model.nowX, 124)
+            m.assertEqual(model.nowX, 90)
         end sub
 
         @it("gives a row that has not loaded one untitled tile for focus to show on")
@@ -50,24 +50,24 @@ namespace tests
             model = tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: invalid }], t, 0, t + 600, m.clock(), m.strings())
             tiles = model.rows[0].tiles
             m.assertEqual(tiles.Count(), 1)
-            m.assertEqual([tiles[0].x, tiles[0].width, tiles[0].focused, tiles[0].kind], [0, tv.grid.SPAN_PX, true, "unavailable"])
+            m.assertEqual([tiles[0].x, tiles[0].width, tiles[0].focused, tiles[0].kind], [0, tv.grid.xOf(tv.grid.DRAWN_SECONDS, 0), true, "unavailable"])
             ' A row read only part of the way ends in one for the rest.
             model = tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: [tests.tvData.program("a", t, t + 3600)] }], t, 0, t + 5400, m.clock(), m.strings())
             tiles = model.rows[0].tiles
             m.assertEqual(tiles.Count(), 2)
-            m.assertEqual([tiles[1].x, tiles[1].focused, tiles[0].focused], [744, true, false])
+            m.assertEqual([tiles[1].x, tiles[1].focused, tiles[0].focused], [540, true, false])
         end sub
 
         @it("shows focus in unread time before and between loaded programs")
         sub _()
             t = tests.tvData.start()
-            cells = [m.episode(t + 1800, t + 3600), m.episode(t + 5400, t + 7200)]
+            cells = [m.episode(t + 1800, t + 3600), m.episode(t + 5400, t + 7200), m.episode(t + 9000, t + 10800)]
             rows = [{ channel: tests.tvData.channel("a"), cells: cells }]
-            for each offset in [0, 1800, 3600, 5400]
+            for each offset in [0, 1800, 3600, 5400, 7200]
                 tiles = tv.view.gridModel(rows, t, 0, t + offset, m.clock(), m.strings()).rows[0].tiles
-                m.assertEqual(tiles.Count(), 4)
+                m.assertEqual(tiles.Count(), 6)
                 for i = 0 to tiles.Count() - 1
-                    m.assertEqual([tiles[i].x, tiles[i].width, tiles[i].focused], [372 * i, 372, offset = 1800 * i])
+                    m.assertEqual([tiles[i].x, tiles[i].width, tiles[i].focused], [270 * i, 270, offset = 1800 * i])
                     if i mod 2 = 0 then m.assertEqual([tiles[i].title, tiles[i].onAir], ["Loading", false])
                 end for
             end for
@@ -80,9 +80,23 @@ namespace tests
             for i = 0 to 4
                 cells.Push(tests.tvData.program("a", t + 1800 + i * 60, t + 1860 + i * 60))
             end for
-            model = tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: cells }], t, 0, t + 1800 + 130, m.clock(), m.strings())
+            model = tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: tv.guide.grouped(cells) }], t, 0, t + 1800 + 130, m.clock(), m.strings())
             tile = model.rows[0].tiles[1]
             m.assertEqual([tile.kind, tile.title, tile.focused], ["cluster", "5 short programs", true])
+        end sub
+
+        @it("counts no gap and no unlisted time among the short programs")
+        sub _()
+            t = tests.tvData.start()
+            gap = { s: t + 60, e: t + 120, p: invalid }
+            unlisted = tests.tvData.program("a", t + 120, t + 180)
+            unlisted.p.unlisted = true
+            cells = [tests.tvData.program("a", t, t + 60), gap, unlisted, tests.tvData.program("a", t + 180, t + 240)]
+            m.assertEqual(tv.view.shortPrograms(cells, 0, 4, m.strings()), "2 short programs")
+            m.assertEqual(tv.guide.grouped(cells).Count(), 4)
+            m.assertFalse(tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: cells }], t, 0, t, m.clock(), m.strings()).rows[0].tiles[0].kind = "cluster")
+            tile = tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: [gap, unlisted] }], t, 0, t + 60, m.clock(), m.strings()).rows[0].tiles[1]
+            m.assertEqual(tile.title, "Nothing scheduled")
         end sub
 
         @describe("the program in focus")
@@ -96,7 +110,7 @@ namespace tests
             about = tv.view.info(cell, m.clock(), m.strings())
             m.assertEqual([about.title, about.detail, about.time], ["Kingdom", "S1 · E2 · Pilot", "On now · 17:30 – 18:30"])
             later = tv.view.info(tests.tvData.program("a", t + 7 * 3600, t + 8 * 3600), m.clock(), m.strings())
-            m.assertEqual(later.time, "Tomorrow · 01:00 – 02:00")
+            m.assertEqual(later.time, "Sat, Jan 3 · 01:00 – 02:00")
             gap = tv.view.info(tests.tvData.unavailable(t + 3600, t + 7200), m.clock(), m.strings())
             m.assertEqual([gap.title, gap.detail, gap.time], ["Nothing scheduled", "", "19:00 – 20:00"])
             m.assertEqual(tv.view.info(invalid, m.clock(), m.strings()).title, "")
@@ -151,10 +165,11 @@ namespace tests
             cell = tests.tvData.program("a", t, t + 3600)
             following = tests.tvData.program("a", t + 3600, t + 5400)
             hero = tv.view.hero(channel, cell, tests.tvData.summary("item-a", "The Glass Horizon"), following, tests.tvData.summary("item-b", "The Long Voyage", 2), m.clock(), m.strings(), "https://media.example.com")
-            m.assertEqual([hero.badge, hero.channel], ["On now", "5 · Channel a · 18:00 – 19:00"])
+            m.assertEqual([hero.badge, hero.channel, hero.schedule], ["On now", "5 Channel a", "18:00 – 19:00"])
             m.assertEqual([hero.title, hero.facts, hero.overview], ["The Glass Horizon", "Animation · Family · 2020 · PG · 1h 36m", "About The Glass Horizon."])
             m.assertEqual(hero.next, "Up next · 19:00 · The Long Voyage")
-            m.assertEqual([hero.art, hero.tile.logo, hero.accent], ["https://media.example.com/api/v2/artwork/item-a/backdrop.webp?sig=x", "https://media.example.com/api/v2/artwork/logo.webp?sig=x", "0x0F766EFF"])
+            m.assertEqual([hero.art, hero.tile.logo, hero.accent], ["https://media.example.com/api/v2/artwork/item-a/backdrop.webp?sig=x", "https://media.example.com/api/v2/artwork/logo.webp?sig=x", "0x2DD4BFFF"])
+            m.assertEqual(hero.plate, { fill: "0x0F766EFF", accent: "0x2DD4BFFF" })
         end sub
 
         @it("shows the schedule's own text for a program without a summary, and says so for unavailable time")
@@ -163,17 +178,27 @@ namespace tests
             channel = tests.tvData.channel("a", "5")
             hero = tv.view.hero(channel, m.episode(t + 3600, t + 5400), invalid, invalid, invalid, m.clock(), m.strings(), "")
             m.assertEqual([hero.title, hero.facts, hero.overview, hero.art, hero.next], ["Kingdom", "S1 · E2 · Pilot", "", "", ""])
-            m.assertEqual(hero.channel, "5 · Channel a · 19:00 – 19:30")
+            m.assertEqual([hero.channel, hero.schedule], ["5 Channel a", "19:00 – 19:30"])
             empty = tv.view.hero(channel, tests.tvData.unavailable(t, t + 3600), invalid, invalid, invalid, m.clock(), m.strings(), "")
-            m.assertEqual([empty.title, empty.facts], ["Nothing scheduled", ""])
+            m.assertEqual([empty.title, empty.facts, empty.badge, empty.schedule], ["Nothing scheduled", "", "", ""])
+            waits = "This channel has nothing scheduled. It starts by itself when something comes on."
+            m.assertEqual([hero.note, empty.note, empty.overview], ["", "", waits])
+            ' Something follows, the channel is live, or it is another time.
+            cell = tests.tvData.unavailable(t, t + 3600)
+            m.assertEqual(tv.view.hero(channel, cell, invalid, m.episode(t + 3600, t + 5400), invalid, m.clock(), m.strings(), "").overview, "")
+            m.assertEqual(tv.view.hero(channel, tests.tvData.unavailable(t + 7200, t + 9000), invalid, invalid, invalid, m.clock(), m.strings(), "").overview, "")
+            channel.live = true
+            channel.unplayable = true
+            live = tv.view.hero(channel, cell, invalid, invalid, invalid, m.clock(), m.strings(), "")
+            m.assertEqual([live.overview, live.note], ["", "Can’t be played"])
             ' A row that has not been read yet has a channel and nothing else.
             loading = tv.view.hero(channel, invalid, invalid, invalid, invalid, m.clock(), m.strings(), "")
-            m.assertEqual([loading.channel, loading.title], ["5 · Channel a", ""])
+            m.assertEqual([loading.channel, loading.schedule, loading.title], ["5 Channel a", "", ""])
         end sub
 
         @describe("filters")
 
-        @it("lists visible collections and groups with counts, offering management in the guide")
+        @it("lists visible collections, and groups with counts, offering management in the guide")
         sub _()
             collections = [{ id: "col-1", name: "Everyone", hidden: false, size: 5 }, { id: "col-2", name: "Kids", hidden: true, size: 2 }]
             groups = [{ name: "News", size: 7 }]
@@ -183,7 +208,7 @@ namespace tests
                 labels.Push(row.title)
             end for
             m.assertEqual(labels, ["All", "Favorites", "Everyone", "News", "Collections"])
-            m.assertEqual([rows[2].value, rows[3].value], ["5", "7"])
+            m.assertEqual([rows[2].value, rows[3].value, rows[4].foot], [invalid, "7", true], "counts for groups alone, as on Apple TV")
             m.assertEqual(tv.view.choices(collections, groups, m.strings(), false).Count(), 4)
         end sub
 
@@ -226,22 +251,21 @@ namespace tests
             m.assertTrue(value.translation[0] + value.width > check.translation[0])
         end sub
 
-        @it("offers Watch, details for a program, the favorite toggle, Hide for a collection filter, and Collections")
+        @it("offers Watch, details for a program, and the favorite toggle")
         sub _()
             t = tests.tvData.start()
             channel = tests.tvData.channel("a", "5", true)
-            model = tv.view.menuModel(channel, m.episode(t, t + 1800), { id: "col-1", name: "Everyone" }, m.strings())
+            model = tv.view.menuModel(channel, m.episode(t, t + 1800), m.strings())
             keys = []
             for each row in model.rows
                 keys.Push(row.key)
             end for
-            m.assertEqual(keys, ["watch", "details", "favorite", "hide", "collections"])
-            m.assertEqual(model.title, "5 · Channel a")
+            m.assertEqual(keys, ["watch", "details", "favorite"])
+            m.assertEqual(model.kind, "menu")
             m.assertEqual(model.rows[2].title, "Remove from favorites")
-            m.assertEqual(model.rows[3].title, "Hide Everyone")
-            ' Unavailable time has no details, and All has nothing to hide.
-            model = tv.view.menuModel(tests.tvData.channel("b"), tests.tvData.unavailable(t, t + 1800), invalid, m.strings())
-            m.assertEqual(model.rows.Count(), 3)
+            ' Unavailable time has no details.
+            model = tv.view.menuModel(tests.tvData.channel("b"), tests.tvData.unavailable(t, t + 1800), m.strings())
+            m.assertEqual(model.rows.Count(), 2)
             m.assertEqual(model.rows[1].title, "Add to favorites")
         end sub
 
@@ -251,7 +275,7 @@ namespace tests
             channel = tests.tvData.channel("a", "5")
             cell = m.episode(t + 3600, t + 5400)
             model = tv.view.detailModel(channel, cell, invalid, invalid, m.clock(), m.strings(), "")
-            m.assertEqual([model.eyebrow, model.title, model.lines, model.body], ["5 · Channel a", "Kingdom", ["S1 · E2 · Pilot", "", "19:00 – 19:30"], ""])
+            m.assertEqual([model.eyebrow, model.title, model.lines, model.body], ["5 Channel a", "Kingdom", ["S1 · E2 · Pilot", "", "19:00 – 19:30"], ""])
             ' A later program: watching plays what the channel shows now.
             m.assertEqual([model.rows[0].key, model.rows[0].title, model.rows.Count()], ["watch", "Watch channel", 2])
             ' The catalog's own text and picture, where the page brought them.
@@ -354,20 +378,56 @@ namespace tests
         @it("has a picture for every icon")
         sub _()
             files = CreateObject("roFileSystem")
-            for each key in ["search", "details", "collections", "library", "recent", "filter", "close", "check", "live", "star", "tuned", "retry", "pause", "channels", "onNow", "earlier", "later", "guide", "expand", "waveform", "channelUp", "channelDown"]
+            for each key in ["search", "details", "collections", "library", "recent", "filter", "close", "check", "live", "star", "tuned", "retry", "pause", "channels", "onNow", "earlier", "later", "guide", "waveform", "channelUp", "channelDown"]
                 m.assertTrue(files.Exists(tv.icons.uri(key)), key + " " + tv.icons.uri(key))
             end for
         end sub
 
         @it("stops a skip forward at the channel's position")
         sub _()
-            state = m.channel(610)
+            state = m.onScrubber(610)
             m.press(state, "right", 100)
             m.assertEqual(state.pending, 610#)
             ' Skipping back is the viewer's to do.
-            state = m.channel(610)
+            state = m.onScrubber(610)
             m.press(state, "left", 100)
             m.assertEqual(state.pending, 590#)
+        end sub
+
+        ' The controls of a channel open, with focus on the scrubber.
+        function onScrubber(limit as Integer) as Object
+            state = m.channel(limit)
+            m.press(state, "right", 10)
+            m.press(state, "up", 20)
+            m.assertEqual([state.shown, state.focus], [true, "scrubber"])
+            return state
+        end function
+
+        @it("lists the channels with Left and opens the controls with Right, as the key is let go")
+        sub _()
+            state = m.channel(900)
+            m.assertEqual(playback.controls.reduce(state, { type: "key", key: "left", press: true }, 100), [], "not on the press")
+            m.assertEqual(playback.controls.reduce(state, { type: "key", key: "left", press: false }, 200), [{ type: "openChannels" }])
+            m.assertInvalid(state.pending)
+            m.assertFalse(state.shown)
+            playback.controls.reduce(state, { type: "key", key: "right", press: true }, 300)
+            m.assertFalse(state.shown)
+            playback.controls.reduce(state, { type: "key", key: "right", press: false }, 400)
+            m.assertEqual([state.shown, state.focus], [true, "playPause"])
+            m.assertInvalid(state.pending)
+        end sub
+
+        @it("seeks with a held Left, and its release lists nothing")
+        sub _()
+            state = m.channel(900)
+            playback.controls.reduce(state, { type: "key", key: "left", press: true }, 100)
+            playback.controls.reduce(state, { type: "wake" }, 5000)
+            m.assertTrue(state.rate < 0, FormatJson(state.rate))
+            out = playback.controls.reduce(state, { type: "key", key: "left", press: false }, 5100)
+            for each command in out
+                m.assertNotEqual(command.type, "openChannels")
+            end for
+            m.assertTrue(state.rate < 0, "it runs on until OK or Back")
         end sub
 
         @it("stops the fast-forward scan at the channel's position")

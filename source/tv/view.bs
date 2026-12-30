@@ -41,8 +41,9 @@ namespace tv.view
             })
         end for
         marks = []
+        ' The first time of a day has its date.
         for each mark in tv.grid.ruler(viewStart)
-            marks.Push({ x: mark.x, label: tv.time.clockText(clock.shown, mark.seconds, clock.clock24, strings) })
+            marks.Push({ x: mark.x, label: tv.time.startText(clock.shown, mark.seconds, mark.seconds - tv.guide.STEP_SECONDS, clock.clock24, strings), day: tv.time.dayLabel(clock.shown, mark.seconds, mark.seconds - tv.guide.STEP_SECONDS, strings) })
         end for
         return { ruler: marks, nowX: tv.grid.nowX(clock.now, viewStart), rows: out }
     end function
@@ -55,7 +56,7 @@ namespace tv.view
 
     function rowTiles(cells as Dynamic, viewStart as Integer, focused as Boolean, focusAt as Integer, currentSeconds as Integer, template as String, strings as Object) as Object
         out = []
-        viewEnd = viewStart + tv.grid.SPAN_SECONDS
+        viewEnd = viewStart + tv.grid.DRAWN_SECONDS
         covered = viewStart
         if type(cells) = "roArray"
             focusCell = -1
@@ -76,7 +77,6 @@ namespace tv.view
                     else if util.isTrue(cell.p.unlisted)
                         tile.kind = "unlisted"
                     else
-                        tile.cellIndex = drawn.first
                         mark = tv.mark.at(cell.p, currentSeconds, strings)
                         if mark <> invalid then tile.mark = mark
                         tile.detail = tv.player.episodeLabel(cell.p, template)
@@ -91,12 +91,18 @@ namespace tv.view
     end function
 
     ' "12 short programs" for the cells from first to before last, a run of
-    ' them counted by its programs.
+    ' them counted by its programs. Time with nothing scheduled or no listings
+    ' is none. Without any program they say what the first of them says.
     function shortPrograms(cells as Object, first as Integer, last as Integer, strings as Object) as String
         count = 0
         for i = first to last - 1
-            if cells[i].run <> invalid then count = count + cells[i].run.count else count = count + 1
+            if cells[i].run <> invalid
+                count = count + cells[i].run.count
+            else if cells[i].p <> invalid and not util.isTrue(cells[i].p.unlisted)
+                count = count + 1
+            end if
         end for
+        if count = 0 then return cellTitle(cells[first], strings)
         return i18n.pluralIn(strings, "tv.guide.shortPrograms", count, { count: count })
     end function
 
@@ -121,30 +127,18 @@ namespace tv.view
         return i18n.lookup(strings, "tv.live.unplayable")
     end function
 
-    ' The program a search found a channel by: its title, with the time when
-    ' it is still to come ("Morning News, Tomorrow 6:00 AM"); "" for none.
-    function matchText(channel as Object, clock as Object, strings as Object) as String
-        title = util.text(channel.matchedTitle)
-        if title = "" or not util.isNumber(channel.matchedAt) then return title
-        starts = tv.time.clockText(clock.shown, channel.matchedAt, clock.clock24, strings)
-        day = tv.time.dayLabel(clock.shown, channel.matchedAt, clock.now, strings)
-        if day <> "" then starts = day + " " + starts
-        return i18n.format(i18n.lookup(strings, "tv.search.upcoming"), { title: title, time: starts })
-    end function
-
     ' ---- The program in focus
 
     ' TvGuideHero's model for the focused cell of channel (cell invalid
-    ' while its row is not read): { tile, channel, badge, title, mark, facts,
-    ' overview, next, art, portrait, accent, muted }, mark the program's
-    ' (tv.mark). sum is the cell's program's summary (tv.map), invalid without
+    ' while its row is not read): { tile, channel, note, badge, title, mark,
+    ' facts, overview, next, art, portrait, accent, muted }, mark the program's
+    ' (tv.mark), note that nobody can play the channel. Time without a program
+    ' has neither badge nor times. sum is the cell's program's summary (tv.map), invalid without
     ' one: the hero then shows the schedule's own text and the flat tile. following is the cell after it that holds a
     ' program, with followingSum its summary; both may be invalid.
     function hero(channel as Dynamic, cell as Dynamic, sum as Dynamic, following as Dynamic, followingSum as Dynamic, clock as Object, strings as Object, baseUrl as String) as Object
         about = info(cell, clock, strings)
-        label = tv.player.channelLabel(channel)
-        if about.schedule <> "" then label = label + " · " + about.schedule
-        out = { tile: tv.brand.tile(channel, baseUrl), channel: label, badge: about.badge, title: about.title, facts: about.detail, overview: "", next: "", art: "", accent: tv.brand.accent(channel), muted: isUnlisted(cell) }
+        out = { tile: tv.brand.tile(channel, baseUrl), plate: tv.brand.headerPlate(channel), channel: tv.player.displayName(channel), note: unplayableNote(channel, strings), schedule: about.schedule, badge: about.badge, title: about.title, facts: about.detail, overview: "", next: "", art: "", accent: tv.brand.accent(channel), muted: isUnlisted(cell) }
         if util.isObject(cell) and cell.p <> invalid
             text = tv.onNow.programText(cell.p, sum, strings)
             out.title = text.title
@@ -159,12 +153,22 @@ namespace tv.view
             end if
             out.Append(tv.onNow.artwork(cell.p, sum, baseUrl))
         end if
-        if util.isObject(following) and following.p <> invalid and not util.isTrue(following.p.unlisted) and not isUnlisted(cell)
-            title = following.p.title
-            if followingSum <> invalid and followingSum.heading <> "" then title = followingSum.heading
-            out.next = i18n.format(i18n.lookup(strings, "tv.onNow.next"), { time: tv.time.clockText(clock.shown, following.p.s, clock.clock24, strings), title: title })
+        if not isUnlisted(cell) then out.next = nextLine(following, followingSum, clock, strings)
+        if util.isObject(cell) and cell.run = invalid and (cell.p = invalid or isUnlisted(cell))
+            out.badge = ""
+            out.schedule = ""
+            if out.next = "" and not util.isTrue(channel.live) and cell.s <= clock.now and clock.now < cell.e then out.overview = i18n.lookup(strings, "tv.player.nothingPlaying.body")
         end if
         return out
+    end function
+
+    ' "Up next · 9:00 PM · News" for the cell after a program, or "" when it
+    ' holds none; a run of short ones is named as its cell is. sum is that program's summary, invalid without one.
+    function nextLine(following as Dynamic, sum as Dynamic, clock as Object, strings as Object) as String
+        if not util.isObject(following) or tv.guide.isEmpty(following) or isUnlisted(following) then return ""
+        title = cellTitle(following, strings)
+        if sum <> invalid and sum.heading <> "" then title = sum.heading
+        return i18n.format(i18n.lookup(strings, "tv.onNow.next"), { time: tv.time.clockText(clock.shown, cellSpan(following).s, clock.clock24, strings), title: title })
     end function
 
     function isUnlisted(cell as Dynamic) as Boolean
@@ -259,23 +263,33 @@ namespace tv.view
     end function
 
     ' The guide and player share the same channel filters.
-    function choices(collections as Object, groups as Object, strings as Object, manage as Boolean) as Object
+    ' Managing the collections comes before what can be hundreds of groups.
+    function choices(collections as Object, groups as Object, strings as Object, manage as Boolean, recent = [] as Object, baseUrl = "" as String) as Object
         rows = [
-            { key: FILTER_ALL, title: i18n.lookup(strings, "tv.guide.all"), icon: "channels" },
-            { key: FILTER_FAVORITES, title: i18n.lookup(strings, "tv.guide.favorites"), icon: "star" }
+            { key: FILTER_ALL, title: i18n.lookup(strings, "tv.guide.all"), icon: "all" },
+            { key: FILTER_FAVORITES, title: i18n.lookup(strings, "tv.guide.favorites"), icon: "starOutline" }
         ]
+        first = true
         for each collection in collections
             if util.isTrue(collection.hidden) then continue for
-            row = { key: COLLECTION_PREFIX + collection.id, title: collection.name, icon: "collections" }
-            if util.isNumber(collection.size) and collection.size > 0 then row.value = collection.size.ToStr()
-            rows.Push(row)
+            rows.Push({ key: COLLECTION_PREFIX + collection.id, title: collection.name, icon: "collections", divider: first })
+            first = false
         end for
+        first = true
+        for each channel in recent
+            rows.Push({ key: "recent:" + channel.id, title: tv.player.displayName(channel), tile: tv.brand.tile(channel, baseUrl), divider: first })
+            if first then rows.Peek().head = i18n.lookup(strings, "setup.recent")
+            first = false
+        end for
+        first = true
         for each group in groups
-            row = { key: "group:" + group.name, title: group.name, icon: "filter" }
+            row = { key: "group:" + group.name, title: group.name, icon: "group", divider: first }
+            first = false
             if group.size > 0 then row.value = group.size.ToStr()
             rows.Push(row)
         end for
-        if manage then rows.Push({ key: FILTER_MANAGE, icon: "filter", title: i18n.lookup(strings, "tv.guide.collections") })
+        ' It stays at the panel's foot, whatever the list above shows.
+        if manage then rows.Push({ key: FILTER_MANAGE, icon: "collections", title: i18n.lookup(strings, "tv.guide.collections"), foot: true })
         return rows
     end function
 
@@ -313,32 +327,28 @@ namespace tv.view
     ' The options menu for a channel and its focused cell: Watch channel,
     ' Program details (for a program), the favorite toggle, Hide for the
     ' collection the guide is filtered to, and Collections.
-    function menuModel(channel as Object, cell as Dynamic, collection as Dynamic, strings as Object) as Object
-        label = tv.player.channelLabel(channel)
-        rows = [{ key: "watch", icon: "play", title: i18n.lookup(strings, "tv.menu.watch"), detail: i18n.format(i18n.lookup(strings, "tv.menu.watchDetail"), { channel: label }) }]
-        if util.isObject(cell) and cell.p <> invalid and not isUnlisted(cell) then rows.Push({ key: "details", icon: "details", title: i18n.lookup(strings, "tv.menu.details"), detail: cell.p.title })
-        rows.Push(favoriteRow(channel, strings, true))
-        if util.isObject(collection) then rows.Push({ key: "hide", title: i18n.format(i18n.lookup(strings, "tv.menu.hideCollection"), { name: util.text(collection.name) }), detail: i18n.lookup(strings, "tv.menu.hideCollectionDetail") })
-        rows.Push({ key: "collections", icon: "collections", title: i18n.lookup(strings, "tv.menu.collections"), detail: i18n.lookup(strings, "tv.menu.collectionsDetail") })
-        return { title: label, rows: rows }
+    function menuModel(channel as Object, cell as Dynamic, strings as Object) as Object
+        rows = [{ key: "watch", icon: "play", title: i18n.lookup(strings, "tv.menu.watch") }]
+        if util.isObject(cell) and cell.p <> invalid and not isUnlisted(cell) then rows.Push({ key: "details", icon: "details", title: i18n.lookup(strings, "tv.menu.details") })
+        rows.Push(favoriteRow(channel, strings))
+        return { kind: "menu", rows: rows }
     end function
 
-    function favoriteRow(channel as Object, strings as Object, withDetail as Boolean) as Object
-        key = "tv.menu.addFavorite"
-        if util.isTrue(channel.favorite) then key = "tv.menu.removeFavorite"
-        row = { key: "favorite", icon: "star", title: i18n.lookup(strings, key) }
-        if withDetail then row.detail = i18n.lookup(strings, "tv.menu.favoriteDetail")
-        return row
+    function favoriteRow(channel as Object, strings as Object) as Object
+        if util.isTrue(channel.favorite) then return { key: "favorite", icon: "star", title: i18n.lookup(strings, "tv.menu.removeFavorite") }
+        return { key: "favorite", icon: "starOutline", title: i18n.lookup(strings, "tv.menu.addFavorite") }
     end function
 
     ' A program's details: the channel over its title, its episode line,
-    ' facts and time, and its picture, all from sum, the program's summary,
-    ' where there is one; the catalog item's description once read (item is
-    ' { synopsis, itemId }, invalid while loading, or { failed: true }),
-    ' then Watch channel, the favorite toggle, and Open in library.
-    function detailModel(channel as Object, cell as Object, sum as Dynamic, item as Dynamic, clock as Object, strings as Object, baseUrl as String) as Object
-        about = tv.onNow.programText(cell.p, sum, strings)
-        rows = [{ key: "watch", icon: "play", title: i18n.lookup(strings, "tv.menu.watch") }, favoriteRow(channel, strings, false)]
+    ' facts and time, how far it is while it is on, and its picture or the
+    ' channel's plate, all from sum, the program's summary, where there is
+    ' one; what follows (following, nextLine's text); the catalog item's
+    ' description once read (item is { synopsis, itemId }, invalid while
+    ' loading, or { failed: true }),
+    ' then Watch channel, the favorite toggle, and Open in library. Time with
+    ' nothing scheduled and a run of short programs have a title and a time.
+    function detailModel(channel as Object, cell as Object, sum as Dynamic, item as Dynamic, clock as Object, strings as Object, baseUrl as String, following = "" as String) as Object
+        rows = [{ key: "watch", icon: "play", title: i18n.lookup(strings, "tv.menu.watch") }, favoriteRow(channel, strings)]
         body = ""
         if util.isObject(item)
             if util.isTrue(item.failed)
@@ -348,8 +358,33 @@ namespace tv.view
                 if util.text(item.itemId) <> "" then rows.Push({ key: "library", icon: "library", title: i18n.lookup(strings, "tv.detail.openInLibrary") })
             end if
         end if
-        out = { eyebrow: tv.player.channelLabel(channel), title: about.title, mark: tv.mark.at(cell.p, clock.now, strings), lines: [about.line, about.chips, info(cell, clock, strings).time], body: body, rows: rows }
-        out.Append(tv.onNow.artwork(cell.p, sum, baseUrl))
+        about = info(cell, clock, strings)
+        current = about.badge <> ""
+        if tv.guide.isEmpty(cell)
+            ' Without a program there is neither badge nor times, as on Apple TV.
+            about.badge = ""
+            about.schedule = ""
+        end if
+        out = { tile: tv.brand.tile(channel, baseUrl), eyebrow: tv.player.displayName(channel), title: about.title, lines: [about.schedule], badge: about.badge, accent: tv.brand.accent(channel), next: following, rows: rows }
+        if about.badge <> "" and not tv.guide.isEmpty(cell) then out.progress = tv.onNow.through(cellSpan(cell).s, cellSpan(cell).e, clock.now)
+        if cell.p <> invalid
+            text = tv.onNow.programText(cell.p, sum, strings)
+            out.title = text.title
+            out.mark = tv.mark.at(cell.p, clock.now, strings)
+            out.lines = [text.line, text.chips, about.schedule]
+            out.plate = not isUnlisted(cell)
+            if out.plate
+                plate = tv.brand.plate(channel)
+                out.plateFill = plate.fill
+                out.plateTinted = plate.tinted
+                out.Append(tv.onNow.artwork(cell.p, sum, baseUrl))
+            end if
+        else if tv.guide.isEmpty(cell)
+            key = "tv.detail.nothingScheduledBody"
+            if current and following = "" and not util.isTrue(channel.live) then key = "tv.player.nothingPlaying.body"
+            body = i18n.lookup(strings, key)
+        end if
+        out.body = body
         return out
     end function
 
@@ -376,6 +411,6 @@ namespace tv.view
         focus = ""
         if first and rows.Count() > 0 then focus = rows[0].key
         rows.Push({ key: "done", icon: "done", title: i18n.lookup(strings, "tv.collections.done") })
-        return { title: i18n.lookup(strings, "tv.collections.title"), body: body, rows: rows, focus: focus }
+        return { kind: "page", title: i18n.lookup(strings, "tv.collections.title"), body: body, rows: rows, focus: focus }
     end function
 end namespace

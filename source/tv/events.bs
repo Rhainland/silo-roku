@@ -4,8 +4,9 @@ import "pkg:/source/util/values.bs"
 ' (docs/spec.md section 5.12; the server's docs/realtime-api.md, "TV
 ' channel changes"), pure. The events socket's `tv` channel carries
 ' tv.guide_changed and tv.collections_changed, each with the receiving
-' profile's lineup_revision or null, and a snapshot on every subscribe. A
-' Roku without roWebSocket polls the revision instead (poll).
+' profile's lineup_revision or null, and a snapshot on every subscribe.
+' tv.session_ended is for the live player alone (SurfSession.bs). A Roku
+' without roWebSocket polls the revision instead (poll).
 '
 ' The holder keeps the lineup revision of the lists it shows (note): every
 ' list, guide page, and tune answer carries it, and a different one from
@@ -35,6 +36,7 @@ namespace tv.events
     const SNAPSHOT = "snapshot"
     const GUIDE_CHANGED = "tv.guide_changed"
     const COLLECTIONS_CHANGED = "tv.collections_changed"
+    const SESSION_ENDED = "tv.session_ended"
 
     function create() as Object
         return { revision: "", known: false, lists: false, guide: false, dueAt: invalid, echoUntil: invalid }
@@ -132,10 +134,15 @@ namespace tv.events
 
     ' The frame of a socket text message as { kind, revision }, or invalid
     ' for one that is not about TV channels. A snapshot or event whose data
-    ' is null, or has no revision, gives revision invalid.
+    ' is null, or has no revision, gives revision invalid. The end of a live
+    ' session is { kind, sessionId, reason }, reason as end_reason.
     function frameOf(frame as Dynamic) as Dynamic
         if not util.isObject(frame) or util.text(frame.channel) <> "tv" then return invalid
         kind = ""
+        if util.text(frame.type) = "event" and util.text(frame.event) = SESSION_ENDED
+            if not util.isObject(frame.data) or util.text(frame.data.session_id) = "" then return invalid
+            return { kind: SESSION_ENDED, sessionId: frame.data.session_id, reason: util.text(frame.data.reason) }
+        end if
         if util.text(frame.type) = "snapshot"
             kind = SNAPSHOT
         else if util.text(frame.type) = "event" and (util.text(frame.event) = GUIDE_CHANGED or util.text(frame.event) = COLLECTIONS_CHANGED)

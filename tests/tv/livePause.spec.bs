@@ -41,8 +41,7 @@ namespace tests
             m.assertEqual(tests.scene.sent().Count(), sent, label + " nothing is sent")
             m.assertEqual([view.failed, view.hud.shown, view.control], [false, true, control], label)
             m.assertInvalid(view.hud.cover, label)
-            button = view.hud.buttons[0]
-            m.assertEqual([button.key, button.icon], ["pause", "play"], label)
+            m.assertEqual([view.hud.open, m.button(view.hud, "pause").icon], [true, "play"], label)
         end sub
 
         ' Play starts the channel with a new attempt, at live. Gives the start.
@@ -73,6 +72,62 @@ namespace tests
             m.playsAgain()
         end sub
 
+        @it("longer than the channel keeps goes on at the earliest moment it still has, and says so")
+        sub _()
+            line = "You were paused for longer than this channel keeps. Playing from the earliest point it still has."
+            ' Behind live, where Roku knows the earliest moment.
+            node = m.playing()
+            node.callFunc("probeVideo", { state: "playing", duration: 590, position: 320 })
+            node.callFunc("pressKey", "play")
+            node.callFunc("probeVideo", { state: "paused" })
+            node.callFunc("probePass", 0)
+            node.callFunc("probeWaits", 20)
+            node.callFunc("pressKey", "play")
+            view = node.callFunc("probeLive")
+            m.assertEqual([view.control, view.hud.banner], ["resume", invalid], "the moment is still there")
+            node.callFunc("probeVideo", { state: "playing" })
+            node.callFunc("pressKey", "play")
+            node.callFunc("probeVideo", { state: "paused" })
+            node.callFunc("probePass", 0)
+            node.callFunc("probeWaits", 40)
+            node.callFunc("pressKey", "play")
+            view = node.callFunc("probeLive")
+            m.assertTrue(view.seek >= 335#, view.seek.ToStr())
+            m.assertFalse(view.hud.paused)
+            m.assertEqual(view.hud.banner.title, line)
+            ' At live, where Roku has read nothing of it: it is loaded again.
+            node = m.playing()
+            node.callFunc("pressKey", "play")
+            node.callFunc("probeVideo", { state: "paused" })
+            node.callFunc("probePass", 0)
+            node.callFunc("probeWaits", 310)
+            node.callFunc("pressKey", "play")
+            m.assertEqual(node.callFunc("probeLive").control, "stop")
+            for each read in m.waiting("/api/v2/tv/sessions/grant-c0")
+                tests.scene.answer(read, m.session("c0", "ready"))
+            end for
+            view = node.callFunc("probeLive")
+            m.assertEqual([view.control, view.content.playStart, view.hud.banner.title], ["play", 0, line])
+            view = node.callFunc("probeVideo", { state: "playing", duration: 610, position: 312 })
+            m.assertEqual([view.hud.paused, view.hud.atEdge], [false, false], "it plays on from there")
+            ' The server ended the session meanwhile: a new one starts at live.
+            node = m.playing()
+            node.callFunc("pressKey", "play")
+            node.callFunc("probeVideo", { state: "paused" })
+            node.callFunc("probePass", 0)
+            node.callFunc("probeWaits", 310)
+            node.callFunc("pressKey", "play")
+            ended = m.session("c0", "ended")
+            ended.end_reason = "expired"
+            for each read in m.waiting("/api/v2/tv/sessions/grant-c0")
+                tests.scene.answer(read, ended)
+            end for
+            tests.scene.answer(m.startOf("c0"), m.session("c0", "ready"))
+            view = node.callFunc("probeLive")
+            m.assertEqual([view.control, view.hud.banner.title], ["play", "You were paused for longer than this channel keeps. Playing live again."])
+            m.assertNotEqual(view.content.playStart, 0)
+        end sub
+
         @it("after the picture stopped ends the tries")
         sub _()
             for each state in ["buffering", "finished", "error"]
@@ -81,7 +136,7 @@ namespace tests
                 view = node.callFunc("probeVideo", { state: state })
                 view = node.callFunc("probePass", 500)
                 m.assertEqual(view.hud.cover.title, "Reconnecting to the channel", state)
-                m.assertEqual(view.hud.buttons[0].key, "pause", state)
+                m.assertNotInvalid(m.button(view.hud, "pause"), state)
                 node.callFunc("pressKey", "play")
                 m.staysPaused(state)
                 m.playsAgain()
@@ -161,12 +216,37 @@ namespace tests
             node.callFunc("pressKey", "play")
             node.callFunc("probeVideo", { state: "paused" })
             m.assertNotEqual(node.callFunc("probeHold", { key: "rewind", ticks: 0 }), invalid)
-            m.assertEqual(node.callFunc("probeLive").hud.offset, "-0:10")
+            m.assertEqual(node.callFunc("probeLive").hud.offset, "0:10 behind live")
             node.callFunc("probeVideo", { state: "error" })
             m.assertEqual(node.callFunc("probeLive").hud.offset, "", "a rewind not sent yet goes too")
             m.assertEqual(m.released(), ["grant-c0"])
             m.staysPaused()
             m.playsAgain()
+        end sub
+
+        @it("holds across a rewind that is sent after it, or whose buffering Roku has yet to report")
+        sub _()
+            for each order in ["pause, rewind", "rewind, pause", "rewind sent, pause"]
+                node = m.playing()
+                keys = order.Split(", ")
+                for each key in keys
+                    if key = "pause"
+                        node.callFunc("pressKey", "play")
+                        node.callFunc("probeVideo", { state: "paused" })
+                    else
+                        node.callFunc("pressKey", "rewind")
+                        if key = "rewind sent" then node.callFunc("probeSettle")
+                    end if
+                end for
+                m.assertTrue(node.callFunc("probeSettle").seek > 0, order)
+                node.callFunc("probeVideo", { state: "buffering" })
+                view = node.callFunc("probeVideo", { state: "playing" })
+                m.assertEqual([view.control, m.button(view.hud, "pause").icon], ["pause", "play"], order)
+                node.callFunc("probeVideo", { state: "paused" })
+                node.callFunc("pressKey", "play")
+                m.assertEqual(node.callFunc("probeLive").control, "resume", order)
+                m.assertEqual(m.button(node.callFunc("probeVideo", { state: "playing" }).hud, "pause").icon, "pause", order + ", then Play")
+            end for
         end sub
 
         @it("while a rewind still buffers holds the picture once it is there, in the same session")
@@ -179,7 +259,7 @@ namespace tests
             view = node.callFunc("probeVideo", { state: "playing", position: 290 })
             m.assertEqual(view.control, "pause")
             view = node.callFunc("probeVideo", { state: "paused" })
-            m.assertEqual(view.hud.buttons[0].icon, "play")
+            m.assertEqual(m.button(view.hud, "pause").icon, "play")
             m.assertEqual(m.released(), [])
             node.callFunc("pressKey", "play")
             m.assertEqual(node.callFunc("probeVideo", { state: "playing" }).control, "resume")

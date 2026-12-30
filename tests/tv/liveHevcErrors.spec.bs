@@ -1,3 +1,4 @@
+import "pkg:/source/platform/topics.bs"
 import "pkg:/source/tests/helpers/liveHevcScreen.bs"
 import "pkg:/source/tests/helpers/scene.bs"
 import "pkg:/source/tv/ui.bs"
@@ -203,7 +204,7 @@ namespace tests
             m.refuseWith(m.startOf("c0"), 409, "tv_stream_limit_reached", "conversion_off")
             m.assertTrue(node.callFunc("probeLive").failed)
             m.assertEqual(m.released(), ["grant-c0"])
-            node.callFunc("pressKey", "OK")
+            m.switchTo("c0")
             m.assertEqual(m.probed().request.body.client_capabilities.video_codecs, ["hevc"])
         end sub
 
@@ -226,6 +227,15 @@ namespace tests
             m.failedHere()
             m.switchTo("c1")
             m.assertEqual(m.released(), ["grant-c0"])
+            node = m.failedHere()
+            node.callFunc("pressKey", "back")
+            before = m.starts()
+            node.callFunc("surfStart", { id: "c0", number: "1", name: "Channel c0", live: true })
+            node.callFunc("probePass", 2000)
+            m.assertEqual(m.starts(), before, "the next start waits for that stop")
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
+            node.callFunc("probePass", 2000)
+            m.assertEqual(m.starts(), before + 1)
         end sub
     end class
 end namespace

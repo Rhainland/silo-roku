@@ -59,6 +59,11 @@
              nodes are created the first time a channel needs them, so a
              title's overlay keeps its node count. -->
         <field id="channelInfo" type="assocarray" onChange="onChannelInfo" />
+        <!-- How far into the program the channel is, in seconds. -->
+        <field id="channelPosition" type="float" value="-1" onChange="updateLivePoint" />
+        <!-- { shown, clock24 }: the zone and format a channel's times show in
+             (tv.time.clockText). -->
+        <field id="channelClock" type="assocarray" onChange="updateRemaining" />
         <field id="channelMode" type="string" value="" onChange="onEpisode" />
         <field id="channelCanStep" type="boolean" value="false" onChange="onEpisode" />
         <field id="skipBackSeconds" type="integer" value="10" onChange="onIntervals" />

@@ -514,10 +514,12 @@ sub init()
     ' (followCaptions).
     m.burnWanted = invalid
     m.followedMode = invalid
-    ' The playing file's markers (playback.markers) and the file they are
+    ' The playing file's markers (playback.markers), those of them the
+    ' viewer is shown and can skip (none on a channel), and the file they are
     ' for; Skip Intro's and Up Next's reducers, Up Next's panel while it
     ' shows, the next episode's resolution and On Deck's read until they
     ' settle.
+    m.fileMarkers = []
     m.markers = []
     m.markersFileId = ""
     ' The playing version's chapters (playback.chapters).
@@ -581,10 +583,6 @@ end function
 ' --- Screen hooks -------------------------------------------------------------
 
 sub onShow(event as Object)
-    if inChannel() and m.channel.guide <> invalid
-        m.channel.guide.callFunc("onShow", { first: false, refresh: false, restore: m.channel.guideRestore })
-        return
-    end if
     applyFocus()
     if not event.first then return
     params = m.top.entry.params
@@ -888,6 +886,7 @@ sub onPreferencesTimer()
 end sub
 
 sub beginWaiting()
+    if channelHoldsStart() then return
     intent = m.waiting
     m.waiting = invalid
     m.preferencesTimer.control = "stop"
@@ -898,7 +897,12 @@ sub beginWaiting()
 end sub
 
 sub onWatch(event as Object)
-    handle = event.getRoSGNode()
+    watchRead(event.getRoSGNode())
+end sub
+
+' The watch projection a handle holds: loadWatch's, or one a channel read
+' ahead (PlayerChannel.bs).
+sub watchRead(handle as Object)
     context = takeRequest(handle)
     ' Back while the next episode's projection was read.
     if m.leaving then return
@@ -938,21 +942,17 @@ sub onWatch(event as Object)
         showLocalError({ title: "Can't play this title", message: i18n.text("watchParty.player.versionUnavailable") }, false)
         return
     end if
-    ' A channel plays the file its schedule was built from or nothing: a
-    ' projection that does not list it is a refusal, and the channel goes
-    ' on with the next program.
+    ' A channel's versions are compared with the file its schedule was built
+    ' from: a projection that does not list it is a refusal, and the channel
+    ' goes on with the next program.
     if inChannel() and not channelPlaysFile(intent.fileId)
         log.warn(LOG_TAG, "the channel's file is not among the title's versions", {})
         channelStartFailed(false)
         return
     end if
     m.watch = result.body
-    if m.preferencesRead
-        begin(intent)
-    else
-        m.waiting = intent
-        m.preferencesTimer.control = "start"
-    end if
+    m.waiting = intent
+    if m.preferencesRead then beginWaiting() else m.preferencesTimer.control = "start"
 end sub
 
 ' Resume starts 7 s before the saved position, Start Over at 0, and a title
@@ -960,6 +960,8 @@ end sub
 ' way, with the carry of the item before, and is an autoplay start unless
 ' the viewer chose it from On Deck.
 sub begin(intent as Object)
+    ' A channel's version follows the saved quality, which is known by now.
+    if inChannel() then intent = channelIntent(intent)
     m.intent = intent
     if partyPreparing()
         m.partyTitle.text = playback.intent.titleOf(m.watch, i18n.text("player.eyebrow.episode"))
@@ -1052,11 +1054,12 @@ sub begin(intent as Object)
     m.picks = nav.player.tracksFor(m.wanted, intent.fileId)
     initial = playback.options.initialTracks(m.watch, m.preferences, m.picks)
     playIntent = { contentId: m.itemId, fileId: intent.fileId, pinsVersion: intent.pinned, audioTracks: intent.audioTracks, effectiveAudioIndex: intent.effectiveAudioIndex, versions: intent.versions, audioIndex: initial.audioIndex, subtitleIndex: initial.subtitleIndex, audioLanguage: util.text(m.preferences.audioLanguage) }
-    ' A channel's play is labelled, owns its progress, and stays on the
-    ' tuned file (playback.capabilities.startBody). It names no title: its
-    ' stop is no library session's.
+    ' A channel's play is labelled and owns its progress
+    ' (playback.capabilities.startBody). It names no title: its stop is no
+    ' library session's.
     if inChannel()
         playIntent.origin = "tv"
+        playIntent.startWithinMs = channelStartWithin()
         playIntent.contentId = ""
     end if
     if initial.subtitleRule = playback.options.RULE_AUTO
@@ -1128,9 +1131,14 @@ sub execute(command as Object)
             m.top.getScene().callFunc("connectionRecovery", Val(command.body.diagnostics.headroom_kbps), Val(command.body.diagnostics.clean_played_ms))
         end if
     else if t = "job"
-        api.playback.job(command, api.newHandle(m.top.owner))
+        ' A channel's next start waits for the stop (streamStop.bs).
+        awaited = inChannel() and command.job.kind = "stop"
+        if awaited then handle = channelStopHandle() else handle = api.newHandle(m.top.owner)
+        api.playback.job(command, handle, awaited)
     else if t = "orphanStart"
         api.playback.orphanStart(command, api.newHandle(m.top.owner))
+    else if t = "dropStart"
+        api.playback.dropStart(command, api.newHandle(m.top.owner))
     else if t = "load"
         m.flags.starting = false
         if partyRefusesPlan(command.plan) then return
@@ -1284,6 +1292,7 @@ end function
 sub planLoaded(plan as Object)
     fileId = playback.intent.playingFile(plan, m.intent.fileId)
     m.version = playback.intent.versionOf(m.watch, fileId)
+    if inChannel() then channelPlanLoaded(plan, fileId)
     refreshMenus()
     if m.titlePlayed
         followPreviews(fileId)
@@ -1336,6 +1345,7 @@ sub prepare(item as Object)
     end if
     item.proxy = playback.media.isProxy(item.fields.url, base)
     if not item.reopen then log.info(LOG_TAG, "plan", playback.player.planFacts(item.plan, item.proxy))
+    if inChannel() then item.autoplay = not channelPaused()
     if not item.autoplay then m.pauseLoad = item.load
     if not item.reopen then startSidecars(item)
     ' A renewal refreshes the tokens first, unless they already were.
@@ -1653,6 +1663,7 @@ sub onVideoState()
         ' A plan adopted while the viewer had paused opens paused.
         m.pauseLoad = invalid
         m.video.control = "pause"
+        if inChannel() then channelOpenedPaused()
     end if
     ' A party member plays only while the room wants it to.
     partyHoldPause(videoState)
@@ -2742,6 +2753,11 @@ sub showReducerError(command as Object, retryable as Boolean)
     m.flags.starting = false
     runSlot(playback.slot.halt(m.slot, m.video.state, m.env.now()))
     m.activeLoad = invalid
+    if inChannel()
+        closeOptionsPanel()
+        channelRefused(command, retryable)
+        return
+    end if
     showLocalError(playback.player.errorCopy(command), retryable, util.isTrue(command.serverUnreachable))
 end sub
 
@@ -2925,7 +2941,7 @@ end function
 ' overlay's keyFocus while they show; the screen's anchor under the error. A
 ' panel that reported itself with setOverlayFlags keeps the focus it took.
 sub applyFocus()
-    if inChannel() and (m.channel.drawer <> invalid or m.channel.guide <> invalid) then return
+    if inChannel() and m.channel.drawer <> invalid then return
     c = m.controls
     if c.options or c.upNext then return
     ' Watch Party's room panel over the player keeps focus until it closes
@@ -2987,6 +3003,8 @@ sub dispatchControls(event as Object)
     m.overlay.shown = c.shown and not infoShown()
     if c.options then m.overlay.focusTarget = "" else m.overlay.focusTarget = c.focus
     drawCaptions()
+    ' refreshChrome's own event is followed by channelChrome, which draws it.
+    if event.type <> "playback" then channelLogoDraw()
     restyleSkipPills()
     scrubbing = playback.controls.isScrubbing(c)
     ' Observers of scrubbing read scrubPosition, so it is set first.
@@ -3099,6 +3117,7 @@ function togglePause() as String
         partyTransport("toggle")
         return ""
     end if
+    if inChannel() and channelToggled() <> "" then return "play"
     if m.current <> invalid and m.activeLoad <> invalid and m.current.load <> m.activeLoad then return ""
     if m.video.state = "playing"
         m.video.control = "pause"
@@ -3548,9 +3567,12 @@ end sub
 ' its chapters, for Chapters and the scrubber's ticks.
 sub readMarkers(fileId as String)
     m.markersFileId = fileId
-    m.markers = []
-    ' A channel shows no skip pill and no marker band (spec section 5.12).
-    if util.isObject(m.version) and not inChannel() then m.markers = playback.markers.fromVersion(m.version)
+    m.fileMarkers = []
+    if util.isObject(m.version) then m.fileMarkers = playback.markers.fromVersion(m.version)
+    m.markers = m.fileMarkers
+    ' A channel shows no skip pill and no marker band (spec section 5.12):
+    ' its logo alone keeps clear of the file's.
+    if inChannel() then m.markers = []
     m.overlay.markers = playback.markers.bands(m.markers)
     m.chapters = playback.chapters.fromVersion(m.version)
     m.overlay.chapters = m.chapters
@@ -3835,7 +3857,10 @@ sub commitSeek(position as Dynamic, resume = false as Boolean, pausedRemote = fa
     end if
     ' A channel's seek never passes what the channel has aired, whichever
     ' way it came: the remote, a voice command, a phone, a chapter.
-    if inChannel() then position = channelSeekLimit(position)
+    if inChannel()
+        channelSought(resume)
+        position = channelSeekLimit(position)
+    end if
     ' Playing can resume before Video reports the landing position.
     ' reportVideoPosition clears this flag for the most recent seek.
     m.seekSequence = m.seekSequence + 1
@@ -4269,6 +4294,7 @@ sub clearSession()
     m.overlayWatch = { played: false, audio: "", subtitle: "" }
     m.burnWanted = invalid
     m.followedMode = invalid
+    m.fileMarkers = []
     m.markers = []
     m.markersFileId = ""
     m.chapters = []

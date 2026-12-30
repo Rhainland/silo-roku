@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- What the player's channel mode draws over the picture (spec section
-     5.12): the channel banner at the top left (channel, the program now
-     with its episode line, the program after it, and Live while the viewer
-     is at the channel's position); the card in the middle while nothing
+     5.12): the card in the middle while nothing
      plays (tuning, nothing scheduled, a channel that is gone, a start that
      failed), with the station and possible actions. It draws what the
      player gives it and takes no focus or keys
@@ -14,28 +12,24 @@
              tile is the channel's badge (TvChannelTile's model), absent for
              a channel nothing has named yet; time is the program's start
              and end, shown after detail; spoken is said when it changes
-             while the banner shows. -->
-        <field id="banner" type="assocarray" onChange="drawBanner" />
-        <!-- { shown, tile, channel, title, body, actions, selected } -->
+             while the banner shows. It is only said: as on Apple TV nothing
+             is drawn over a channel's first picture. -->
+        <field id="banner" type="assocarray" onChange="sayBanner" />
+        <!-- { shown, busy, tile, channel, title, body, next, actions, selected }:
+             next is the program the channel waits for and when it starts,
+             absent or "" when that is not known. -->
         <field id="card" type="assocarray" onChange="drawCard" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/player/channel/ChannelOverlay.bs" />
     <children>
-        <Group id="banner" visible="false">
-            <Poster id="bannerFill" />
-            <TvChannelTile id="bannerTile" visible="false" />
-            <Label id="bannerChannel" />
-            <Label id="bannerLive" horizAlign="right" />
-            <Label id="bannerTitle" />
-            <Label id="bannerDetail" />
-            <Label id="bannerNext" />
-        </Group>
         <Group id="card" visible="false">
             <Rectangle id="cardShade" width="1920" height="1080" color="0x000000FF" />
             <Label id="cardTitle" horizAlign="center" />
             <Label id="cardBody" horizAlign="center" wrap="true" />
-            <TvChannelTile id="cardTile" size="50" visible="false" />
-            <Label id="cardChannel" height="50" vertAlign="center" />
+            <Label id="cardNext" horizAlign="center" wrap="true" maxLines="2" />
+            <TvChannelTile id="cardTile" size="52" visible="false" />
+            <BusySpinner id="spinner" visible="false" />
+            <Label id="cardChannel" height="52" vertAlign="center" />
             <Group id="cardActions" visible="false" />
         </Group>
     </children>

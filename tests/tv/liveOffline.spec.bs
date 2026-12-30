@@ -114,21 +114,21 @@ namespace tests
             m.assertEqual(m.waiting(beat).Count(), 1)
         end sub
 
-        @describe("Up")
+        @describe("Down")
 
         @it("names the next channel at once, says it is reconnecting, and tunes it when the server answers")
         sub _()
             node = m.playing()
-            ' Read while the picture plays, before anyone presses Up.
+            ' Read while the picture plays, before anyone presses Down.
             read = m.one("/api/v2/tv/channels")
             m.assertEqual(read.request.query.around, "c0")
             tests.scene.answer(read, m.liveLineup())
-            node.callFunc("pressKey", "up")
-            m.assertEqual(node.callFunc("probeLive").hud.channel, "2 · Channel c1")
+            node.callFunc("pressKey", "down")
+            m.assertEqual(node.callFunc("probeLive").hud.channel, "2 Channel c1")
             node.callFunc("probeSettle")
             tests.scene.fail(m.startOf("c1"))
             view = node.callFunc("probeLive")
-            m.assertEqual([view.channel, view.drawer, view.hud.channel, view.hud.cover.title], ["c1", false, "2 · Channel c1", "Reconnecting to the channel"])
+            m.assertEqual([view.channel, view.drawer, view.hud.channel, view.hud.cover.title], ["c1", false, "2 Channel c1", "Reconnecting to the channel"])
             m.networkUp()
             m.ready("c1")
             m.assertEqual(node.callFunc("probeLive").control, "play")
@@ -138,10 +138,10 @@ namespace tests
         sub _()
             node = m.playing()
             tests.scene.fail(m.one("/api/v2/tv/channels"))
-            node.callFunc("pressKey", "up")
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
+            node.callFunc("pressKey", "down")
             view = node.callFunc("probeSettle")
-            m.assertEqual([view.drawer, view.hud.title], [false, "Reconnecting to the channel"])
+            m.assertEqual([view.drawer, view.hud.cover.title], [false, "Reconnecting to the channel"])
             m.assertEqual(m.waiting("/api/v2/tv/channels").Count(), 0)
             node.callFunc("probePass", 2000)
             tests.scene.fail(m.one("/api/v2/tv/channels"))
@@ -168,8 +168,40 @@ namespace tests
                 end if
             end for
             m.assertEqual(around, 1)
-            node.callFunc("pressKey", "up")
-            m.assertEqual(node.callFunc("probeLive").hud.channel, "2 · Another")
+            node.callFunc("pressKey", "down")
+            m.assertEqual(node.callFunc("probeLive").hud.channel, "2 Another")
+        end sub
+
+        @describe("an answer that is lost on a weak connection")
+
+        sub lost(entry as Object)
+            tests.scene.deliver(entry.handle, { requestId: "r1", ok: false, status: 0, headers: {}, body: invalid, error: { kind: "timeout", status: 0 } }, "error")
+        end sub
+
+        @it("is asked for again at once, twice, with the same attempt and without a word")
+        sub _()
+            node = m.chosen()
+            start = m.startOf("c0")
+            m.assertEqual(start.request.timeoutMs, 8000)
+            for i = 1 to 2
+                attempt = start.request.body.attempt_id
+                m.lost(start)
+                start = m.startOf("c0")
+                m.assertEqual(start.request.body.attempt_id, attempt)
+                m.assertEqual(node.callFunc("probeLive").hud.cover.title, "Tuning…")
+            end for
+            m.lost(start)
+            m.assertEqual(node.callFunc("probeLive").hud.cover.title, "Reconnecting to the channel")
+        end sub
+
+        @it("is not needed for what the first tune learned: the next one starts at once")
+        sub _()
+            node = m.playing()
+            node.callFunc("surfClose")
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
+            m.guide.callFunc("probeForgetInstallation")
+            m.switchTo("c1")
+            m.assertEqual(m.starts("c1"), 1)
         end sub
     end class
 end namespace

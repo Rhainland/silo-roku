@@ -1,5 +1,6 @@
 import "pkg:/source/api/client.bs"
 import "pkg:/source/playback/preferences.bs"
+import "pkg:/source/tv/time.bs"
 import "pkg:/source/tv/ui.bs"
 import "pkg:/source/util/values.bs"
 
@@ -16,8 +17,8 @@ import "pkg:/source/util/values.bs"
 '                  that is out, or invalid
 '   m.hevcShown    the channels whose HEVC has shown a picture here, by ID
 ' and in m.stream:
-'   form      { hevc, pictured, leftOut, doubt }: whether the session's player
-'             is given HEVC, and whether it has shown a picture. leftOut: Roku
+'   form      { hevc, takes, pictured, leftOut, doubt }: whether the session's
+'             player is given HEVC, what its start said, and whether it has shown a picture. leftOut: Roku
 '             failed on the channel's HEVC, which is asked for again once the
 '             viewer picks the channel again. doubt: it may just have, and the
 '             session is read first
@@ -108,11 +109,72 @@ function newHevcProbe() as Object
 end function
 
 sub onHevcProbe(event as Object)
+    ' One that was dropped can still have its answer under way.
+    if m.hevcProbe = invalid or not m.hevcProbe.isSameNode(event.getRoSGNode()) then return
     result = event.getData()
     m.hevcProbe = invalid
     m.hevcLimits = result.limits
     m.hevcLadders = result.ladders
+    if m.stream <> invalid and m.stream.id <> "" then hevcRefit()
     onLiveTimer()
+end sub
+
+' Roku says that its decoders changed, whether a channel plays or not: what
+' they said before says nothing any more.
+sub onDecoders(event as Object)
+    if not util.isTrue(event.video) then return
+    m.hevcLadders = {}
+    m.hevcLimits = invalid
+    m.hevcScreen = ""
+    m.hevcShown = {}
+    ' One that is still asking them can have heard the old ones.
+    if m.hevcProbe <> invalid then m.hevcProbe.unobserveField("result")
+    m.hevcProbe = invalid
+    if m.stream <> invalid then hevcScreenChanged()
+end sub
+
+' The screen or the decoders changed: what a start says is found out anew.
+sub hevcScreenChanged()
+    if hevcScreen() = m.hevcScreen or not hevcWanted() then return
+    m.stream.askedAt = invalid
+    hevcAsk(tv.time.wallMs())
+end sub
+
+' The server sends what the session's start asked for, whatever the screen
+' does since. A session that asked for more than this one shows gives way to
+' one that does not: true then. A paused one keeps its place.
+function hevcRefit() as Boolean
+    s = m.stream
+    if m.hevcLimits = invalid then return false
+    s.askedAt = invalid
+    if not s.form.hevc or s.paused or s.failed or s.final <> invalid then return false
+    fits = m.hevcLimits.Count() > 0
+    if fits
+        fits = m.hevcLimits.max_width >= s.form.takes.max_width and m.hevcLimits.max_height >= s.form.takes.max_height
+        for each range in s.form.takes.dynamic_ranges
+            if not util.contains(m.hevcLimits.dynamic_ranges, range) then fits = false
+        end for
+    end if
+    if fits then return false
+    ' The start to come is no stall.
+    endStall()
+    hevcAnew()
+    pictureGone(tv.time.wallMs())
+    return true
+end function
+
+' The next start takes the session's place.
+sub hevcAnew()
+    s = m.stream
+    if s.gone <> "" then s.former.Push(s.gone)
+    s.gone = s.id
+    s.id = ""
+    s.loaded = false
+    s.waiting = false
+    s.due = liveSoonest()
+    m.liveVideo.control = "stop"
+    ' A heartbeat of it can still be out.
+    m.liveRequest = invalid
 end sub
 
 sub onLiveBitrate(event as Object)
@@ -132,6 +194,7 @@ end sub
 function hevcKnown(now as Double) as Boolean
     if not hevcWanted() then return true
     s = m.stream
+    if hevcScreen() <> m.hevcScreen then s.askedAt = invalid
     if m.bitrateRead <> invalid and m.bitrateAt < s.missedAt
         ' It was sent into an outage that is over.
         m.bitrateRead.unobserveField("status")
@@ -227,10 +290,7 @@ function hevcInDoubt() as Boolean
     ' It may have changed to H.264 since.
     if not s.form.hevc or not s.form.given then return false
     s.form.leftOut = true
-    s.gone = s.id
-    s.id = ""
-    s.waiting = false
-    s.due = liveSoonest()
+    hevcAnew()
     onLiveTimer()
     return true
 end function

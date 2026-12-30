@@ -57,10 +57,17 @@ sub build()
     avatar.group.translation = [1920 - theme.size.SIDE_INSET - theme.browse.CIRCLE, (theme.browse.BAR_HEIGHT - theme.browse.CIRCLE) \ 2]
     m.entries.Push(avatar)
     onAvatar()
-    m.at = indexOf(m.top.focused)
+    focused = m.top.focused
+    m.at = indexOf(focused)
     if m.at < 0 then m.at = indexOf(m.top.selected)
     if m.at < 0 then m.at = 1
     restyle()
+    ' The highlighted tab is gone: the selected one takes its place.
+    if focused <> "" and m.entries[m.at].key <> focused
+        m.restTimer.control = "stop"
+        m.top.focused = m.entries[m.at].key
+        if m.top.isInFocusChain() then say(m.entries[m.at].label)
+    end if
 end sub
 
 function circle() as Object

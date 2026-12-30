@@ -1,5 +1,9 @@
-' A tap: the press and its release.
+' A tap: the press and its release. As on a Roku, the pills in focus get it
+' first, and the page only what they leave (after probePills).
 function pressKey(key as String) as Boolean
+    if m.filterRow.subtype() = "TvFilterRowProbe" and m.filterRow.isInFocusChain()
+        if m.filterRow.callFunc("pressKey", key) then return true
+    end if
     handled = onKeyEvent(key, true)
     onKeyEvent(key, false)
     return handled
@@ -94,8 +98,7 @@ end function
 
 function probeFilter(key as String) as Boolean
     if Left(key, 5) = "view:"
-        shellOpenMenu(mainShell.barItem.LIVE_TV)
-        m.menu.chosen = Mid(key, 6)
+        m.filterRow.chosen = key
     else
         m.filterRow.chosen = "filter"
         m.sheet.chosen = key
@@ -112,6 +115,13 @@ end function
 ' reads has passed.
 function probeAged(_args = invalid as Dynamic) as Boolean
     m.onReadMs = 0#
+    return true
+end function
+
+' Focus has rested on the program in focus.
+function probeRested(_args = invalid as Dynamic) as Boolean
+    if m.descriptionTimer.control <> "start" then return false
+    onDescriptionDue()
     return true
 end function
 
@@ -189,10 +199,23 @@ function probeJustChanged(_args = invalid as Dynamic) as Boolean
     return true
 end function
 
+' The viewer's pause goes on for seconds, and nothing else happens.
+function probeWaits(seconds as Integer) as Boolean
+    m.stream.pausedAt.at = m.stream.pausedAt.at - seconds * 1000#
+    if m.stream.end <> invalid then m.stream.end.at = m.stream.end.at - seconds * 1000#
+    return true
+end function
+
+' The time a scheduled channel's unfinished start is waited for is over.
+function probeStrayOver(_args = invalid as Dynamic) as Boolean
+    m.stream.strayUntil = 0#
+    return true
+end function
+
 ' ms pass for the live player, and its Timers fire.
 function probePass(ms as Integer) as Object
     s = m.stream
-    for each at in ["due", "beatAt", "loadedAt", "darkAt", "openedAt", "hideAt", "ownUntil", "stalledAt", "askedAt", "startAt"]
+    for each at in ["due", "beatAt", "loadedAt", "darkAt", "openedAt", "hideAt", "ownUntil", "stalledAt", "askedAt", "startAt", "readAt"]
         if s[at] <> invalid then s[at] = s[at] - ms
     end for
     if s.held <> invalid then s.held.beatAt = s.held.beatAt - ms
@@ -202,6 +225,11 @@ function probePass(ms as Integer) as Object
     if s.end <> invalid then s.end.at = s.end.at - ms
     if m.walk <> invalid then m.walk.readAfter = m.walk.readAfter - ms
     if m.last.dwell <> invalid then m.last.dwell.sinceMs = m.last.dwell.sinceMs - ms
+    if m.global.streamStop <> invalid
+        for each handle in m.global.streamStop.getChildren(-1, 0)
+            handle.sentAt = handle.sentAt - ms
+        end for
+    end if
     onLiveTimer()
     return probeLive()
 end function
@@ -219,12 +247,19 @@ function probeSettle(_args = invalid as Dynamic) as Object
     return probeLive()
 end function
 
+' The scan Timer of the rewind bar fires, if it runs.
+function probeScan(times as Integer) as Object
+    for i = 1 to times
+        if m.scanTimer.control = "start" then onLiveScan()
+    end for
+    return probeLive()
+end function
+
 function probeLive(_args = invalid as Dynamic) as Object
     s = m.stream
-    if s = invalid then return { open: false, docked: false }
+    if s = invalid then return { open: false }
     return {
         open: true,
-        docked: s.docked,
         channel: s.channel.id,
         failed: s.failed,
         playing: s.playing,
@@ -233,15 +268,37 @@ function probeLive(_args = invalid as Dynamic) as Object
         seek: m.liveVideo.seek,
         captions: m.liveVideo.globalCaptionMode,
         captionArea: m.liveVideo.captionRenderArea,
-        status: s.status,
         drawer: m.drawer <> invalid,
-        hud: m.hud.model
+        hud: m.hud.model,
+        focused: m.hud.isInFocusChain(),
+        picking: s.picking,
+        seekWaits: m.seekTimer.control = "start"
     }
 end function
 
 function probeDrawer(_args = invalid as Dynamic) as Boolean
     m.drawer.choice = {}
     return m.drawer = invalid
+end function
+
+' From here on the player's channel list is one with keys to press
+' (TvDrawerProbe).
+sub probeListKeys(_args = invalid as Dynamic)
+    m.surfLayer = {
+        layer: m.surfLayer,
+        createChild: function(kind as String) as Object
+            if kind = "TvDrawer" then kind = "TvDrawerProbe"
+            return m.layer.createChild(kind)
+        end function,
+        removeChild: function(node as Object) as Boolean
+            return m.layer.removeChild(node)
+        end function
+    }
+end sub
+
+' That list while it is open, else invalid.
+function probeList(_args = invalid as Dynamic) as Dynamic
+    return m.drawer
 end function
 
 ' OK on one of the live player's buttons.
@@ -263,25 +320,29 @@ function probeBack(_args = invalid as Dynamic) as Boolean
     return onBack(nav.action.FOCUS_BAR)
 end function
 
-' The bar belongs to another page from here on.
-function probeElsewhere(_args = invalid as Dynamic) as Boolean
-    m.shellSelected = mainShell.barItem.HOME
+' Puts pills in the page that take their own keys.
+function probePills(_args = invalid as Dynamic) as Boolean
+    shown = m.filterRow
+    m.filterRow = CreateObject("roSGNode", "TvFilterRowProbe")
+    m.filterRow.setFields({ id: "filter", width: shown.width, translation: shown.translation, selected: shown.selected, pills: shown.pills })
+    m.filterRow.observeField("chosen", "onFilterChosen")
+    m.filterRow.observeField("current", "onPill")
+    m.top.removeChild(shown)
+    m.top.appendChild(m.filterRow)
     return true
 end function
 
-' The open tab menu: its item, whether it has focus, and the keys ticked.
-function probeMenu(_args = invalid as Dynamic) as Object
-    if m.menu = invalid then return { item: "", focused: false, ticked: [] }
-    ticked = []
-    for each item in m.menu.menu.items
-        if util.isTrue(item.checked) then ticked.Push(item.key)
-    end for
-    return { item: m.menuItem, focused: m.menu.isInFocusChain(), ticked: ticked }
+' The bar item whose menu is open, "" for none.
+function probeMenu(_args = invalid as Dynamic) as String
+    if m.menu = invalid then return ""
+    return m.menuItem
 end function
 
-' The page is searched, as from the keyboard.
+' The page is searched, as with the button below what the search page found.
 function probeSearch(query as String) as Boolean
-    setFilter(filterWithQuery(query))
+    m.keyboard = m.sheetLayer.createChild("TvSearchPage")
+    m.keyboard.choice = { kind: "list", query: query, everywhere: false }
+    onSearchChoice()
     return true
 end function
 
@@ -293,27 +354,33 @@ function probeSearchWait(ms as Integer) as Boolean
     return true
 end function
 
-function probePreviewWait(ms as Integer) as Boolean
-    if not searchWaits(m.previewCheck, ms) then return false
-    onPreviewAgain()
-    return true
-end function
-
 function searchWaits(check as Dynamic, ms as Integer) as Boolean
     if check = invalid or not check.checking or check.timer.duration * 1000 > ms then return false
     check.since = check.since - ms
     return true
 end function
 
-' text typed on the search keyboard, and what the preview beside it shows.
+' The search page opened with its button, and text typed there.
 function probeType(text as String) as Boolean
     m.filterRow.chosen = "search"
-    m.keyboard.query = text
+    m.keyboard.findNode("keyboard").text = text
     return true
 end function
 
-function probePreview(_args = invalid as Dynamic) as Object
-    return m.preview.model
+' The search page answers with choice (TvSearchPage). False when none is open.
+function probeFound(choice as Object) as Boolean
+    if m.keyboard = invalid then return false
+    m.keyboard.choice = choice
+    return true
+end function
+
+' OK goes down and stays down until the menu's Timer fires, which it does only
+' where it runs. Gives whether it did; probeRelease("OK") lets the key go.
+function probeHeldOk(_args = invalid as Dynamic) as Boolean
+    onKeyEvent("OK", true)
+    if m.holdTimer.control <> "start" then return false
+    onHeld()
+    return true
 end function
 
 ' ---- HEVC
@@ -343,5 +410,15 @@ end function
 function probeJustAsked(_args = invalid as Dynamic) as Boolean
     if m.stream.askedAt = invalid then return false
     m.stream.askedAt = tv.time.wallMs()
+    return true
+end function
+
+' As a page built anew: only what the app keeps is known.
+sub probeForgetInstallation(_args = invalid as Dynamic)
+    m.installation = ""
+end sub
+
+function probeRefresh(_args = invalid as Dynamic) as Boolean
+    readStations()
     return true
 end function

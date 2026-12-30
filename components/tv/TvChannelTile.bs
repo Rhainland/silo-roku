@@ -30,6 +30,12 @@ sub draw()
     if not util.isObject(model) or size <= 0 then return
     if size <> m.drawnSize
         m.drawnSize = size
+        ' The corners are a fifth of the tile, as on Apple TV.
+        shape = theme.browseArt.SECTION_FILL
+        if size >= 60 then shape = "pkg:/images/player/rounded_12_fill_$$RES$$.9.png"
+        if size >= 80 then shape = "pkg:/images/player/rounded_20_fill_$$RES$$.9.png"
+        m.edge.uri = shape
+        m.fill.uri = shape
         m.edge.setFields({ width: size + 2 * EDGE_WIDTH, height: size + 2 * EDGE_WIDTH, translation: [-EDGE_WIDTH, -EDGE_WIDTH] })
         m.fill.setFields({ width: size, height: size })
         ' Two capitals fill a little over half the tile.

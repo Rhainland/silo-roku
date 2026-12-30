@@ -1,4 +1,6 @@
+import "pkg:/source/playback/media.bs"
 import "pkg:/source/tv/api.bs"
+import "pkg:/source/util/i18n.bs"
 import "pkg:/source/util/values.bs"
 
 namespace tv.live
@@ -55,9 +57,10 @@ namespace tv.live
 
     ' ---- Trouble, refusals and endings (docs/spec.md section 5.12)
     '
-    ' A message is { kind, title, body, retry, waitSeconds } with locale keys
-    ' (body "" for none). retry says the player goes on trying by itself;
-    ' waitSeconds is the least it waits because the server said so.
+    ' A message is { kind, title, body, retry, waitSeconds, again } with locale
+    ' keys (body "" for none). retry says the player goes on trying by itself;
+    ' waitSeconds is the least it waits because the server said so. again says
+    ' that a try of the viewer's can help, once the player has stopped.
 
     ' The server or the network did not answer.
     const KIND_CONNECTION = "connection"
@@ -84,7 +87,13 @@ namespace tv.live
     end function
 
     function message(kind as String, title as String, body as String, retry = false as Boolean, waitSeconds = 0 as Integer) as Object
-        return { kind: kind, title: title, body: body, retry: retry, waitSeconds: waitSeconds }
+        return { kind: kind, title: title, body: body, retry: retry, waitSeconds: waitSeconds, again: true }
+    end function
+
+    function hopeless(title as String, body as String) as Object
+        out = message(KIND_FINAL, title, body)
+        out.again = false
+        return out
     end function
 
     ' What a failed start, read or heartbeat means (api.resultOf's envelope).
@@ -107,7 +116,7 @@ namespace tv.live
             return message(KIND_CHANNEL, "tv.live.refused.unavailable.title", "tv.live.refused.unavailable.body", true, waitSeconds)
         end if
         if problem = "capability_unsupported" or result.status = 501 then return message(KIND_FINAL, "tv.unavailable.title", "tv.unavailable.body")
-        if result.status = 404 then return message(KIND_FINAL, "tv.player.channelGone.title", "tv.player.channelGone.body")
+        if result.status = 404 then return hopeless("tv.player.channelGone.title", "tv.player.channelGone.body")
         ' No answer, a server restarting behind its proxy, a rate limit, or
         ' an installation the server wants read again.
         if result.status = 0 or result.status >= 500 or result.status = 429 or problem = "installation_changed" then return message(KIND_CONNECTION, "tv.live.reconnecting", "", true, waitSeconds)
@@ -116,36 +125,46 @@ namespace tv.live
 
     function streamLimit(code as String) as Object
         if code = "conversion_off" then return unsupported("tv.live.refused.limit.conversion_off")
+        ' The server is at its limit here too: it has too much to do, and no
+        ' stream that ends changes that.
+        tooSlow = code = "conversion_too_slow"
+        if tooSlow then code = "conversion_limit"
         if not util.contains(["source", "server", "account", "conversion_limit"], code) then code = "unknown"
-        return message(KIND_LIMIT, "tv.live.refused.limit.title", "tv.live.refused.limit." + code)
+        out = message(KIND_LIMIT, "tv.live.refused.limit.title", "tv.live.refused.limit." + code)
+        out.tooSlow = tooSlow
+        return out
     end function
 
     function unsupported(body as String) as Object
-        return message(KIND_FINAL, "tv.live.refused.unsupported.title", body)
+        return hopeless("tv.live.refused.unsupported.title", body)
     end function
 
     function failed() as Object
         return message(KIND_FINAL, "tv.live.refused.error.title", "tv.live.refused.error.body")
     end function
 
+    ' Whether a session ended for reason because this viewer may not watch it
+    ' any more: the server's docs/tv-api.md says to leave the player.
+    function isDenied(reason as String) as Boolean
+        return util.contains(["access_changed", "profile_changed", "signed_out"], reason)
+    end function
+
     ' What follows a session that ended for reason (end_reason). Only an
     ' interruption starts again by itself; a reason this client does not
     ' know never does.
     function ending(reason as String) as Object
-        if util.contains(["expired", "ingest_ended", "upstream_lost", "server_stopping"], reason) then return message(KIND_CHANNEL, "tv.live.refused.unavailable.title", "tv.live.refused.unavailable.body", true)
+        if util.contains(["expired", "ingest_ended", "upstream_lost", "server_stopping", "source_changed"], reason) then return message(KIND_CHANNEL, "tv.live.refused.unavailable.title", "tv.live.refused.unavailable.body", true)
         if reason = "unsupported_source" then return unsupported("tv.live.refused.unsupported.body")
         if reason = "repeating_clip" then return message(KIND_FINAL, "tv.live.refused.repeatingClip.title", "tv.live.ended.repeatingClip")
         if reason = "refused" then return failed()
+        ' The source was full, and its connection went to a stream that ranks
+        ' higher. Who took it is not said.
+        if reason = "outranked" then return streamLimit("source")
+        if reason = "access_changed" then return hopeless("tv.live.ended.title", "tv.live.ended.access")
+        if reason = "signed_out" or reason = "profile_changed" then return hopeless("tv.live.ended.title", "tv.live.ended.signedOut")
         body = "tv.live.ended.stopped"
-        if reason = "stopped_by_admin"
-            body = "tv.live.ended.stoppedByAdmin"
-        else if reason = "access_changed"
-            body = "tv.live.ended.access"
-        else if reason = "replaced"
-            body = "tv.live.ended.replaced"
-        else if reason = "signed_out" or reason = "profile_changed"
-            body = "tv.live.ended.signedOut"
-        end if
+        if reason = "stopped_by_admin" then body = "tv.live.ended.stoppedByAdmin"
+        if reason = "replaced" then body = "tv.live.ended.replaced"
         return message(KIND_FINAL, "tv.live.ended.title", body)
     end function
 
@@ -178,13 +197,11 @@ namespace tv.live
         return target
     end function
 
-    ' "-0:40": how far behind live a chosen moment is, "" at live.
-    function behindText(seconds as Double) as String
+    ' "0:40 behind live": how far behind live a chosen moment is, "" at live.
+    function behindText(seconds as Double, strings as Object) as String
         whole = Int(seconds + 0.5)
         if whole <= 0 then return ""
-        rest = (whole mod 60).ToStr()
-        if Len(rest) = 1 then rest = "0" + rest
-        return "-" + (whole \ 60).ToStr() + ":" + rest
+        return i18n.format(i18n.lookup(strings, "tv.live.atPosition"), { time: playback.media.clock(whole) })
     end function
 
     ' ---- Up and Down

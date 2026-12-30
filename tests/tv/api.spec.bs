@@ -66,7 +66,7 @@ namespace tests
         @it("tunes with a POST that has no body")
         sub _()
             request = tv.api.tune("154710396979180712")
-            m.assertEqual(request, { method: "POST", path: "/api/v2/tv/channels/154710396979180712/tune", auth: "profile" })
+            m.assertEqual(request, { method: "POST", path: "/api/v2/tv/channels/154710396979180712/tune", auth: "profile", timeoutMs: 5000 })
             ' An ID is a path segment, whatever it holds.
             m.assertEqual(tv.api.tune("a/b c").path, "/api/v2/tv/channels/a%2Fb%20c/tune")
             m.assertEqual(tv.api.program("9d6adbd3-4d6c").path, "/api/v2/tv/programs/9d6adbd3-4d6c")
@@ -289,7 +289,7 @@ namespace tests
             m.assertEqual([item.channel.id, item.channel.color], ["a", "teal"])
             m.assertEqual([item.on.p.s, item.on.p.e, item.on.p.title, item.on.p.itemId, item.on.p.rating], [t, t + 3600, "On a", "item-a", "PG"])
             m.assertEqual(item.on.sum, { itemId: "item-a", episode: false, heading: "Show a", title: "", year: 2020, runtime: 96, rating: "PG", genres: ["Animation", "Family"], overview: "About a.", poster: "", art: "/api/v2/artwork/a/backdrop.webp?sig=x" })
-            m.assertEqual(item.next, { s: t + 3600, title: "Later on a" })
+            m.assertEqual(item.next, { id: "a@" + (t + 3600).ToStr(), itemId: "", s: t + 3600, e: t + 5400, title: "Later on a" })
             quiet = page.items[1]
             m.assertEqual([quiet.on, quiet.next], [invalid, invalid])
         end sub

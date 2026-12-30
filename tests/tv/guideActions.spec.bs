@@ -17,6 +17,11 @@ namespace tests
         sub _()
             node = m.shown(3)
             before = node.callFunc("probeView")
+            m.assertEqual([before.column, before.rows[0].focused, before.gridFocused], [true, -1, true], "it opens on the channel")
+            ' Right goes to what is on, then on along the row.
+            node.callFunc("pressKey", "right")
+            view = node.callFunc("probeView")
+            m.assertEqual([view.column, view.title, view.rows[0].focused], [false, "c0 #0", 0])
             node.callFunc("pressKey", "right")
             view = node.callFunc("probeView")
             m.assertEqual(view.title, "c0 #1")
@@ -61,6 +66,7 @@ namespace tests
                 row.cells[1].program.start_at = split
             end for
             tests.scene.answer(page, body)
+            node.callFunc("pressKey", "right")
             m.assertEqual(node.callFunc("probeView").title, "c0 #0")
             node.callFunc("probeNow", first + 1000)
             m.assertEqual(node.callFunc("probeView").title, "c0 #1")
@@ -77,7 +83,24 @@ namespace tests
             m.assertEqual(tests.scene.nav().Peek().params.channel.channelId, "c1")
         end sub
 
-        @it("moves the guide two hours with the clock menu and returns to the current program")
+        @it("reads nothing more once it is covered or taken out")
+        sub _()
+            for each way in ["onHide", "onRelease"]
+                node = m.opened()
+                tests.scene.answer(m.one("/api/v2/tv/channels"), m.lineupBody(3))
+                for each entry in m.waiting("/api/v2/settings/values/effective")
+                    tests.scene.fail(entry)
+                end for
+                timers = [node.findNode("settingsTimer"), node.findNode("holdTimer"), node.findNode("descriptionTimer"), node.findNode("nowTimer")]
+                m.assertEqual(timers[0].control, "start", "the settings are asked for again")
+                if way = "onHide" then node.callFunc("onHide", invalid) else node.callFunc("onRelease")
+                for each timer in timers
+                    m.assertNotEqual(timer.control, "start", way + " " + timer.id)
+                end for
+            end for
+        end sub
+
+        @it("moves the guide three hours with the clock menu and returns to the current program")
         sub _()
             node = m.shown(3)
             initial = node.callFunc("probeView")
@@ -87,36 +110,27 @@ namespace tests
             m.assertEqual([sheet.selected, sheet.rows[1].key, sheet.rows[2].key], ["now", "earlier", "later"])
             node.callFunc("probeChoose", "later")
             after = node.callFunc("probeView")
-            m.assertEqual([after.gridFocused, after.focusChannel, after.viewStart], [true, initial.focusChannel, initial.viewStart + tv.grid.SPAN_SECONDS])
-            node.callFunc("pressKey", "up")
+            m.assertEqual([after.nowFocused, after.focusChannel, after.viewStart], [true, initial.focusChannel, initial.viewStart + tv.grid.SHIFT_SECONDS])
+            ' Focus is back on the clock, for another step.
             node.callFunc("pressKey", "OK")
             node.callFunc("probeChoose", "now")
             m.assertEqual(node.callFunc("probeView").viewStart, initial.viewStart)
         end sub
 
-        @it("previews search within a filter and restores the focused channel on cancel")
+        @it("searches within a filter and keeps the guide on its channel on cancel")
         sub _()
             node = m.shown(3)
             node.callFunc("pressKey", "down")
             node.callFunc("probeFilter", "favorites")
             tests.scene.answer(m.one("/api/v2/tv/channels"), m.lineupBody(2, ["c0", "c1"]))
             m.assertEqual(node.callFunc("probeView").focusChannel, "c1")
-            node.findNode("filter").chosen = "search"
-            keyboard = node.findNode("sheetLayer").getChild(1)
-            preview = node.findNode("stationResults")
-            m.assertEqual(preview.model.rows.Count(), 2)
-            keyboard.query = "news"
-            read = m.one("/api/v2/tv/channels")
-            m.assertEqual([read.request.query.q, read.request.query.favorites_only], ["news", true])
-            match = m.lineupBody(1, ["c0"])
-            match.items[0].matched = { by: "program", program_title: "Evening News" }
-            tests.scene.answer(read, match)
-            m.assertEqual(preview.model.rows.Count(), 1)
-            m.assertEqual(preview.model.rows[0].detail, "Evening News")
-            keyboard.cancelled = true
-            keyboard.closed = true
+            node.callFunc("probeType", "news")
+            read = m.one("/api/v2/tv/on-now")
+            m.assertTrue(read.request.query.favorites_only)
+            m.assertEqual(m.waiting("/api/v2/tv/channels").Count(), 0, "the guide's own lists wait")
+            m.assertTrue(node.callFunc("probeFound", { kind: "cancel", query: "news", everywhere: true }))
             view = node.callFunc("probeView")
-            m.assertEqual([view.focusChannel, view.selected, view.gridFocused], ["c1", "favorites", true])
+            m.assertEqual([view.focusChannel, view.selected, view.filterFocused], ["c1", "favorites", true])
             m.assertEqual(m.waiting("/api/v2/tv/channels").Count(), 0)
         end sub
 
@@ -126,7 +140,7 @@ namespace tests
             node.callFunc("onShow", { first: false, restore: invalid, refresh: false })
         end sub
 
-        @it("answers the remote after another page covered an open sheet or the search keyboard")
+        @it("answers the remote after another page covered an open sheet or the search page")
         sub _()
             node = m.shown(3)
             node.callFunc("pressKey", "options")
@@ -140,10 +154,12 @@ namespace tests
             node.callFunc("pressKey", "down")
             node.callFunc("pressKey", "down")
             m.assertTrue(node.callFunc("probeView").gridFocused)
-            m.assertFalse(node.callFunc("pressKey", "back"), "Back is the shell's")
+            m.assertTrue(node.callFunc("pressKey", "back"), "Back goes to the view pills")
+            m.assertTrue(node.callFunc("probeView").filterFocused)
+            m.assertFalse(node.callFunc("pressKey", "back"), "from there Back is the shell's")
         end sub
 
-        @it("reports an open sheet or the search keyboard as an overlay, and closes it for a link")
+        @it("reports an open sheet or the search page as an overlay, and closes it for a link")
         sub _()
             node = m.shown(3)
             m.assertFalse(node.callFunc("backContext").overlay)
@@ -165,10 +181,8 @@ namespace tests
             node = m.shown(3)
             node.callFunc("probeFilter", "favorites")
             tests.scene.answer(m.one("/api/v2/tv/channels"), m.lineupBody(2, ["c0", "c1"]))
-            node.findNode("filter").chosen = "search"
-            keyboard = node.findNode("sheetLayer").getChild(1)
-            keyboard.findNode("keyboard").text = "lanternqzx"
-            keyboard.closed = true
+            node.callFunc("probeType", "lanternqzx")
+            node.callFunc("probeFound", { kind: "list", query: "lanternqzx", everywhere: false })
             tests.scene.answer(m.one("/api/v2/tv/channels"), m.lineupBody(0))
             status = node.findNode("status")
             m.assertTrue(Instr(1, status.detail, "Favorites") > 0, status.detail)
@@ -188,6 +202,7 @@ namespace tests
             page = m.one("/api/v2/tv/guide")
             tests.scene.answer(page, m.pageBody(page.request, 0, 0))
             node.callFunc("pressKey", "right")
+            node.callFunc("pressKey", "right")
             node.callFunc("pressKey", "OK")
             view = node.callFunc("probeView")
             program = m.one("/api/v2/tv/programs/c0%40" + view.focusAt.ToStr())
@@ -200,7 +215,9 @@ namespace tests
         @it("plays the channel for OK on the program on air, and opens the details of a later one")
         sub _()
             node = m.shown(3)
+            node.callFunc("pressKey", "right")
             node.callFunc("pressKey", "down")
+            m.assertFalse(node.callFunc("probeView").column)
             node.callFunc("pressKey", "OK")
             moved = tests.scene.nav()
             pushed = moved[moved.Count() - 1]
@@ -210,7 +227,7 @@ namespace tests
             node.callFunc("pressKey", "OK")
             view = node.callFunc("probeView")
             m.assertEqual(view.sheetKind, "detail")
-            m.assertEqual([view.sheet.eyebrow, view.sheet.title], ["2 · Channel c1", "c1 #1"])
+            m.assertEqual([view.sheet.eyebrow, view.sheet.title], ["2 Channel c1", "c1 #1"])
             m.assertEqual(view.sheet.rows[0].title, "Watch channel")
             ' The description comes from the catalog item the slot plays.
             program = m.one("/api/v2/tv/programs/c1%40" + view.focusAt.ToStr())
@@ -225,6 +242,26 @@ namespace tests
             moved = tests.scene.nav()
             m.assertEqual(moved[moved.Count() - 1].params, { itemId: "episode-9" })
             m.assertEqual(node.callFunc("probeView").sheetKind, "")
+        end sub
+
+        @it("opens the program's details with Play, on a program and on the channel, and plays nothing")
+        sub _()
+            node = m.shown(3)
+            node.callFunc("pressKey", "right")
+            node.callFunc("pressKey", "play")
+            view = node.callFunc("probeView")
+            m.assertEqual([view.sheetKind, view.sheet.title], ["detail", "c0 #0"])
+            node.callFunc("probeChoose", "cancel")
+            node.callFunc("pressKey", "right")
+            node.callFunc("pressKey", "play")
+            m.assertEqual(node.callFunc("probeView").sheet.title, "c0 #1")
+            node.callFunc("probeChoose", "cancel")
+            node.callFunc("pressKey", "left")
+            node.callFunc("pressKey", "left")
+            m.assertTrue(node.callFunc("probeView").column)
+            node.callFunc("pressKey", "play")
+            m.assertEqual(node.callFunc("probeView").sheet.title, "c0 #0")
+            m.assertEqual(tests.scene.nav().Count(), 0)
         end sub
 
         @describe("favorites and collections")
@@ -306,10 +343,10 @@ namespace tests
             for each row in node.callFunc("probeView").sheet.rows
                 titles.Push(row.title)
             end for
-            m.assertEqual([titles[3], titles[4]], ["News", "Sports"])
+            m.assertEqual([titles[3], titles[4], titles[5]], ["News", "Sports", "Collections"])
         end sub
 
-        @it("filters the lineup and the guide to a collection, and hides it from the options menu")
+        @it("filters the lineup and the guide to a collection, and shows All again once it is hidden")
         sub _()
             node = m.shown(3)
             node.callFunc("probeFilter", "collection:col-1")
@@ -322,10 +359,10 @@ namespace tests
             m.assertEqual(page.request.query.collection_id, "col-1")
             tests.scene.answer(page, m.pageBody(page.request, 0, 1))
             m.assertTrue(node.callFunc("probeView").gridFocused)
-            node.callFunc("pressKey", "options")
-            view = node.callFunc("probeView")
-            m.assertEqual(view.sheet.rows[3].title, "Hide Everyone")
-            node.callFunc("probeChoose", "hide")
+            node.callFunc("probeFilter", "manage")
+            tests.scene.answer(tests.scene.last("/api/v2/tv/collections"), { items: [{ id: "col-1", name: "Everyone", channel_ids: ["c0", "c1"], hidden: false }], lineup_revision: "rev-1" })
+            m.assertEqual(node.callFunc("probeView").sheet.rows[0].value, "Shown")
+            node.callFunc("probeChoose", "collection:col-1")
             write = m.one("/api/v2/tv/hidden-collections/col-1")
             m.assertEqual(write.request.method, "PUT")
             tests.scene.answer(write, {})
@@ -464,7 +501,7 @@ namespace tests
             node = m.shown(3)
             node.callFunc("probePoll")
             m.refuse(m.one("/api/v2/tv/collections"), 409, "capability_disabled")
-            m.assertFalse(tv.ui.available("https://media.example.com|p-1"))
+            m.assertFalse(tv.ui.available("https://media.example.com|a|p-1"))
         end sub
 
         @it("reads the guide again, and not the lists, for a schedule change with the same revision")

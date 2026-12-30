@@ -188,6 +188,8 @@ namespace tests
             m.assertEqual(tv.events.frameOf({ type: "snapshot", channel: "tv", data: { lineup_revision: "rev-1" } }), { kind: tv.events.SNAPSHOT, revision: "rev-1" })
             m.assertEqual(tv.events.frameOf({ type: "event", channel: "tv", event: "tv.guide_changed", data: { lineup_revision: "rev-2" } }), { kind: tv.events.GUIDE_CHANGED, revision: "rev-2" })
             m.assertEqual(tv.events.frameOf({ type: "event", channel: "tv", event: "tv.collections_changed", data: { lineup_revision: "rev-2" } }).kind, tv.events.COLLECTIONS_CHANGED)
+            m.assertEqual(tv.events.frameOf({ type: "event", channel: "tv", event: "tv.session_ended", data: { session_id: "s-1", reason: "expired" } }), { kind: tv.events.SESSION_ENDED, sessionId: "s-1", reason: "expired" })
+            m.assertInvalid(tv.events.frameOf({ type: "event", channel: "tv", event: "tv.session_ended", data: invalid }))
             ' null data is a revision other than the holder's.
             m.assertInvalid(tv.events.frameOf({ type: "snapshot", channel: "tv", data: invalid }).revision)
             m.assertInvalid(tv.events.frameOf({ type: "event", channel: "tv", event: "tv.guide_changed" }).revision)

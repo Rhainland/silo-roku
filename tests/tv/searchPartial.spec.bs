@@ -95,6 +95,8 @@ namespace tests
                 node.callFunc("probeSearchWait", 1500)
                 tests.scene.fail(m.one(path))
                 m.assertEqual(node.callFunc("probeView").status.message, "Checking program titles…", view)
+                m.assertTrue(node.callFunc("probeSearchWait", 5000), view + ": it asks again")
+                tests.scene.answer(m.one(path), m.found(view, 0, true))
                 node.callFunc("onHide")
                 m.assertFalse(node.callFunc("probeSearchWait", 1500), view)
             end for
@@ -108,23 +110,42 @@ namespace tests
             m.assertFalse(node.callFunc("probeSearchWait", 1500))
         end sub
 
-        @describe("the preview beside the keyboard")
+        @describe("the search page")
 
         @it("does the same, for the text that is typed")
         sub _()
             node = m.onNow(3)
-            node.callFunc("probeType", "zebra")
-            path = "/api/v2/tv/channels"
-            tests.scene.answer(m.one(path), m.found("guide", 0, true))
-            m.assertEqual(node.callFunc("probePreview").title, "Checking program titles…")
-            m.assertTrue(node.callFunc("probePreviewWait", 1500))
-            tests.scene.answer(m.one(path), m.found("guide", 2, true))
-            m.assertEqual(node.callFunc("probePreview").rows.Count(), 2)
-            node.callFunc("probePreviewWait", 1500)
-            m.assertEqual(node.callFunc("probePreview").rows.Count(), 2, "they stay while it is asked again")
-            tests.scene.answer(m.one(path), m.found("guide", 3, false))
-            m.assertEqual(node.callFunc("probePreview").rows.Count(), 3)
-            m.assertFalse(node.callFunc("probePreviewWait", 1500))
+            page = node.createChild("TvSearchPageProbe")
+            page.callFunc("open", { owner: "test", text: "", filter: invalid, scope: "All", view: "onNow", baseUrl: "", clock: { shown: { kind: "device", name: "" }, clock24: true, now: 0 } })
+            page.callFunc("probeType", "zebra")
+            path = "/api/v2/tv/on-now"
+            read = tests.scene.last(path)
+            m.assertEqual(read.request.query.q, "zebra")
+            tests.scene.answer(read, m.found("onNow", 0, true))
+            view = page.callFunc("probePage")
+            m.assertEqual([view.message, view.busy], ["Checking program titles…", true])
+            m.assertTrue(page.callFunc("probeSearchWait", 1500))
+            tests.scene.answer(tests.scene.last(path), m.found("onNow", 2, true))
+            m.assertEqual(page.callFunc("probePage").rows[0].ids, ["c0", "c1"])
+            page.callFunc("probeSearchWait", 1500)
+            m.assertEqual(page.callFunc("probePage").rows[0].ids.Count(), 2, "they stay while it is asked again")
+            tests.scene.answer(tests.scene.last(path), m.found("onNow", 3, false))
+            m.assertEqual(page.callFunc("probePage").rows[0].ids.Count(), 3)
+            m.assertFalse(page.callFunc("probeSearchWait", 1500))
+        end sub
+
+        @it("goes on after an answer that got lost, and asks nothing once it is closed")
+        sub _()
+            node = m.onNow(3)
+            page = node.createChild("TvSearchPageProbe")
+            page.callFunc("open", { owner: "test", text: "zebra", filter: invalid, scope: "All", view: "onNow", baseUrl: "", clock: { shown: { kind: "device", name: "" }, clock24: true, now: 0 } })
+            path = "/api/v2/tv/on-now"
+            tests.scene.answer(tests.scene.last(path), m.found("onNow", 0, true))
+            page.callFunc("probeSearchWait", 1500)
+            tests.scene.fail(tests.scene.last(path))
+            m.assertEqual(page.callFunc("probePage").message, "Checking program titles…")
+            page.callFunc("closePage")
+            m.assertFalse(page.callFunc("probeSearchWait", 1500))
         end sub
 
         @describe("the player's channel list")

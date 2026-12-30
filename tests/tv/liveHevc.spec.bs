@@ -89,6 +89,121 @@ namespace tests
             m.assertEqual([m.takes("c1").max_height, m.takes("c1").dynamic_ranges], [1080, []])
         end sub
 
+        @it("starts the channel again when the screen shows less than its start said, and only then")
+        sub _()
+            for each hdr in [["hdr10"], []]
+                node = m.asked()
+                m.ready("c0")
+                node.callFunc("probeVideo", { state: "playing" })
+                node.callFunc("probeOtherScreen")
+                m.top.callFunc("publishPersonalChange", { type: platform.topic.HDMI, plugged: true })
+                m.assertTrue(node.callFunc("probeHevc", { max_width: 3840, max_height: 2160, dynamic_ranges: hdr }), "the screen is looked at again")
+                again = 0
+                if hdr.Count() = 0
+                    again = 1
+                    node.callFunc("probeHevc", { max_width: 3840, max_height: 2160, dynamic_ranges: hdr })
+                end if
+                m.assertEqual(m.starts(), again)
+                if again = 1
+                    body = m.startOf("c0").request.body
+                    m.assertEqual([body.replace_session_id, body.client_capabilities.dynamic_ranges], ["grant-c0", []])
+                end if
+            end for
+        end sub
+
+        @it("asks them again too when that was while no channel played")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            node.callFunc("surfClose")
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.CODEC_CAPABILITY, audio: false, video: true })
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
+            m.switchTo("c1")
+            m.limited()
+            m.assertEqual(m.starts("c1"), 0, "the old answer says nothing of them")
+            node.callFunc("probeHevc", {})
+            m.assertEqual(m.takes("c1"), {})
+        end sub
+
+        @it("does not take the answer of a probe that was out when they changed")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            node.callFunc("surfClose")
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), {})
+            m.switchTo("c1")
+            node.callFunc("surfClose")
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.CODEC_CAPABILITY, audio: false, video: true })
+            m.assertFalse(node.callFunc("probeHevc", m.limits()), "nobody listens to it")
+        end sub
+
+        @it("reports no stall for that start")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            node.callFunc("probeVideo", { state: "playing" })
+            tv.ui.remember(tv.ui.currentKey(), { ok: true, status: 200, body: { state: "available", allowed: true, supported_modes: ["live"], live_hevc: true, live_stall_reports: true } }, tv.ui.ask())
+            node.callFunc("probeVideo", { state: "buffering" })
+            node.callFunc("probePass", 500)
+            node.callFunc("probeOtherScreen")
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.HDMI, plugged: true })
+            lesser = { max_width: 3840, max_height: 2160, dynamic_ranges: [] }
+            node.callFunc("probeHevc", lesser)
+            node.callFunc("probeHevc", lesser)
+            node.callFunc("probePass", 4000)
+            m.ready("c0")
+            node.callFunc("probeVideo", { state: "playing" })
+            node.callFunc("probePass", 15000)
+            m.assertEqual(m.waiting("/api/v2/tv/sessions/grant-c0/heartbeat").Peek().request.body.stall_count, 0)
+        end sub
+
+        @it("looks at the screen of now when a start sent before the change is answered")
+        sub _()
+            node = m.asked()
+            node.callFunc("probeOtherScreen")
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.HDMI, plugged: true })
+            node.callFunc("probeHevc", { max_width: 3840, max_height: 2160, dynamic_ranges: [] })
+            m.ready("c0")
+            node.callFunc("probePass", 1000)
+            body = m.startOf("c0").request.body
+            m.assertEqual([body.replace_session_id, body.client_capabilities.dynamic_ranges], ["grant-c0", []])
+        end sub
+
+        @it("asks the decoders again when Roku says they changed")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            node.callFunc("probeVideo", { state: "playing" })
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.CODEC_CAPABILITY, audio: true, video: false })
+            m.assertFalse(node.callFunc("probeHevc", m.limits()), "sound alone says nothing of them")
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.CODEC_CAPABILITY, audio: false, video: true })
+            m.assertTrue(node.callFunc("probeHevc", {}))
+            node.callFunc("probeHevc", {})
+            m.assertEqual(m.takes(), {})
+        end sub
+
+        @it("goes without HEVC to a server that does not know what it says of it")
+        sub _()
+            m.asked()
+            first = m.startOf("c0").request.body.attempt_id
+            m.refuseWith(m.startOf("c0"), 422, "validation_failed")
+            m.assertEqual(m.takes(), {})
+            m.assertNotEqual(m.startOf("c0").request.body.attempt_id, first)
+        end sub
+
+        @it("leaves no session behind when H.264 took its place and nobody watched yet")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            node.callFunc("probeVideo", { state: "error" })
+            m.stillReady()
+            tests.scene.answer(m.startOf("c0"), m.session("c0", "starting", { id: "again" }))
+            node.callFunc("probePass", 1000)
+            tests.scene.answer(m.one("/api/v2/tv/sessions/again"), m.session("c0", "ready", { id: "again" }))
+            node.callFunc("surfClose")
+            m.assertEqual(m.released(), ["again", "grant-c0"])
+        end sub
+
         @it("is sent again just as it was when its answer is lost")
         sub _()
             node = m.asked()

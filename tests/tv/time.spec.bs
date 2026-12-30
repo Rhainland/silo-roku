@@ -145,7 +145,7 @@ namespace tests
             ' 18:00 UTC is 23:45.
             m.assertEqual(tv.time.clockText(kathmandu, m.base(), true, m.strings()), "23:45")
             m.assertEqual(tv.time.clockText(kathmandu, m.base() + 900, false, m.strings()), "12:00 AM")
-            m.assertEqual(tv.time.dayLabel(kathmandu, m.base() + 900, m.base(), m.strings()), "Tomorrow")
+            m.assertEqual(tv.time.dayLabel(kathmandu, m.base() + 900, m.base(), m.strings()), "Sat, Jan 3")
             west = tv.time.zone({ value: "Pacific/Marquesas", source: "profile" }, "", [{ from: m.base(), offset: -34200 }])
             m.assertEqual(tv.time.clockText(west, m.base(), true, m.strings()), "08:30")
         end sub
@@ -174,12 +174,12 @@ namespace tests
         sub _()
             now = m.base()
             m.assertEqual(tv.time.dayLabel(m.fixed(0), now + 3600, now, m.strings()), "")
-            m.assertEqual(tv.time.dayLabel(m.fixed(0), now + 6 * 3600, now, m.strings()), "Tomorrow")
+            m.assertEqual(tv.time.dayLabel(m.fixed(0), now + 6 * 3600, now, m.strings()), "Sat, Jan 3")
             ' Six hours on is still today five hours west.
             m.assertEqual(tv.time.dayLabel(m.fixed(-18000), now + 6 * 3600, now, m.strings()), "")
             ' 2026-01-04 is a Sunday.
-            m.assertEqual(tv.time.dayLabel(m.fixed(0), now + 2 * 86400, now, m.strings()), "Sunday, January 4")
-            m.assertEqual(tv.time.dayLabel(m.fixed(0), now - 86400, now, m.strings()), "Thursday, January 1")
+            m.assertEqual(tv.time.dayLabel(m.fixed(0), now + 2 * 86400, now, m.strings()), "Sun, Jan 4")
+            m.assertEqual(tv.time.dayLabel(m.fixed(0), now - 86400, now, m.strings()), "Thu, Jan 1")
         end sub
     end class
 end namespace

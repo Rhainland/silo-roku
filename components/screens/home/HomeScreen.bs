@@ -15,7 +15,7 @@ sub init()
     shellInit()
     m.hero = m.top.findNode("hero")
     m.rows = m.top.findNode("rows")
-    m.rows.translation = [0, theme.browse.BAND_TOP]
+    m.rows.setFields({ translation: [0, theme.browse.BAND_TOP], bar: m.bar })
     m.rows.observeField("state", "onRowsState")
     ' A row left out can bring one that already has its cards on screen.
     m.rows.observeField("rowKeys", "checkLaunch")
@@ -53,10 +53,8 @@ sub init()
     ' metadata language changed since in Settings reads them again.
     m.metadataRev = 0
     initHeroTranslation()
-    initHomeWatchState()
     m.homeTvRequest = invalid
     m.homeTvZone = invalid
-    if not m.global.hasField("tvGate") then m.global.addFields({ tvGate: {} })
     m.global.observeField("tvGate", "onHomeTvGate")
 end sub
 
@@ -70,8 +68,11 @@ sub onShow(event as Object)
         m.revision = personalRevision()
         m.metadataRev = metadataRevision()
         m.rows.callFunc("load", m.source)
+        ' The app may know the gate already, and its next read can fail.
+        if homeTvAllowed() then onHomeTvGate()
         startHeroTranslation()
         m.launchTimer.control = "start"
+        platform.subscribe(m.top.owner, [platform.topic.USER_STATE], "onHomeWatchState")
     end if
     target = mainShell.restoreTarget(event.restore, m.shellSelected, m.top.entry.params)
     ' A new or rebuilt page waits for its rows; a reattached list has lost its focus.
@@ -94,20 +95,23 @@ sub onShow(event as Object)
     if event.refresh or personalRevision() <> m.revision or metadataRevision() <> m.metadataRev then m.refreshDue = true
     if not event.first then m.refreshDue = true
     if m.refreshDue then m.refreshTimer.control = "start"
-    showHomeWatchState()
 end sub
 
 sub onHide()
     nav.textures.hide(m.textures)
     m.refreshTimer.control = "stop"
-    hideHomeWatchState()
     m.rows.callFunc("cancelQuietRefresh")
     cancelHomeTvRead()
     hideHeroTranslation()
 end sub
 
+' A tab chosen in the bar takes the page out without hiding it first.
 sub onRelease()
-    hideHomeWatchState()
+    m.refreshTimer.control = "stop"
+    m.launchTimer.control = "stop"
+    m.rows.callFunc("cancelQuietRefresh")
+    cancelHomeTvRead()
+    hideHeroTranslation()
 end sub
 
 sub onPressure(_level as String)
@@ -293,7 +297,6 @@ end function
 
 sub launched()
     m.top.ready = true
-    openHomeWatchState()
     m.launchTimer.control = "stop"
     ' The crash prompt waits until Home has settled (shellOfferCrashReport).
     m.crashPromptTimer.control = "start"
@@ -301,6 +304,7 @@ sub launched()
         row.unobserveField("change")
     end for
     m.launchRows = []
+    if util.isTrue(m.watchChanged) then queueExternalHomeRefresh()
 end sub
 
 sub onLaunchTimeout()
@@ -336,10 +340,9 @@ sub clearHomeTv()
 end sub
 
 sub onHomeTvGate()
-    if m.top.getScene() = invalid or not m.top.visible or m.source.surface <> "home" then return
+    if m.top.getParent() = invalid or not m.top.visible or m.source.surface <> "home" then return
     if not homeTvAllowed()
         clearHomeTv()
-        shellApplyTv()
         return
     end if
     if m.homeTvRequest <> invalid then return

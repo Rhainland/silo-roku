@@ -35,14 +35,14 @@ namespace tests
             m.onAir("c1", "prog-1", "4217")
             view = node.callFunc("probeChannel")
             m.assertEqual(view.status, "on_air")
-            m.assertFalse(view.card.shown)
+            m.assertEqual([view.card.shown, view.card.body], [true, "Tuning…"], "until the first picture")
             m.assertTrue(view.starting)
             m.assertEqual(m.starts().Count(), 0, "nothing starts before the item is known")
-            m.playable("prog-1", "movie-7", ["9001", "4217"])
+            m.playable("prog-1", "movie-7", ["4217", "9001"])
             started = m.starts()
             m.assertEqual(started.Count(), 1)
             intent = started[0].intent
-            m.assertEqual([intent.fileId, intent.pinsVersion, intent.origin, intent.contentId], ["4217", true, "tv", ""])
+            m.assertEqual([intent.fileId, intent.pinsVersion, intent.origin, intent.contentId], ["4217", false, "tv", ""])
             ' The channel's position, not the title's saved one (3000 s).
             m.assertTrue(started[0].start_position >= 600 and started[0].start_position < 660, FormatJson(started[0].start_position))
             ' No title's session is named in the fence.
@@ -66,12 +66,13 @@ namespace tests
         @it("builds the start body the server asks of a channel's play")
         sub _()
             probe = tests.devices.probeResult()
-            body = playback.capabilities.startBody(probe, { installationId: "i", fileId: "4217", profileId: "p-1", playbackAttemptId: "a", app: { version: "0.1.0" }, pinsVersion: true, origin: "tv", startPosition: 2045.5 })
-            m.assertEqual([body.origin, body.progress_persistence, body.allow_alternate_versions, body.start_position, body.file_id], ["tv", "client", false, 2045.5, "4217"])
+            body = playback.capabilities.startBody(probe, { installationId: "i", fileId: "4217", profileId: "p-1", playbackAttemptId: "a", app: { version: "0.1.0" }, origin: "tv", startPosition: 2045.5 })
+            m.assertEqual([body.origin, body.progress_persistence, body.start_position, body.file_id], ["tv", "client", 2045.5, "4217"])
+            m.assertFalse(body.DoesExist("allow_alternate_versions"), "the server may play another version")
             ' The device's full capabilities go with it, as for a title.
             m.assertTrue(util.isObject(body.client_capabilities))
             library = playback.capabilities.startBody(probe, { installationId: "i", fileId: "4217", profileId: "p-1", playbackAttemptId: "a", app: { version: "0.1.0" } })
-            for each member in ["origin", "progress_persistence", "allow_alternate_versions"]
+            for each member in ["origin", "progress_persistence"]
                 m.assertFalse(library.DoesExist(member), member)
             end for
         end sub
@@ -94,7 +95,7 @@ namespace tests
             m.onAir("c1", "prog-1", "4217")
             m.refuse(m.one("/api/v2/tv/programs/prog-1"), 503, "dependency_unavailable")
             view = node.callFunc("probeChannel")
-            m.assertEqual([view.startFailed, view.card.body], ["retry", "Trying again shortly."])
+            m.assertEqual([view.startFailed, view.card.body], ["retry", "Trying again…"])
             node.callFunc("probeDue", "retry")
             m.assertEqual(m.waiting("/api/v2/tv/programs/prog-1").Count(), 1, "the same program is read again")
             m.refuse(m.one("/api/v2/tv/programs/prog-1"), 404, "not_found")
@@ -136,12 +137,12 @@ namespace tests
             started = m.starts()
             m.assertEqual(started.Count(), 2)
             again = started[1]
-            m.assertEqual([again.intent.origin, again.intent.pinsVersion, again.intent.fileId, again.intent.contentId], ["tv", true, "4217", ""])
+            m.assertEqual([again.intent.origin, again.intent.pinsVersion, again.intent.fileId, again.intent.contentId], ["tv", false, "4217", ""])
             m.assertInvalid(again.fence.contentId)
             m.assertTrue(util.isNumber(again.start_position), "it names a position, as client-owned progress needs")
             ' The body ApiTask builds from that intent is a channel's.
             body = playback.capabilities.startBody(tests.devices.probeResult(), { installationId: "i", fileId: again.intent.fileId, profileId: "p-1", playbackAttemptId: "a", app: { version: "0.1.0" }, pinsVersion: again.intent.pinsVersion, origin: again.intent.origin, startPosition: again.start_position })
-            m.assertEqual([body.origin, body.progress_persistence, body.allow_alternate_versions], ["tv", "client", false])
+            m.assertEqual([body.origin, body.progress_persistence], ["tv", "client"])
             ' Nothing but the tune, the events socket's ticket, playback's
             ' own requests, and reads went out.
             for each entry in tests.scene.sent()
@@ -158,7 +159,7 @@ namespace tests
             node = m.playing()
             node.callFunc("probeError", { reason: "source_unavailable", retryable: true })
             view = node.callFunc("probeChannel")
-            m.assertEqual([view.startFailed, view.card.body], ["retry", "Trying again shortly."])
+            m.assertEqual([view.startFailed, view.card.body], ["retry", "Trying again…"])
             m.assertFalse(view.leaving)
             m.assertFalse(view.errorVisible)
             node.callFunc("probeDue", "retry")
@@ -175,7 +176,7 @@ namespace tests
             node = m.opened("c1")
             m.lineup(3)
             late = m.one("/api/v2/tv/channels/c1/tune")
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             node.callFunc("probeDue", "zap")
             m.assertEqual(node.callFunc("probeChannel").channelId, "c2")
             now = tv.time.wallMs()
@@ -189,7 +190,7 @@ namespace tests
             node = m.opened()
             m.lineup(3)
             late = m.one("/api/v2/tv/channels/c1/tune")
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             node.callFunc("probeDue", "zap")
             m.onAir("c2", "prog-2", "4217")
             m.playable("prog-2", "movie-7", ["4217"])
@@ -237,21 +238,32 @@ namespace tests
             view = node.callFunc("probeChannel")
             m.assertEqual([view.leaving, view.banner.shown, view.banner.channel, view.banner.title], [true, true, "3 · Channel c2", ""])
             m.assertFalse(view.controls, "they still name the program before")
-            ' Presses while this player closes count in the live one.
-            for each key in ["OK", "up", "left"]
+            for each key in ["OK", "left"]
                 node.callFunc("pressKey", key)
             end for
             m.assertFalse(node.callFunc("probeChannel").controls)
-            m.assertEqual(m.global.tvReturn.handoff.more, 2)
             handoff = m.global.tvReturn.handoff
-            m.assertEqual([handoff.id, handoff.step], ["c2", 1])
+            m.assertEqual([handoff.id, handoff.step, handoff.more], ["c2", 1, 1], "OK is another press of the button")
+        end sub
+
+        @it("counts Down and Up while this player closes as the live one does: Down is the next channel")
+        sub _()
+            node = m.playing()
+            m.lineup(4, "c2")
+            node.callFunc("pressKey", "down")
+            node.callFunc("probeDue", "zap")
+            m.assertEqual(m.global.tvReturn.handoff.id, "c2")
+            for each press in [["down", 1], ["down", 2], ["up", 1], ["channelup", 2], ["channeldown", 1]]
+                node.callFunc("pressKey", press[0])
+                m.assertEqual(m.global.tvReturn.handoff.more, press[1], press[0])
+            end for
         end sub
 
         @it("hands over no button when the channel came from a key")
         sub _()
             node = m.playing()
             m.lineup(4, "c2")
-            node.callFunc("pressKey", "up")
+            node.callFunc("pressKey", "down")
             node.callFunc("probeDue", "zap")
             node.callFunc("pressKey", "OK")
             m.assertEqual([m.global.tvReturn.handoff.step, m.global.tvReturn.handoff.more], [0, 0])
@@ -270,6 +282,52 @@ namespace tests
             m.started("s-2")
             node.callFunc("probePlaying")
             m.assertFalse(node.callFunc("probeChannel").controls)
+        end sub
+
+        @it("keeps the tuning card and its buttons until the first picture, and shows none for the next program")
+        sub _()
+            node = m.opened()
+            m.onAir("c1", "prog-1", "4217")
+            m.playable("prog-1", "movie-7", ["4217"])
+            card = node.callFunc("probeChannel").card
+            m.assertEqual([card.shown, card.title, card.body, card.actions.Count() > 0], [true, "Program prog-1", "Tuning…", true])
+            m.started("s-1")
+            m.assertTrue(node.callFunc("probeChannel").card.shown)
+            node.callFunc("probePlaying")
+            m.assertFalse(node.callFunc("probeChannel").card.shown)
+            node.callFunc("probeTuner", { type: "verify" })
+            m.onAir("c1", "prog-2", "4218", 0)
+            m.playable("prog-2", "movie-8", ["4218"])
+            m.assertFalse(node.callFunc("probeChannel").card.shown)
+        end sub
+
+        @it("shows no failure for a start its slot ran out for, and starts the next program")
+        sub _()
+            node = m.opened()
+            m.onAir("c1", "prog-1", "4217", 600, 60000)
+            m.playable("prog-1", "movie-7", ["4217"])
+            within = m.starts()[0].intent.startWithinMs
+            m.assertTrue(within > 0 and within <= 60000, FormatJson(within))
+            m.startFailed("unsent")
+            card = node.callFunc("probeChannel").card
+            m.assertEqual([card.title, card.body], ["Program prog-1", "Tuning…"])
+            node.callFunc("probeTuner", { type: "verify" })
+            m.onAir("c1", "prog-2", "4218", 0)
+            m.playable("prog-2", "movie-8", ["4218"])
+            m.assertEqual([m.starts().Count(), m.starts()[1].intent.fileId], [2, "4218"])
+        end sub
+
+        @it("tells the next profile nothing of what this one watched")
+        sub _()
+            for each kept in [true, false]
+                node = m.playing(1800000, { id: "c1", number: "2", name: "Channel c1", listed: true })
+                if not kept then m.top.callFunc("sceneSession", { status: "signed_in", origin: "https://media.example.com", accountId: "a", profile: { id: "p-2", name: "Child" }, accounts: [], servers: [] })
+                node.callFunc("onRelease")
+                word = { key: "" }
+                if m.global.hasField("tvReturn") then word = m.global.tvReturn
+                m.assertEqual(word.key = tv.ui.currentKey(), kept)
+                m.global.tvReturn = {}
+            end for
         end sub
 
         @it("ignores a tune denial after the account changes under the same profile ID")
@@ -310,61 +368,38 @@ namespace tests
             m.assertEqual(m.starts().Count(), 1)
         end sub
 
-        @describe("browsing during scheduled playback")
+        @describe("leaving")
 
-        @it("opens Full Guide over the existing session, restores its focus and tunes the next choice once")
+        @it("stops the channel for Full Guide, and tells the page beneath to open the guide on the channel last chosen")
         sub _()
             node = m.playing()
             m.lineup(3)
-            for each key in ["OK", "down", "right", "right", "right", "right", "right", "OK"]
+            node.callFunc("pressKey", "down")
+            node.callFunc("probeDue", "zap")
+            m.onAir("c2", "prog-2", "4218")
+            m.playable("prog-2", "movie-8", ["4218"])
+            m.started("s-2")
+            node.callFunc("probePlaying")
+            for each key in ["OK", "down"]
                 node.callFunc("pressKey", key)
             end for
-            view = node.callFunc("probeChannel")
-            m.assertNotInvalid(view.guide)
-            m.assertFalse(view.overlayVisible)
-            m.assertEqual(view.guide.scheduledDock.channel.id, "c1")
-            m.assertEqual(view.guide.scheduledDock.program, "Program prog-1")
-            m.assertEqual(view.videoWidth, 312)
-            view.guide.tvSelection = "onNow"
-            m.assertEqual(node.callFunc("probeChannel").videoWidth, 342)
-            m.assertEqual(view.guide.findNode("dockLabel").text, "2 · Channel c1")
-            node.callFunc("onHide")
-            node.callFunc("onShow", { first: false, refresh: false, restore: invalid })
-            m.assertTrue(view.guide.isInFocusChain())
-            view.guide.scheduledAction = { action: "restore" }
-            restored = node.callFunc("probeChannel")
-            m.assertInvalid(restored.guide)
-            m.assertEqual(restored.videoWidth, 1920)
-            m.assertEqual(restored.control, "guide")
-            m.assertTrue(restored.overlayVisible)
-            m.assertFalse(m.top.callFunc("navOwnerOpen", view.guide.owner))
-            m.assertEqual(m.trail(), ["program prog-1", "start"])
+            for i = 1 to 8
+                if node.callFunc("probeChannel").control <> "guide" then node.callFunc("pressKey", "right")
+            end for
             node.callFunc("pressKey", "OK")
-            reopened = node.callFunc("probeChannel").guide
-            m.assertNotInvalid(reopened)
-            m.assertNotEqual(reopened.owner, view.guide.owner)
-            reopened.scheduledAction = { action: "watch", channel: { id: "c2" } }
-            m.assertEqual(node.callFunc("probeChannel").channelId, "c2")
-            m.assertEqual(m.waiting("/api/v2/tv/channels/c2/tune").Count(), 1)
-            m.assertEqual(m.trail(), ["program prog-1", "start", "stop s-1"])
+            m.assertTrue(node.callFunc("probeChannel").leaving)
+            m.assertEqual(m.trail().Peek(), "stop s-2")
+            m.assertEqual([m.global.tvReturn.id, m.global.tvReturn.guide], ["c2", true])
+            m.assertEqual(m.global.tvReturn.played.Peek().id, "c2")
         end sub
 
-        @it("stops playback and releases the embedded guide after a profile denial")
+        @it("stops the channel for Back, and leaves the page its own view")
         sub _()
             node = m.playing()
-            m.lineup(3)
-            for each key in ["OK", "down", "right", "right", "right", "right", "right", "OK"]
-                node.callFunc("pressKey", key)
-            end for
-            guide = node.callFunc("probeChannel").guide
-            m.assertNotInvalid(guide)
-            m.refuse(m.one("/api/v2/tv/channels"), 409, "capability_disabled")
-            view = node.callFunc("probeChannel")
-            m.assertInvalid(view.guide)
-            m.assertTrue(view.overlayVisible)
-            m.assertEqual(view.status, "disabled")
-            m.assertFalse(m.top.callFunc("navOwnerOpen", guide.owner))
+            node.callFunc("pressKey", "back")
+            m.assertTrue(node.callFunc("probeChannel").leaving)
             m.assertEqual(m.trail(), ["program prog-1", "start", "stop s-1"])
+            m.assertEqual([m.global.tvReturn.id, m.global.tvReturn.guide], ["c1", false])
         end sub
     end class
 end namespace

@@ -9,12 +9,16 @@
         <function name="pressKey" />
         <!-- probeVideo(state): the Video node reports a state. -->
         <function name="probeVideo" />
+        <!-- probeTick(): the progress Timer fires. -->
+        <function name="probeTick" />
         <!-- probeElapse(ms): the session's clock runs on, and its Timer fires. -->
         <function name="probeElapse" />
         <!-- probePlay(): { sessionId, starting, error }. -->
         <function name="probePlay" />
         <!-- probeRoomCloses(): the Watch Party room closes its player. -->
         <function name="probeRoomCloses" />
+        <!-- probeHeldLong(): the wait for a channel's stop is over. -->
+        <function name="probeHeldLong" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/tests/FilmPlayerProbe.bs" />
 </component>

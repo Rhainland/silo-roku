@@ -7,9 +7,13 @@ function pressKey(key as String) as Boolean
 end function
 
 sub probeVideo(state as String)
-    m.activeLoad = m.state.plan.load
+    if m.state.plan <> invalid then m.activeLoad = m.state.plan.load
     m.video.state = state
     onVideoState()
+end sub
+
+sub probeTick()
+    onProgressTimer()
 end sub
 
 sub probeElapse(ms as Integer)
@@ -31,4 +35,8 @@ end function
 
 sub probeRoomCloses()
     partyClose()
+end sub
+
+sub probeHeldLong()
+    titleStartHeld()
 end sub

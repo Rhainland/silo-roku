@@ -190,26 +190,6 @@ namespace tests
 
         @describe("the hero")
 
-        @it("releases the picture and fallback logo under the dock and restores them on close")
-        sub _()
-            hero = CreateObject("roSGNode", "TvGuideHero")
-            model = { art: "https://art.example/show.jpg", tile: { fill: "0x000000FF", logo: "https://art.example/channel.png" } }
-            hero.model = model
-            picture = hero.findNode("art")
-            fallback = hero.findNode("fallback").findNode("logo")
-            station = hero.findNode("tile").findNode("logo")
-            m.assertEqual([picture.uri, fallback.uri], [model.art, model.tile.logo])
-            model.docked = true
-            hero.model = model
-            m.assertEqual([picture.uri, fallback.uri, station.uri], ["", "", model.tile.logo])
-            model.art = "https://art.example/next.jpg"
-            hero.model = model
-            m.assertEqual(picture.uri, "")
-            model.docked = false
-            hero.model = model
-            m.assertEqual([picture.uri, fallback.uri], [model.art, model.tile.logo])
-        end sub
-
         @it("asks for the programs' summaries with the guide, and shows the focused program's")
         sub _()
             node = m.opened()
@@ -226,9 +206,13 @@ namespace tests
             m.assertEqual([view.hero.title, view.hero.overview], ["The Glass Horizon", "An orbital weather array records echoes."])
             m.assertEqual(view.hero.facts, "Science Fiction · Thriller · 2024 · PG-13 · 1h 52m")
             m.assertEqual(view.hero.art, "https://media.example.com/api/v2/artwork/movie-1/backdrop.webp?sig=x")
-            m.assertEqual(node.findNode("grid").model.rows[0].tiles[0].art, view.hero.art)
+            row = node.findNode("grid").findNode("rows").getChild(0)
+            for each part in row.getChild(row.getChildCount() - 1).getChildren(-1, 0)
+                if part.subtype() = "Poster" then m.assertEqual(part.uri, "pkg:/images/player/rounded_10_fill_$$RES$$.9.png", "a guide cell is text only")
+            end for
             m.assertEqual(view.hero.badge, "On now")
-            m.assertTrue(Instr(1, view.hero.channel, "1 · Channel c0 · ") = 1, view.hero.channel)
+            m.assertEqual(view.hero.channel, "1 Channel c0")
+            m.assertEqual("On now · " + view.hero.schedule, view.time, "the program's own times")
             m.assertTrue(Instr(1, view.hero.next, "c0 #1") > 0, view.hero.next)
             ' A program without a summary shows the schedule's own text.
             node.callFunc("pressKey", "down")

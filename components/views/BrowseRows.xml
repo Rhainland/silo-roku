@@ -28,6 +28,9 @@
     <interface>
         <!-- The screen's owner: AppScene releases these requests with it. -->
         <field id="owner" type="string" />
+        <!-- The page's TopBar, on Home: while it has focus, a new On Now row
+             at the top of the page shows (comesOnTop). -->
+        <field id="bar" type="node" />
         <!-- "loading", "ready", "empty" (no rows), or "error". -->
         <field id="state" type="string" />
         <!-- The error kind when state is "error" (source/api/response.bs). -->

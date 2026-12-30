@@ -2,7 +2,9 @@ import "pkg:/components/theme/helpers.bs"
 import "pkg:/source/tests/helpers/scene.bs"
 import "pkg:/source/tests/helpers/tvData.bs"
 import "pkg:/source/tests/helpers/tvScreen.bs"
+import "pkg:/source/tv/guide.bs"
 import "pkg:/source/tv/map.bs"
+import "pkg:/source/tv/time.bs"
 import "pkg:/source/tv/ui.bs"
 import "pkg:/source/tv/view.bs"
 import "pkg:/source/util/i18n.bs"
@@ -69,13 +71,13 @@ namespace tests
             node = m.guideOf({ status: "program", program: m.unlisted() })
             view = node.callFunc("probeView")
             m.assertEqual([view.rows[0].titles[0], view.title, view.hero.next, view.hero.muted], ["No listings", "No listings", "", true])
-            m.assertEqual([view.hero.channel, view.hero.badge, view.hero.facts], ["1 · Channel c0", "", ""], "no day and no times: the server fills a day of its own")
+            m.assertEqual([view.hero.channel, view.hero.schedule, view.hero.badge, view.hero.facts], ["1 Channel c0", "", "", ""], "no day and no times: the server fills a day of its own")
             node = m.opened("onNow")
             body = m.onNowBody(0, 0)
             body.items[0].now = { program: m.unlisted() }
             tests.scene.answer(m.one("/api/v2/tv/on-now"), body)
             card = node.callFunc("probeView").cards[0]
-            m.assertEqual([card.title, card.channel, card.left, card.next, card.range, card.progress, card.muted], ["No listings", "1 · Channel c0", "", "", "", -1, true])
+            m.assertEqual([card.title, card.channel, card.left, card.next, card.range, card.facts, card.progress, card.muted], ["No listings", "1 · Channel c0", "", "", "", "", -1, true])
         end sub
 
         @describe("a channel nobody can play")
@@ -99,34 +101,6 @@ namespace tests
             m.assertTrue(rows[1].opacity = 1)
         end sub
 
-        @describe("a picture that cannot be loaded")
-
-        @it("gives its place in the guide to the title, and a recycled cell stays empty")
-        sub _()
-            theme.install()
-            grid = m.top.createChild("TvGuideGrid")
-            film = { x: 0, width: 800, title: "Film", detail: "", art: "https://media.example.com/gone.jpg", kind: "program", onAir: true, focused: false }
-            row = { number: "1", name: "One", note: "", favorite: false, tiles: [film] }
-            grid.model = { ruler: [], nowX: -1, rows: [row] }
-            cells = grid.findNode("rows").getChild(0)
-            cells = cells.getChild(cells.getChildCount() - 1)
-            title = cells.getChild(1)
-            art = cells.getChild(3)
-            art.loadStatus = "loading"
-            art.loadStatus = "failed"
-            m.assertFalse(art.visible)
-            withoutPicture = title.translation[0]
-            film.art = ""
-            grid.model = { ruler: [], nowX: -1, rows: [row] }
-            m.assertEqual(withoutPicture, title.translation[0])
-            ' The cell is recycled empty: a late report draws nothing.
-            grid.model = { ruler: [], nowX: -1, rows: [{ number: "2", name: "Two", note: "", favorite: false, tiles: [] }] }
-            art.loadStatus = "loading"
-            art.loadStatus = "failed"
-            m.assertFalse(title.visible)
-            m.top.removeChild(grid)
-        end sub
-
         @describe("search")
 
         @it("names the program to come and when it starts, and the day when that is not today")
@@ -134,15 +108,15 @@ namespace tests
             strings = i18n.table()
             clock = { shown: { kind: "table", name: "UTC", entries: [{ from: 0, offset: 0 }] }, clock24: true, now: tv.time.parseSeconds("2026-01-02T18:00:00Z") }
             found = tv.map.channel({ id: "c1", matched: { by: "upcoming", program_title: "Morning News", program_start_at: "2026-01-02T21:30:00Z" } })
-            m.assertEqual(tv.view.matchText(found, clock, strings), "Morning News, 21:30")
+            m.assertEqual(tv.onNow.matchText(found, clock, strings), "Morning News, 21:30")
             found = tv.map.channel({ id: "c1", matched: { by: "upcoming", program_title: "Morning News", program_start_at: "2026-01-03T06:00:00Z" } })
-            m.assertEqual(tv.view.matchText(found, clock, strings), "Morning News, Tomorrow 06:00")
+            m.assertEqual(tv.onNow.matchText(found, clock, strings), "Morning News, Sat, Jan 3 06:00")
             found = tv.map.channel({ id: "c1", matched: { by: "program", program_title: "News" } })
-            m.assertEqual(tv.view.matchText(found, clock, strings), "News")
-            m.assertEqual(tv.view.matchText(tv.map.channel({ id: "c1", matched: { by: "something new", program_title: "News" } }), clock, strings), "")
+            m.assertEqual(tv.onNow.matchText(found, clock, strings), "News")
+            m.assertEqual(tv.onNow.matchText(tv.map.channel({ id: "c1", matched: { by: "something new", program_title: "News" } }), clock, strings), "")
         end sub
 
-        @it("shows the match, not what is on now, in the channel list")
+        @it("shows the match below what is on now in the channel list")
         sub _()
             node = m.opened()
             list = node.createChild("TvDrawerProbe")
@@ -151,7 +125,25 @@ namespace tests
             body.items[0].channel.matched = { by: "upcoming", program_title: "Late Film", program_start_at: m.instant(3600) }
             tests.scene.answer(m.one("/api/v2/tv/on-now"), body)
             row = list.callFunc("probeRows")[0]
-            m.assertEqual([Left(row.title, 10), row.left, row.bar], ["Late Film,", "", false])
+            m.assertEqual([row.title, Left(row.found, 10), row.bar], ["Show c0", "Late Film,", true])
+        end sub
+
+        @it("draws the highlighted row however tall the ones above it are")
+        sub _()
+            node = m.opened()
+            list = node.createChild("TvDrawerProbe")
+            list.callFunc("open", { owner: "test", channel: { id: "c0" } })
+            body = m.onNowBody(0, 7)
+            for each item in body.items
+                item.now.summary.title = "A film with a name so long that it never fits on a single line of the list beside the picture"
+                item.channel.matched = { by: "upcoming", program_title: "Another film with a name so long that it takes a second line", program_start_at: m.instant(3600) }
+            end for
+            tests.scene.answer(m.one("/api/v2/tv/on-now"), body)
+            for i = 1 to 5
+                list.callFunc("pressKey", "down")
+            end for
+            m.assertEqual(list.callFunc("probeAt"), "c5")
+            m.assertTrue(list.callFunc("probeRows").Count() > list.callFunc("probeRow"))
         end sub
 
         @describe("a visit from Home")
@@ -172,7 +164,7 @@ namespace tests
             view = again.callFunc("probeView")
             m.assertEqual([view.view, view.selected], ["onNow", "favorites"])
             ' A choice made here is the viewer's own.
-            again.tvSelection = "onNow"
+            again.callFunc("probeFilter", "view:onNow")
             m.assertEqual([tv.ui.view(), m.stored().Peek().request.view], ["onNow", "onNow"])
         end sub
     end class
