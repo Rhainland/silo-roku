@@ -94,6 +94,9 @@ namespace playback.worker
     ' A start whose player is gone is replayed this many times (1 to 16 s
     ' apart) after uncertain answers, as the reducer would.
     const ORPHAN_RETRIES = 5
+    ' How long an identity change waits for the stop of a live session that a
+    ' late start brought. A channel that plays on sends none.
+    const GRANT_STOP_MS = 1000
 
     ' starts: { attemptId, owner, fence, installationId, bodyText, sessionId,
     ' requestId (the start in flight, or ""), orphaned, tries, retryAt }.
@@ -102,8 +105,10 @@ namespace playback.worker
     ' heldStarts: { input, at, until } for each start waiting for the stop of
     ' its player's session before, or for a start another player left.
     ' left: the sessions of such starts whose stop may still be out.
+    ' grants: { id, fence, session, until } for each live channel's request
+    ' (grantSent); until is set once a start is answered.
     function create() as Object
-        return { ops: {}, nextId: 0, capabilities: invalid, ladders: {}, jobs: playback.jobs.create(), deferred: invalid, refusedAudio: [], contexts: {}, contextOrder: [], starts: [], held: [], heldStarts: [], left: [] }
+        return { ops: {}, nextId: 0, capabilities: invalid, ladders: {}, jobs: playback.jobs.create(), deferred: invalid, refusedAudio: [], contexts: {}, contextOrder: [], starts: [], held: [], heldStarts: [], left: [], grants: [] }
     end function
 
     ' Whether requestId is a request built here, whose result goes to settled().
@@ -157,11 +162,14 @@ namespace playback.worker
         state.ops.Delete(request.requestId)
         if op.kind = "job" then return jobSettled(state, op, result, env)
         if op.kind = "capabilities" then return capabilitiesRead(state, op, result, env)
-        if util.isString(op.withdrawn) and util.isObject(result.error) and util.text(result.error.kind) = "cancelled"
+        withdrawn = op.withdrawn
+        ' It could not be sent in the time it was good for (startWithinMs).
+        if op.kind = "start" and util.isObject(result.error) and util.text(result.error.reason) = "unsent" then withdrawn = "unsent"
+        if util.isString(withdrawn) and util.isObject(result.error) and util.text(result.error.kind) = "cancelled"
             entry = startEntry(state, util.text(op.input.command.playback_attempt_id))
             if entry <> invalid then removeStart(state, entry)
-            if op.withdrawn = "unsent" then return [reply(answer(op.input, "unsent", 0))]
-            return [reply(api.response.failure(op.input, "cancelled", op.withdrawn))]
+            if withdrawn = "unsent" then return [reply(answer(op.input, "unsent", 0))]
+            return [reply(api.response.failure(op.input, "cancelled", withdrawn))]
         end if
         kind = resultKind(result)
         decisions = []
@@ -225,6 +233,11 @@ namespace playback.worker
     function nextWake(state as Object) as Dynamic
         wake = playback.jobs.nextWake(state.jobs)
         if state.deferred <> invalid and (wake = invalid or state.deferred.until < wake) then wake = state.deferred.until
+        if state.deferred <> invalid
+            for each entry in state.grants
+                if entry.until <> invalid and entry.until < wake then wake = entry.until
+            end for
+        end if
         for each entry in state.starts
             if awaitsReplay(entry) and (wake = invalid or entry.retryAt < wake) then wake = entry.retryAt
         end for
@@ -286,6 +299,7 @@ namespace playback.worker
         end for
         for each entry in startsOf(state, target)
             if entry.sessionId <> invalid
+                leaveSession(state, entry.sessionId)
                 decisions.Append(stopStart(state, entry, env, "its player left"))
             else if not entry.orphaned
                 orphan(entry, env)
@@ -448,7 +462,10 @@ namespace playback.worker
         context = { installationId: caps.installationId, features: caps.features, multichannelAac: probe.audio.multichannelAac, outputContextId: probe.outputContextId }
         if util.isNumber(tracks.autoSubtitleIndex) then context.autoSubtitleIndex = tracks.autoSubtitleIndex
         remember(state, request.playbackAttemptId, context)
-        return [logged("debug", "start body", startFields(body)), submit(startRequest(state, input, FormatJson(body), context))]
+        request = startRequest(state, input, FormatJson(body), context)
+        ' It can still wait in the scheduler, as for a token refresh.
+        if util.isNumber(intent.startWithinMs) and util.isNumber(input.at) then request.startWithinMs = intent.startWithinMs - (env.now - input.at)
+        return [logged("debug", "start body", startFields(body)), submit(request)]
     end function
 
     ' The start body's member names, never their values (assumption AG-292
@@ -661,6 +678,12 @@ namespace playback.worker
         return [reply(api.response.failure(op.input, "cancelled", reason))]
     end function
 
+    ' The next start waits for the stop of this session (startWaits).
+    sub leaveSession(state as Object, sessionId as String)
+        state.left.Push(sessionId)
+        if state.left.Count() > MAX_STARTS then state.left.Shift()
+    end sub
+
     ' A tracked start answered. A session accepted for a player that is gone,
     ' or for an identity that is leaving, is stopped here; an uncertain answer
     ' for a player that is gone is replayed later; any other answer that
@@ -676,8 +699,7 @@ namespace playback.worker
                 ' The next start waits for this stop too (startWaits), but not
                 ' for that of a start whose first answer was unclear.
                 if util.isTrue(op.first)
-                    state.left.Push(entry.sessionId)
-                    if state.left.Count() > MAX_STARTS then state.left.Shift()
+                    leaveSession(state, entry.sessionId)
                 end if
                 return stopStart(state, entry, env, "its player left")
             end if
@@ -983,7 +1005,7 @@ namespace playback.worker
         else if not changesIdentity(input, env.identity)
             return false
         end if
-        if not busy(state, leaving) then return false
+        if not busy(state, leaving, env.now) then return false
         state.deferred = { inputs: [input], identity: leaving, until: env.now + playback.jobs.SETTLE_MS, settled: false }
         return true
     end function
@@ -1008,10 +1030,44 @@ namespace playback.worker
         return true
     end function
 
+    ' A live channel's start (tvStart) or stop (tvStop) goes to the server. The
+    ' render thread owns both; here they only hold an identity change, since
+    ' a session whose start is answered after it could not be stopped.
+    sub grantSent(state as Object, request as Object)
+        if util.isTrue(request.tvStop)
+            ' This is the stop an answered start was waited on for.
+            for i = state.grants.Count() - 1 to 0 step -1
+                if state.grants[i].until <> invalid and Right(request.path, Len(state.grants[i].session)) = state.grants[i].session then state.grants.Delete(i)
+            end for
+        else if not util.isTrue(request.tvStart)
+            return
+        end if
+        state.grants.Push({ id: request.requestId, fence: request.fence, session: "", until: invalid })
+    end sub
+
+    ' Its answer. The stop of a session that a start brought is on its way back
+    ' from the render thread, which gets GRANT_STOP_MS for it.
+    sub grantAnswered(state as Object, request as Object, result as Object, now as Integer)
+        for i = state.grants.Count() - 1 to 0 step -1
+            entry = state.grants[i]
+            if entry.id = request.requestId
+                state.grants.Delete(i)
+                if util.isTrue(request.tvStart) and result.ok and util.isObject(result.body) and util.text(result.body.id) <> ""
+                    state.grants.Push({ id: "", fence: entry.fence, session: api.request.escape(result.body.id), until: now + GRANT_STOP_MS })
+                end if
+                return
+            end if
+        end for
+    end sub
+
     ' Whether identity has playback in progress: jobs, a start or replan in
-    ' flight, or a session a start was accepted with that no stop covers yet.
-    function busy(state as Object, identity as Object) as Boolean
+    ' flight, a session a start was accepted with that no stop covers yet, or
+    ' a live channel's start or stop.
+    function busy(state as Object, identity as Object, now as Integer) as Boolean
         if playback.jobs.pending(state.jobs, identity) > 0 then return true
+        for each entry in state.grants
+            if (entry.until = invalid or now < entry.until) and util.isObject(entry.fence) and fencedTo(entry.fence, identity) then return true
+        end for
         for each entry in state.starts
             if fencedTo(entry.fence, identity) then return true
         end for
@@ -1051,7 +1107,7 @@ namespace playback.worker
     function releaseSession(state as Object, env as Object) as Object
         deferred = state.deferred
         if deferred = invalid then return []
-        if busy(state, deferred.identity) and env.now < deferred.until then return []
+        if busy(state, deferred.identity, env.now) and env.now < deferred.until then return []
         state.deferred = invalid
         decisions = []
         for each record in playback.jobs.release(state.jobs, deferred.identity, "identity_changed")

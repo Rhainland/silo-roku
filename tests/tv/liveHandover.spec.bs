@@ -58,6 +58,36 @@ namespace tests
             m.assertTrue(util.contains(tests.scene.withdrawn(), start.handle.requestId))
         end sub
 
+        @it("asks once more for a start whose answer got lost as the player closed, and stops what it brings")
+        sub _()
+            node = m.chosen()
+            start = m.startOf("c0")
+            node.callFunc("surfClose")
+            tests.scene.fail(start)
+            again = m.startOf("c0")
+            m.assertEqual(again.request.body, start.request.body, "the same attempt")
+            m.assertEqual(m.global.streamStop.getChild(0).status, "", "what starts next goes on waiting")
+            tests.scene.answer(again, m.session("c0", "starting"))
+            m.assertEqual([m.released(), m.global.streamStop.getChild(0).status], [["grant-c0"], "ok"])
+        end sub
+
+        @it("asks no more than that")
+        sub _()
+            node = m.chosen()
+            start = m.startOf("c0")
+            node.callFunc("surfClose")
+            tests.scene.fail(start)
+            tests.scene.fail(m.startOf("c0"))
+            m.assertEqual(m.waiting("/api/v2/tv/channels/c0/session"), [])
+            ' Another channel's start tells the server to end the one before.
+            m.chosen()
+            start = m.startOf("c0")
+            m.switchTo("c1")
+            m.assertNotInvalid(m.startOf("c1"))
+            tests.scene.fail(start)
+            m.assertEqual(m.waiting("/api/v2/tv/channels/c0/session"), [])
+        end sub
+
         @describe("a pause")
 
         @it("that gives the session up starts no other in the same moment")

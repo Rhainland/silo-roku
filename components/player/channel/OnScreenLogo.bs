@@ -106,5 +106,5 @@ sub place()
     y = model.y
     if not model.left then x = x + model.side - width
     if not model.top then y = y + model.side - height
-    m.image.setFields({ width: width, height: height, translation: [x, y], opacity: model.opacity })
+    m.image.setFields({ width: width, height: height, translation: [x, y], opacity: model.opacity, blendColor: model.shade })
 end sub

@@ -26,6 +26,8 @@ import "pkg:/source/util/i18n.bs"
 import "pkg:/source/util/log.bs"
 import "pkg:/source/util/values.bs"
 
+' The time button's text, inside the channels' column.
+const NOW_TEXT_MAX = 212
 const GUIDE_LOG = "tv"
 ' Where focus is in the content.
 const ZONE_FILTER = "filter"
@@ -215,7 +217,7 @@ sub onShow(event as Object)
         m.chosenFilter = tv.ui.filter(m.profileKey)
         readDeviceClock()
         current = guideNow()
-        m.viewStart = tv.guide.viewStart(current)
+        m.viewStart = halfHour(current)
         m.anchor = m.viewStart
         m.focusAt = current
         if util.isObject(event.restore) then readSaved(event.restore.content)
@@ -383,7 +385,7 @@ sub readSaved(saved as Dynamic)
     if not util.isObject(saved) then return
     if util.isString(saved.channel) then m.focusChannel = saved.channel
     if util.isNumber(saved.at) and util.isNumber(saved.viewStart) and not util.isTrue(saved.following)
-        limits = tv.guide.bounds(guideNow())
+        limits = guideBounds()
         m.viewStart = tv.grid.clampView(tv.time.whole(saved.viewStart), limits)
         m.focusAt = tv.time.whole(saved.at)
         if m.focusAt < m.viewStart then m.focusAt = m.viewStart
@@ -414,8 +416,24 @@ sub resolveZone()
         if block.stale <> invalid then lists.Push(block.stale.offsets)
     end for
     if onNowView() then lists.Push(m.onOffsets)
+    before = zoneOffset()
     m.shown = tv.time.zone(m.zoneSetting, m.deviceZone, tv.time.mergeOffsets(lists))
+    ' Another zone can have its half hours a quarter of an hour off.
+    if (zoneOffset() - before) mod tv.guide.STEP_SECONDS <> 0 then m.viewStart = tv.grid.clampView(halfHour(m.viewStart), guideBounds())
 end sub
+
+' The zone shown, from UTC, in seconds.
+function zoneOffset() as Integer
+    return tv.time.offsetAt(m.shown, guideNow())
+end function
+
+function halfHour(seconds as Integer) as Integer
+    return tv.guide.viewStart(seconds, zoneOffset())
+end function
+
+function guideBounds() as Object
+    return tv.guide.bounds(guideNow(), zoneOffset())
+end function
 
 ' The server's time now, in epoch seconds.
 function guideNow() as Integer
@@ -1177,13 +1195,12 @@ sub tvSay(text as String)
 end sub
 
 sub openTime()
-    clock = guideClock()
-    limits = tv.guide.bounds(clock.now)
+    limits = guideBounds()
     selected = ""
     if m.following then selected = "now"
     rows = [{ key: "now", title: i18n.text("tv.guide.now"), icon: "clock" }]
     for each option in [["earlier", -1], ["later", 1]]
-        start = tv.grid.clampView(m.viewStart + option[1] * tv.grid.SPAN_SECONDS, limits)
+        start = tv.grid.clampView(m.viewStart + option[1] * tv.grid.SHIFT_SECONDS, limits)
         if start <> m.viewStart
             rows.Push({ key: option[0], title: i18n.text("tv.guide." + option[0]), icon: option[0] })
         end if
@@ -1196,7 +1213,7 @@ sub jumpNow()
     current = guideNow()
     m.following = true
     m.column = false
-    moveTo(m.focusRow, current, tv.guide.viewStart(current))
+    moveTo(m.focusRow, current, halfHour(current))
     focusZone(ZONE_GRID)
 end sub
 
@@ -1218,7 +1235,15 @@ end sub
 
 sub layoutNow()
     m.nowLabel.width = 0
-    width = Int(m.nowLabel.boundingRect().width) + 2
+    ' Over the channels, whose column it stays in: a day before the time takes
+    ' a smaller size.
+    width = 0
+    for each scale in [1, 0.85, 0.75]
+        m.nowLabel.font = theme.font(theme.textStyle.TAB_LABEL, scale)
+        width = Int(m.nowLabel.boundingRect().width) + 2
+        if width <= NOW_TEXT_MAX then exit for
+    end for
+    if width > NOW_TEXT_MAX then width = NOW_TEXT_MAX
     m.nowLabel.width = width
     m.nowChevron.translation = [62 + width + 10, 12]
     m.nowFill.width = 62 + width + 10 + 20 + 26
@@ -1227,7 +1252,7 @@ end sub
 sub drawGrid()
     if m.covered or surfOpen() then return
     clock = guideClock()
-    if m.following then m.nowLabel.text = i18n.text("tv.guide.now") else m.nowLabel.text = tv.time.clockText(clock.shown, m.viewStart, clock.clock24, m.strings)
+    if m.following then m.nowLabel.text = i18n.text("tv.guide.now") else m.nowLabel.text = tv.time.startText(clock.shown, m.viewStart, clock.now, clock.clock24, m.strings)
     layoutNow()
     rows = []
     last = m.rowTop + tv.grid.VISIBLE_ROWS
@@ -1412,7 +1437,7 @@ end sub
 sub followClock()
     if not m.following then return
     m.focusAt = guideNow()
-    m.viewStart = tv.guide.viewStart(m.focusAt)
+    m.viewStart = halfHour(m.focusAt)
 end sub
 
 ' ---- Focus
@@ -1619,7 +1644,7 @@ function gridKey(key as String) as Boolean
     if channel = invalid then return true
     ' Remote input can arrive between two clock ticks.
     followClock()
-    limits = tv.guide.bounds(guideNow())
+    limits = guideBounds()
     if key = "left" or key = "right"
         if m.column
             if key = "right"
@@ -1648,7 +1673,7 @@ function gridKey(key as String) as Boolean
             moveRows(key, 1)
         end if
     else if key = "fastforward" or key = "rewind"
-        span = tv.grid.SPAN_SECONDS
+        span = tv.grid.SHIFT_SECONDS
         if key = "rewind" then span = -span
         at = m.focusAt + span
         if at < limits.first then at = limits.first
@@ -1689,7 +1714,7 @@ sub moveTo(row as Integer, at as Integer, viewStart as Integer, timeChosen = fal
         ' Returning to the on-air slot opts back into following Now.
         current = guideNow()
         cell = focusedCell()
-        m.following = viewStart = tv.guide.viewStart(current) and cell <> invalid and cell.s <= current and current < cell.e
+        m.following = viewStart = halfHour(current) and cell <> invalid and cell.s <= current and current < cell.e
         if m.following then m.focusAt = current
     end if
     drawGrid()
@@ -1751,7 +1776,7 @@ sub openSearch()
     m.keyboard.observeField("tvDisabled", "turnedOff")
     m.shellOverlay = cancelSearch
     scope = tv.view.filterLabel(m.chosenFilter, m.collections, m.strings)
-    m.keyboard.callFunc("open", { owner: m.top.owner, text: searchTerm(), filter: tv.view.filterOf(tv.view.filterKey(m.chosenFilter)), scope: scope, view: m.view, baseUrl: m.baseUrl, clock: guideClock() })
+    m.keyboard.callFunc("open", { owner: m.top.owner, text: searchTerm(), filter: tv.view.filterOf(tv.view.filterKey(m.chosenFilter)), scope: scope, view: m.view, baseUrl: m.baseUrl, clock: guideClock(), zone: { setting: m.zoneSetting, device: m.deviceZone } })
 end sub
 
 sub closeSearch()
@@ -1813,7 +1838,7 @@ sub showProgram(id as String, seconds as Integer)
     m.following = false
     m.column = false
     m.focusAt = seconds
-    m.viewStart = tv.grid.clampView(tv.guide.viewStart(seconds), tv.guide.bounds(guideNow()))
+    m.viewStart = tv.grid.clampView(halfHour(seconds), guideBounds())
     m.anchor = m.viewStart
     if viewIndex(id) < 0
         ' The lineup is read around the channel, also when another read of it

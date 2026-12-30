@@ -337,15 +337,14 @@ sub draw()
     ' The highlighted row is shown whole, with the least scrolling.
     if at >= 0
         if at < m.first then m.first = at
-        while m.first < at and listHeight(at + 1) - rowTop(m.first) > m.room
+        while m.first < at and listHeight(at + 1) - scrollTop(m.first) > m.room
             m.first = m.first + 1
         end while
-        while m.first > 0 and listHeight(listed) - rowTop(m.first - 1) <= m.room
+        while m.first > 0 and listHeight(listed) - scrollTop(m.first - 1) <= m.room
             m.first = m.first - 1
         end while
     end if
-    start = 0
-    if m.first > 0 then start = rowTop(m.first)
+    start = scrollTop(m.first)
     used = 0
     for i = m.first to listed - 1
         y = rowTop(i) - start
@@ -382,6 +381,14 @@ function rowTop(index as Integer) as Integer
     for i = 1 to index
         top = top + leadOf(i)
     end for
+    return top
+end function
+
+' Where the list starts to show with row index first: with its heading.
+function scrollTop(index as Integer) as Integer
+    if index <= 0 then return 0
+    top = rowTop(index)
+    if util.text(m.rows[index].head) <> "" then top = top - HEAD_LINE
     return top
 end function
 

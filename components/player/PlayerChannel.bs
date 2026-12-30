@@ -53,10 +53,9 @@ import "pkg:/source/tv/ui.bs"
 ' (tv.player.afterStartFailure), whose start keeps the same distance. A picture
 ' ends the count. There is no full-screen error in channel mode.
 '
-' Keys. Hidden Down and Left open Channels. Up steps the lineup (Roku
-' sends an app no channel keys; "channelup" and "channeldown" are handled
-' should a remote deliver them); presses close together, or a held Up, tune
-' only the last.
+' Keys. With the controls hidden, Down goes to the next channel and Up to the
+' one before, as a Roku TV's channel keys do; presses close together, or a held
+' key, tune only the last. Left opens Channels.
 ' The channels around this one are read from the server
 ' (components/tv/channelWalk.bs), and a press waits for what it needs
 ' instead of being lost.
@@ -88,7 +87,7 @@ const CHANNEL_SLEEP_MS = 45000
 ' A read of what follows that failed is tried again after this long.
 const NEXT_RETRY_MS = 20000
 ' How long a card says why a live channel did not play.
-const REFUSED_CARD_SECONDS = 9
+const REFUSED_CARD_SECONDS = 8
 
 ' Whether this player plays a TV channel: once its entry's channel began.
 function inChannel() as Boolean
@@ -1292,7 +1291,13 @@ sub channelChrome()
     watched = ""
     if playing then watched = c.channelId
     if lastChannelShown(watched)
-        if c.station <> invalid and channelListed() and (c.played.Count() = 0 or c.played.Peek().id <> watched) then c.played.Push(c.station)
+        if c.station <> invalid and channelListed()
+            ' Each channel once, the last one watched at the end.
+            for i = c.played.Count() - 1 to 0 step -1
+                if c.played[i].id = watched then c.played.Delete(i)
+            end for
+            c.played.Push(c.station)
+        end if
         if c.played.Count() > PLAYED_KEPT then c.played.Shift()
         channelSchedule()
     end if

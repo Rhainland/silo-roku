@@ -60,7 +60,7 @@ namespace theme.tv
     const TILE_DETAIL_TOP = 38
     const TILE_DETAIL_HEIGHT = 28
     ' A tile narrower than this draws no text.
-    const TILE_TEXT_MIN = 96
+    const TILE_TEXT_MIN = 104
     ' White: a program 10%, one that is on 20%, time without listings 4%.
     const PROGRAM_FILL = 0.10
     const ON_AIR_FILL = 0.20

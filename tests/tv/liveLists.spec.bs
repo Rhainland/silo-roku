@@ -251,6 +251,19 @@ namespace tests
             m.assertEqual(m.global.tvRecent.items, [], "a channel of it can be hidden in the lineup of now")
         end sub
 
+        @it("is this profile's and this lineup's own, whatever was kept before")
+        sub _()
+            if not m.global.hasField("tvRecent") then m.global.addFields({ tvRecent: {} })
+            for each kept in [{ key: "https://a|other", revision: "rev-0" }, { key: tv.ui.currentKey() }]
+                kept.items = [{ id: "c9", number: "10", name: "Films", live: false }]
+                m.global.tvRecent = kept
+                m.playing()
+                m.assertEqual([m.global.tvRecent.key, m.global.tvRecent.revision], [tv.ui.currentKey(), "rev-1"], FormatJson(kept))
+                m.afterEach()
+                m.beforeEach()
+            end for
+        end sub
+
         @it("leaves out a channel that a scheduled player found hidden")
         sub _()
             node = m.playing()

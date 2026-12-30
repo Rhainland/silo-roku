@@ -51,7 +51,8 @@ sub onDownloaded(event as Object)
     result = api.resultOf(m.download)
     m.download = invalid
     if not result.ok
-        found("")
+        ' One that got no answer is asked for again the next time it shows.
+        found("", result.status > 0)
         return
     end if
     m.task = CreateObject("roSGNode", "LogoTintTask")
@@ -66,11 +67,13 @@ sub onTint(event as Object)
 end sub
 
 ' A logo that could not be read keeps the plate it has.
-sub found(tint as String)
+sub found(tint as String, keeps = true as Boolean)
     logo = m.logo
     m.logo = ""
-    if m.known.Count() >= LOGOS_KEPT then m.known.Clear()
-    m.known[logo] = tint
+    if keeps
+        if m.known.Count() >= LOGOS_KEPT then m.known.Clear()
+        m.known[logo] = tint
+    end if
     answer = m.answers[logo]
     m.answers.Delete(logo)
     if answer <> invalid then answer.tint = tint

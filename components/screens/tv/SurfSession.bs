@@ -189,8 +189,10 @@ sub tuneStream(channel as Object)
         generation: CreateObject("roDeviceInfo").GetRandomUUID(),
         id: "",
         attempt: invalid,
-        form: { hevc: false, takes: {}, pictured: false, leftOut: false },
+        form: { hevc: false, takes: {}, pictured: false, leftOut: false, doubt: false },
         askedAt: invalid,
+        startAt: invalid,
+        limitAsked: false,
         openedAt: invalid,
         lost: 0,
         due: 0#,
@@ -351,7 +353,8 @@ function liveHandle(request as Object, operation as String) as Object
     handle = api.newHandle(m.top.owner)
     handle.addFields({ operation: operation, generation: s.generation })
     if operation = "start"
-        handle.addFields({ attempt: s.attempt.id })
+        handle.addFields({ attempt: s.attempt.id, repeated: false })
+        m.newestStart = handle
         count = 0
         if s.starts.DoesExist(s.generation) then count = s.starts[s.generation]
         s.starts[s.generation] = count + 1
@@ -366,6 +369,7 @@ function liveHandle(request as Object, operation as String) as Object
     request.timeoutMs = ANSWER_MS
     if operation = "start" then request.timeoutMs = START_ANSWER_MS
     request.fence = m.liveFence
+    if operation = "start" then handle.addFields({ request: request })
     api.send(request, handle)
     return handle
 end function
@@ -387,7 +391,7 @@ sub sendStart(now as Double)
         s.cleared = true
         if not hevcKnown(now) then return
         takes = hevcTakes()
-        s.form = { hevc: takes.Count() > 0, takes: takes, pictured: false, leftOut: s.form.leftOut }
+        s.form = { hevc: takes.Count() > 0, takes: takes, pictured: false, leftOut: s.form.leftOut, doubt: false }
         replaced = s.gone
         if s.held <> invalid then replaced = s.held.id
         ' A lost answer is asked for again with the very same request.
@@ -407,8 +411,28 @@ end sub
 sub onLiveAnswer(event as Object)
     handle = event.getRoSGNode()
     liveAnswered(handle)
-    if handle.operation = "start" then streamStopAnswered(handle.requestId)
+    if handle.operation = "start" and not startLost(handle) then streamStopAnswered(handle.requestId)
 end sub
+
+' Whether a start got no answer, and may have become a session all the same.
+' When nothing else of this player tells the server to end it, the same start is
+' sent once more: with its attempt it gives that session, which is then stopped.
+function startLost(handle as Object) as Boolean
+    result = api.resultOf(handle)
+    if result.status <> 0 or (util.isObject(result.error) and util.text(result.error.kind) = "cancelled") then return false
+    s = m.stream
+    if handle.repeated or not handle.isSameNode(m.newestStart) then return true
+    if s <> invalid and s.attempt <> invalid and s.attempt.id = handle.attempt then return true
+    again = api.newHandle(m.top.owner)
+    again.addFields({ operation: "start", generation: handle.generation, attempt: handle.attempt, request: handle.request, repeated: true })
+    if s <> invalid
+        s.starts[handle.generation] = 1
+        s.out.Push(again)
+    end if
+    again.observeField("status", "onLiveAnswer")
+    streamStopMoved(handle.requestId, api.send(handle.request, again))
+    return true
+end function
 
 sub liveAnswered(handle as Object)
     result = api.resultOf(handle)
@@ -490,7 +514,10 @@ sub liveSession(body as Object, now as Double)
     s.shift = s.window > 0
     s.due = now + READ_MS
     s.waiting = body.state = "reconnecting"
+    hevcGiven(body)
     if body.state <> "ready"
+        ' Nor is this Roku's doing.
+        s.form.doubt = false
         ' Starting, or the source is being dialled again. Read on; what is
         ' buffered goes on playing.
         if not s.playing then s.show = true
@@ -506,6 +533,7 @@ sub liveSession(body as Object, now as Double)
     s.held = invalid
     s.before = invalid
     s.gone = ""
+    if hevcInDoubt() then return
     ' The screen can have changed since its start was sent.
     if not s.loaded and hevcRefit() then return
     beat = 15
@@ -565,6 +593,8 @@ sub liveRefused(operation as String, result as Object, now as Double)
         onLiveTimer()
         return
     end if
+    ' The server is away, or the session is: that explains the failure.
+    s.form.doubt = false
     if tv.api.failureOf(result) = "disabled"
         turnedOff()
         return
@@ -702,6 +732,8 @@ sub sleepLive(reason as String)
         id: "",
         attempt: invalid,
         askedAt: invalid,
+        startAt: invalid,
+        limitAsked: false,
         openedAt: invalid,
         trouble: invalid,
         final: invalid,
@@ -998,7 +1030,7 @@ sub onLiveState()
         s.seen = true
         s.shown = true
         s.former = []
-        if s.loaded then s.form.pictured = true
+        if s.loaded then hevcPictured()
         s.moving = false
         s.resumed = false
         if s.seek <> invalid and s.seek.sent then s.seek = invalid

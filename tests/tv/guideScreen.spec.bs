@@ -353,16 +353,15 @@ namespace tests
             node = m.shown(3)
             first = node.callFunc("probeView").viewStart
             node.callFunc("pressKey", "right")
-            ' Fast Forward moves a screen of two and a half hours: the second
-            ' press shows time past the sixth hour.
+            ' Fast Forward moves three hours: the second press shows time past
+            ' the sixth hour.
             node.callFunc("pressKey", "fastforward")
             m.assertEqual(m.waiting("/api/v2/tv/guide").Count(), 0)
-            node.callFunc("pressKey", "fastforward")
             node.callFunc("pressKey", "fastforward")
             following = m.one("/api/v2/tv/guide")
             m.assertEqual(tv.time.parseSeconds(following.request.query.start), first + 21600)
             view = node.callFunc("probeView")
-            m.assertEqual([view.column, view.viewStart], [false, first + 3 * tv.grid.SPAN_SECONDS])
+            m.assertEqual([view.column, view.viewStart], [false, first + 2 * tv.grid.SHIFT_SECONDS])
             m.assertTrue(view.gridFocused, "focus stays in a row that has not loaded")
             ' Replay returns to now.
             node.callFunc("pressKey", "replay")

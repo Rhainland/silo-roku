@@ -175,6 +175,7 @@ sub onFound(event as Object)
         if readOn(m.found) then return
     else if result.body.revision = m.found.revision and result.body.matches = m.found.matches
         m.found.items.Append(result.body.items)
+        m.found.offsets = tv.time.mergeOffsets([m.found.offsets, result.body.offsets])
         m.pages = m.pages + 1
         if util.isTrue(result.body.partial) then m.found.partial = true
         if readOn(result.body) then return
@@ -182,6 +183,8 @@ sub onFound(event as Object)
     ' All of it at once, so nothing moves under the viewer in between.
     checkSearch(m.check, util.isTrue(m.found.partial))
     m.answered = true
+    ' Late times can be past a change of the clocks the page has not read of.
+    if m.config.zone <> invalid and m.found.offsets.Count() > 0 then m.config.clock.shown = tv.time.zone(m.config.zone.setting, m.config.zone.device, tv.time.mergeOffsets([m.found.offsets]))
     m.config.clock.now = tv.time.serverSeconds(tv.time.wallMs(), tv.time.offsetMs(m.found.serverTime, tv.time.wallMs()))
     before = m.sections
     m.sections = sorted(m.found.items)
@@ -371,34 +374,39 @@ sub drawHead()
         m.buttons[key].group.visible = false
     end for
     m.order = []
+    x = HEAD_END - placeButton("cancel", i18n.text("common.cancel"), "", HEAD_END)
+    if m.top.query <> "" then x = x - HEAD_GAP - placeButton("clear", i18n.text("search.clear"), "clear", x - HEAD_GAP)
     if m.config.filter <> invalid
-        x = 740 + Int(m.top.findNode("title").boundingRect().width)
-        for each entry in [["scope", m.config.scope, "filter", not m.everywhere], ["everywhere", i18n.text("tv.guide.all"), "all", m.everywhere]]
-            icon = entry[2]
-            if entry[3] then icon = "check"
-            m.order.Push(entry[0])
-            x = x + placeButton(entry[0], entry[1], icon, x, false) + HEAD_GAP
-        end for
+        ' Up to those two. A collection can have a long name.
+        icons = { scope: "check", everywhere: "all" }
+        if m.everywhere then icons = { scope: "filter", everywhere: "check" }
+        x = x - HEAD_GAP
+        all = i18n.text("tv.guide.all")
+        room = x - 740 - Int(m.top.findNode("title").boundingRect().width) - HEAD_GAP - placeButton("everywhere", all, icons.everywhere, x)
+        scope = placeButton("scope", m.config.scope, icons.scope, x, room)
+        left = x - room - HEAD_GAP - m.buttons.everywhere.width
+        m.buttons.scope.group.translation = [left, 0]
+        m.buttons.everywhere.group.translation = [left + scope + HEAD_GAP, 0]
+        m.order.Append(["scope", "everywhere"])
     end if
-    x = HEAD_END
-    x = placeButton("cancel", i18n.text("common.cancel"), "", x, true)
-    if m.top.query <> ""
-        m.order.Push("clear")
-        placeButton("clear", i18n.text("search.clear"), "clear", x - HEAD_GAP, true)
-    end if
+    if m.top.query <> "" then m.order.Push("clear")
     m.order.Push("cancel")
 end sub
 
-' From x, or up to it. Gives the width, or the left edge.
-function placeButton(key as String, text as String, icon as String, x as Integer, fromRight as Boolean) as Integer
+' Up to x at the right, no wider than room. Gives the width.
+function placeButton(key as String, text as String, icon as String, x as Integer, room = 1840 as Integer) as Integer
     node = headButton(key, m.head)
     node.label.setFields({ width: 0, text: text })
-    width = Int(node.label.boundingRect().width) + 61
-    if icon <> "" then width = width + 38
-    left = x
-    if fromRight then left = x - width
-    paintButton(node, icon, left, 0, width, m.zone = "head" and m.button = key, text)
-    if fromRight then return left
+    sides = 61
+    if icon <> "" then sides = sides + 38
+    width = Int(node.label.boundingRect().width) + sides
+    if width > room
+        width = room
+        if width < sides then width = sides
+        node.label.width = width - sides
+    end if
+    node.width = width
+    paintButton(node, icon, x - width, 0, width, m.zone = "head" and m.button = key, text)
     return width
 end function
 
@@ -411,7 +419,7 @@ function headButton(key as String, parent as Object) as Object
     icon.setFields({ width: 28, height: 28 })
     label = group.createChild("Label")
     label.setFields({ font: theme.font(theme.textStyle.LIVE_META), height: HEAD_BUTTON, vertAlign: "center" })
-    node = { group: group, fill: fill, icon: icon, label: label }
+    node = { group: group, fill: fill, icon: icon, label: label, width: 0 }
     m.buttons[key] = node
     return node
 end function

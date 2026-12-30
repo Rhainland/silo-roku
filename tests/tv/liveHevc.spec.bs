@@ -105,6 +105,33 @@ namespace tests
             m.assertEqual(m.takes(), {})
         end sub
 
+        @it("does not wait for a limit the server fails to give")
+        sub _()
+            node = m.picked()
+            node.callFunc("probeHevc", m.limits())
+            for each entry in m.waiting("/api/v2/settings/values/effective")
+                if util.contains(entry.request.query.keys, "playback.max_bitrate_kbps") then tests.scene.refuse(entry, 503)
+            end for
+            m.assertEqual([m.starts(), m.takes()], [1, {}])
+        end sub
+
+        @it("asks for the limit again once the server is back")
+        sub _()
+            node = m.guideOf()
+            node.callFunc("pressKey", "OK")
+            node.callFunc("probeJustAsked")
+            for each entry in m.waiting("/api/v2/settings/values/effective")
+                if util.contains(entry.request.query.keys, "playback.max_bitrate_kbps") then tests.scene.fail(entry)
+            end for
+            node.callFunc("probeHevc", m.limits())
+            tests.scene.fail(m.one("/api/v2/playback/capabilities"))
+            node.callFunc("probePass", 5000)
+            tests.scene.answer(m.one("/api/v2/playback/capabilities"), { installation_id: "device" })
+            m.assertEqual(m.starts(), 0)
+            m.limited()
+            m.assertEqual(m.takes().video_codecs, ["hevc"])
+        end sub
+
         @it("waits for what a screen changed meanwhile can show")
         sub _()
             node = m.asked()
@@ -254,13 +281,26 @@ namespace tests
             m.assertTrue(node.callFunc("probeLive").failed)
         end sub
 
+        ' The next heartbeat of c0.
+        function beat(node as Object) as Object
+            node.callFunc("probePass", 15000)
+            return m.one("/api/v2/tv/sessions/grant-c0/heartbeat")
+        end function
+
         @describe("a Video error")
+
+        ' The read of c0's session after a failure: it is there.
+        sub stillReady(extra = {} as Object)
+            tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), m.session("c0", "ready", extra))
+        end sub
 
         ' c0 is loaded as HEVC, and Roku fails before a picture.
         function failedHere() as Object
             node = m.asked()
             m.ready("c0")
             node.callFunc("probeVideo", { state: "error" })
+            m.assertEqual(m.starts(), 0, "the session is read first")
+            m.stillReady()
             return node
         end function
 
@@ -288,6 +328,7 @@ namespace tests
                     m.assertEqual(m.starts(), 0, "it has its time")
                     node.callFunc("probePass", 30000)
                 end if
+                m.stillReady()
                 m.assertEqual(m.starts(), 1, state)
                 m.assertEqual(m.takes(), {}, state)
             end for
@@ -310,6 +351,55 @@ namespace tests
             tests.scene.answer(m.one("/api/v2/tv/sessions/grant-c0"), m.session("c0", "ready"))
             node.callFunc("probeVideo", { state: "error" })
             m.assertEqual(m.starts(), 0)
+        end sub
+
+        @it("is no failure of the HEVC while the source or the server is away, or of a session that has none")
+        sub _()
+            for each cause in ["reconnecting", "ended", "unread", "h264"]
+                node = m.asked()
+                m.ready("c0")
+                node.callFunc("probeVideo", { state: "error" })
+                read = m.one("/api/v2/tv/sessions/grant-c0")
+                if cause = "reconnecting"
+                    tests.scene.answer(read, m.session("c0", "reconnecting"))
+                    node.callFunc("probePass", 1000)
+                    m.stillReady()
+                    m.assertEqual([m.starts(), node.callFunc("probeLive").control], [0, "play"], cause)
+                else if cause = "ended"
+                    tests.scene.answer(read, m.session("c0", "ended", { end_reason: "upstream_lost" }))
+                    node.callFunc("probePass", 1000)
+                    m.assertEqual(m.probed().request.body.client_capabilities.video_codecs, ["hevc"], cause)
+                else if cause = "unread"
+                    tests.scene.fail(read)
+                    node.callFunc("probePass", 1000)
+                    m.stillReady()
+                    m.assertEqual([m.starts(), node.callFunc("probeLive").control], [0, "play"], cause)
+                else
+                    m.stillReady({ playback: { video: { codec: "h264" } } })
+                    m.assertEqual([m.starts(), node.callFunc("probeLive").control], [0, "play"], cause)
+                end if
+            end for
+        end sub
+
+        @it("on a channel whose HEVC has played here loads it again, and gives it up only when that keeps failing")
+        sub _()
+            node = m.asked()
+            m.ready("c0")
+            node.callFunc("probeVideo", { state: "playing" })
+            tests.scene.answer(m.beat(node), m.session("c0", "ended", { end_reason: "upstream_lost" }))
+            node.callFunc("probeVideo", { state: "finished" })
+            node.callFunc("probePass", 1000)
+            tests.scene.answer(m.probed(), m.session("c0", "ready", { id: "again" }))
+            tries = 0
+            while m.starts() = 0 and tries < 9
+                tries = tries + 1
+                node.callFunc("probeVideo", { state: "error" })
+                node.callFunc("probePass", 15000)
+                for each read in m.waiting("/api/v2/tv/sessions/again")
+                    tests.scene.answer(read, m.session("c0", "ready", { id: "again" }))
+                end for
+            end while
+            m.assertEqual([tries, m.takes()], [4, {}])
         end sub
 
         @it("leaves the HEVC out until the viewer picks the channel again")

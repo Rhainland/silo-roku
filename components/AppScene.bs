@@ -229,7 +229,8 @@ sub routeApiResult(result as Object)
             cleanup.fence = fence
             apiSend(cleanup, streamStopHandle(tv.time.wallMs()))
         end if
-        if handle = invalid then streamStopAnswered(result.requestId)
+        ' One without an answer may still become a stream.
+        if handle = invalid and (result.status > 0 or not util.isObject(result.error) or util.text(result.error.kind) = "cancelled") then streamStopAnswered(result.requestId)
     end if
     if handle <> invalid then api.router.deliver(handle, result)
 end sub

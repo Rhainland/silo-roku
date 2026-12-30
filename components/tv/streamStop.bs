@@ -43,6 +43,14 @@ sub streamStopAnswered(requestId as String)
     end for
 end sub
 
+' That start got no answer, and is asked for again as requestId.
+sub streamStopMoved(before as String, requestId as String)
+    if not m.global.hasField("streamStop") or m.global.streamStop = invalid then return
+    for each sent in m.global.streamStop.getChildren(-1, 0)
+        if sent.hasField("startId") and sent.startId = before then sent.startId = requestId
+    end for
+end sub
+
 ' Until when a start waits for those stops, each for waitMs at most, or
 ' invalid. While it does, callback is called once one of them is answered.
 ' A live start does not wait for a live start before it (starts false): the

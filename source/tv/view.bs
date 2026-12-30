@@ -130,14 +130,15 @@ namespace tv.view
     ' ---- The program in focus
 
     ' TvGuideHero's model for the focused cell of channel (cell invalid
-    ' while its row is not read): { tile, channel, badge, title, mark, facts,
-    ' overview, next, art, portrait, accent, muted }, mark the program's
-    ' (tv.mark). sum is the cell's program's summary (tv.map), invalid without
+    ' while its row is not read): { tile, channel, note, badge, title, mark,
+    ' facts, overview, next, art, portrait, accent, muted }, mark the program's
+    ' (tv.mark), note that nobody can play the channel. Time without a program
+    ' has neither badge nor times. sum is the cell's program's summary (tv.map), invalid without
     ' one: the hero then shows the schedule's own text and the flat tile. following is the cell after it that holds a
     ' program, with followingSum its summary; both may be invalid.
     function hero(channel as Dynamic, cell as Dynamic, sum as Dynamic, following as Dynamic, followingSum as Dynamic, clock as Object, strings as Object, baseUrl as String) as Object
         about = info(cell, clock, strings)
-        out = { tile: tv.brand.tile(channel, baseUrl), plate: tv.brand.headerPlate(channel), channel: tv.player.displayName(channel), schedule: about.schedule, badge: about.badge, title: about.title, facts: about.detail, overview: "", next: "", art: "", accent: tv.brand.accent(channel), muted: isUnlisted(cell) }
+        out = { tile: tv.brand.tile(channel, baseUrl), plate: tv.brand.headerPlate(channel), channel: tv.player.displayName(channel), note: unplayableNote(channel, strings), schedule: about.schedule, badge: about.badge, title: about.title, facts: about.detail, overview: "", next: "", art: "", accent: tv.brand.accent(channel), muted: isUnlisted(cell) }
         if util.isObject(cell) and cell.p <> invalid
             text = tv.onNow.programText(cell.p, sum, strings)
             out.title = text.title
@@ -153,6 +154,11 @@ namespace tv.view
             out.Append(tv.onNow.artwork(cell.p, sum, baseUrl))
         end if
         if not isUnlisted(cell) then out.next = nextLine(following, followingSum, clock, strings)
+        if util.isObject(cell) and cell.run = invalid and (cell.p = invalid or isUnlisted(cell))
+            out.badge = ""
+            out.schedule = ""
+            if out.next = "" and not util.isTrue(channel.live) and cell.s <= clock.now and clock.now < cell.e then out.overview = i18n.lookup(strings, "tv.player.nothingPlaying.body")
+        end if
         return out
     end function
 

@@ -376,6 +376,11 @@ namespace tests
             node.setFields({ openMenu: "playback", focusTarget: "" })
             m.assertTrue(m.headingEnd(heading) <= 480, m.headingEnd(heading).ToStr())
             m.assertEqual(node.findNode("playbackFill").opacity, 0.22)
+            ' A long name keeps its room, and the times give way.
+            node.channelInfo = { channel: "12 · A channel with a long name", range: "18:00 – 19:00, an hour of it in many words", atEdge: false, following: "" }
+            m.assertTrue(m.headingEnd(heading) <= 480, m.headingEnd(heading).ToStr())
+            m.assertEqual(heading.getChild(2).text, "")
+            m.assertTrue(heading.getChild(1).width >= 160, heading.getChild(1).width.ToStr())
             node.titleHidden = true
             m.assertFalse(heading.visible)
             node.setFields({ titleHidden: false, openMenu: "" })

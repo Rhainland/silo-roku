@@ -5,10 +5,11 @@
      discards the search; the button below the rows applies it to the page. -->
 <component name="TvSearchPage" extends="Group">
     <interface>
-        <!-- open({ owner, text, filter, scope, view, baseUrl, clock }): filter
+        <!-- open({ owner, text, filter, scope, view, baseUrl, clock, zone }): filter
              and scope are what the page is narrowed to, its filter and that
              one's name; view is the page's view, named by the last button. clock is the
-             page's (tv.time), whose zone the times show in. -->
+             page's (tv.time), and zone, { setting, device }, what the times
+             of an answer show in. -->
         <function name="open" />
         <!-- closePage(): nothing is asked or answered any more. -->
         <function name="closePage" />

@@ -23,6 +23,17 @@ namespace tests
             m.top.removeChild(m.sheet)
         end sub
 
+        ' The tops of the headings on screen, in the list's clip.
+        function headings() as Object
+            out = []
+            for each row in m.sheet.findNode("list").getChildren(-1, 0)
+                for each node in row.getChildren(-1, 0)
+                    if row.visible and node.subtype() = "Label" and node.visible and node.text = "History" then out.Push(row.translation[1] + node.translation[1])
+                end for
+            end for
+            return out
+        end function
+
         ' The filter's rows with many of each kind.
         function filterRows(manage as Boolean) as Object
             collections = []
@@ -142,6 +153,21 @@ namespace tests
         end sub
 
         @describe("the filter's rows")
+
+        @it("scroll the heading into view with its first row")
+        sub _()
+            rows = m.filterRows(false)
+            m.sheet.model = { kind: "filter", title: "Show channels", rows: rows }
+            seen = 0
+            for i = 2 to rows.Count()
+                m.sheet.callFunc("pressKey", "down")
+                for each top in m.headings()
+                    seen = seen + 1
+                    m.assertTrue(top >= 0, i.ToStr() + " " + top.ToStr())
+                end for
+            end for
+            m.assertTrue(seen > 0)
+        end sub
 
         @it("have a line before each kind, a heading over the history, and Collections always at the foot")
         sub _()

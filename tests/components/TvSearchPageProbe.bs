@@ -42,6 +42,16 @@ function probePage(_args = invalid as Dynamic) as Object
     }
 end function
 
+' The buttons above, from left to right: [left, right] of each.
+function probeButtons(_args = invalid as Dynamic) as Object
+    out = []
+    for each key in m.order
+        node = m.buttons[key]
+        out.Push([node.group.translation[0], node.group.translation[0] + node.width])
+    end for
+    return out
+end function
+
 ' The cards on screen in the row named key, where they are in the page's clip.
 function probeCards(key as String) as Object
     out = []

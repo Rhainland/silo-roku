@@ -3,6 +3,7 @@ import "pkg:/source/tests/helpers/scene.bs"
 import "pkg:/source/tests/helpers/tvScreen.bs"
 import "pkg:/source/tv/grid.bs"
 import "pkg:/source/tv/time.bs"
+import "pkg:/source/util/values.bs"
 
 namespace tests
 

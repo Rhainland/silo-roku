@@ -43,7 +43,7 @@ function probeRows(_args = invalid as Dynamic) as Object
     for each row in m.pool
         found = ""
         if row.found.visible then found = row.found.text
-        if row.group.visible then out.Push({ title: row.title.text, found: found, left: row.left.text, opacity: row.group.opacity, bar: row.bar.visible, mark: markText(row.mark) })
+        if row.group.visible then out.Push({ title: row.title.text, found: found, left: row.left.text, opacity: row.group.opacity, bar: row.bar.visible, mark: markText(row.mark), height: row.fill.height })
     end for
     return out
 end function
@@ -111,3 +111,13 @@ sub probeWaited(seconds as Integer)
     m.readAt = m.readAt - seconds * 1000#
     refreshRows()
 end sub
+
+' Every row's program is called title, and the list is drawn again.
+function probeTitle(title as String) as Object
+    for each item in m.items
+        item.on.p.title = title
+        item.on.sum = invalid
+    end for
+    draw()
+    return probeRows()
+end function

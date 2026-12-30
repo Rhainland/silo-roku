@@ -72,6 +72,26 @@ namespace tests
             m.playsAgain()
         end sub
 
+        @it("longer than the channel keeps goes on at the earliest moment it still has, and says so")
+        sub _()
+            node = m.playing()
+            node.callFunc("pressKey", "play")
+            node.callFunc("probeVideo", { state: "paused", duration: 590, position: 300 })
+            node.callFunc("pressKey", "play")
+            view = node.callFunc("probeLive")
+            m.assertEqual([view.control, view.hud.banner], ["resume", invalid], "the moment is still there")
+            node.callFunc("probeVideo", { state: "playing" })
+            node.callFunc("pressKey", "play")
+            node.callFunc("probeVideo", { state: "paused", duration: 700, position: 300 })
+            node.callFunc("pressKey", "play")
+            view = node.callFunc("probeLive")
+            m.assertEqual(view.seek, 405#)
+            m.assertFalse(view.hud.paused)
+            m.assertEqual(view.hud.banner.title, "You were paused for longer than this channel keeps. Playing from the earliest point it still has.")
+            view = node.callFunc("probeVideo", { state: "playing", position: 405 })
+            m.assertEqual([view.playing, view.hud.paused, view.hud.atEdge], [true, false, false], "it plays on from there")
+        end sub
+
         @it("after the picture stopped ends the tries")
         sub _()
             for each state in ["buffering", "finished", "error"]
