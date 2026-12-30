@@ -629,12 +629,6 @@ sub onFocus()
         m.lit = lit
         return
     end if
-    ' The list reports row and grid focus to every card. Only redraw a
-    ' changed lift or outline. onContent clears m.lit for recycled cards.
-    current = m.top.current
-    if m.lit <> invalid and m.lastFocus = focus and m.lastCurrent = current then return
-    m.lastFocus = focus
-    m.lastCurrent = current
     if m.lowTier or m.cardSize[0] <= 0 or m.cardSize[1] <= 0
         m.card.scale = [1.0, 1.0]
         m.card.translation = m.room
@@ -659,7 +653,7 @@ sub onFocus()
     if m.detail <> invalid then m.detail.translation = [m.captionAt[0] + m.detailIndent, m.captionAt[1] + m.detailOffset + drop]
     if m.dot <> invalid then m.dot.translation = [m.captionAt[0], m.captionAt[1] + m.detailOffset + drop + (theme.browse.CAPTION_META_LINE - theme.requests.DOT) \ 2]
     if m.rangeMark <> invalid and m.detail <> invalid then m.rangeMark.translation = [m.captionAt[0] + m.detailIndent - theme.detail.TAB_GLYPH - theme.detail.TAB_GLYPH_GAP, m.captionAt[1] + m.detailOffset + drop + (m.detail.height - theme.detail.TAB_GLYPH) \ 2]
-    lit = focus > 0.5 or current
+    lit = focus > 0.5 or m.top.current
     if m.ring <> invalid then m.ring.visible = lit and m.ringShown
     if m.lit <> invalid and lit = m.lit then return
     m.lit = lit
