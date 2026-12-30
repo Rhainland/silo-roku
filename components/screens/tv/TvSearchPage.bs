@@ -449,9 +449,9 @@ end function
 ' width.
 function placeButton(key as String, text as String, icon as String, x as Integer, room = 1840 as Integer, bare = false as Boolean) as Integer
     node = headButton(key, m.head)
-    shown = text
-    if bare then shown = ""
-    node.label.setFields({ width: 0, text: shown })
+    word = text
+    if bare then word = ""
+    node.label.setFields({ width: 0, text: word })
     sides = 61
     if icon <> "" then sides = sides + 38
     width = Int(node.label.boundingRect().width) + sides
