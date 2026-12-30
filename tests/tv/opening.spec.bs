@@ -178,6 +178,8 @@ namespace tests
                 again.callFunc("onShow", { first: true, restore: invalid, refresh: false })
                 view = again.callFunc("probeView")
                 m.assertEqual(view.focusChannel = before.focusChannel and view.viewStart = before.viewStart, not other)
+                ' On the program, not on the channel's name before it.
+                m.assertEqual([before.column, view.column], [false, other])
                 m.top.removeChild(again)
             end for
         end sub
