@@ -1844,7 +1844,9 @@ end sub
 ' A page that is still on its way can leave out the channel focus goes to, and
 ' would take focus along: it is asked for again around that channel.
 sub dropPageReads()
-    if m.windowTotal <= viewCount() or (viewIndex(m.focusChannel) >= 0 and m.requestStart = m.windowStart) then return
+    if m.windowTotal <= viewCount() then return
+    elsewhere = m.requestStart <> m.windowStart or (m.requestAround <> "" and m.requestAround <> m.focusChannel)
+    if viewIndex(m.focusChannel) >= 0 and not elsewhere then return
     if m.onHandle <> invalid then api.cancel(m.onHandle)
     if m.lineupRead <> invalid then api.cancel(m.lineupRead)
     m.onHandle = invalid
@@ -1857,7 +1859,7 @@ end sub
 sub showProgram(id as String, seconds as Integer)
     m.focusChannel = id
     m.lookedUp = ""
-    if onNowView() then setView(tv.prefs.VIEW_GUIDE) else if viewReady() then dropPageReads()
+    if onNowView() then setView(tv.prefs.VIEW_GUIDE) else dropPageReads()
     ' The blocks are counted from the anchor, which moves.
     dropBlocks()
     m.placed = true
@@ -1872,8 +1874,10 @@ sub showProgram(id as String, seconds as Integer)
         m.lookedUp = id
         m.requestAround = id
         readStations()
-    else if viewReady()
-        keepFocus()
+    else
+        ' The page need not wait any longer for where to open.
+        if viewHeld() then showView()
+        if viewReady() then keepFocus()
     end if
     drawView()
     pump()
