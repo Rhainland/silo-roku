@@ -106,6 +106,7 @@ sub surfStart(channel as Object)
         m.hud = m.surfLayer.createChild("TvStreamHud")
         ' From a scheduled channel the button that was pressed there stays.
         m.stream = { selected: tv.player.stepButton(channel.step), held: invalid, played: false, docked: false, changed: false, starts: {}, ownUntil: 0#, captionsRaised: false, gone: "" }
+        if m.liveBitrate <> invalid then m.limitBefore = m.liveBitrate
         m.liveBitrate = invalid
         tuneStream(channel)
         m.liveTimer.control = "start"
@@ -135,7 +136,7 @@ sub tuneStream(channel as Object)
         generation: CreateObject("roDeviceInfo").GetRandomUUID(),
         id: "",
         attempt: invalid,
-        form: { asked: false, hevc: false, pictured: false, leftOut: false, doubt: false },
+        form: { asked: false, given: false, hevc: false, pictured: false, leftOut: false, doubt: false },
         askedAt: invalid,
         startAt: invalid,
         limitAsked: false,
@@ -317,7 +318,7 @@ sub sendStart(now as Double)
     if s.attempt = invalid
         if not hevcKnown(now) then return
         takes = hevcTakes()
-        s.form = { asked: takes.Count() > 0, hevc: takes.Count() > 0, pictured: false, leftOut: s.form.leftOut, doubt: false }
+        s.form = { asked: takes.Count() > 0, given: takes.Count() > 0, hevc: takes.Count() > 0, pictured: false, leftOut: s.form.leftOut, doubt: false }
         replaced = s.gone
         if s.held <> invalid then replaced = s.held.id
         ' A lost answer is asked for again with the very same request.
@@ -459,6 +460,7 @@ sub loadLive(body as Object, now as Double)
     s.seek = invalid
     s.behind = false
     s.wentBack = false
+    hevcLoaded()
     s.loaded = true
     s.shown = false
     s.loadedAt = now
