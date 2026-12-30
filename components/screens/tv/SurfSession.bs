@@ -221,6 +221,10 @@ sub tuneStream(channel as Object)
         seen: false,
         playing: false,
         paused: false,
+        ' Where a pause stands (pauseAt), and whether the next load is to
+        ' start at the oldest moment (playEarliest).
+        pausedAt: invalid,
+        earliest: false,
         resumePaused: false,
         moving: false,
         resumed: false,
@@ -580,13 +584,16 @@ sub loadLive(body as Object, now as Double)
         s.offset = Int(body.live_offset_seconds)
         playStart = -s.offset
     end if
+    ' After a pause longer than the window: the oldest segment is meant.
+    if s.earliest then playStart = 0
     content.setFields({ url: target, streamFormat: "hls", live: true, playStart: playStart, title: s.channel.name })
     s.rewindFrom = invalid
     s.nearest = invalid
     s.end = invalid
     s.seek = invalid
-    s.behind = false
-    s.wentBack = false
+    s.behind = s.earliest
+    s.wentBack = s.earliest
+    s.earliest = false
     hevcLoaded()
     s.loaded = true
     s.lives = false
@@ -1052,6 +1059,7 @@ sub onLiveState()
         if s.seek <> invalid and s.seek.sent then s.seek = invalid
     else if state = "paused"
         s.playing = true
+        if s.pausedAt = invalid then s.pausedAt = pauseAt(m.liveVideo.position)
         s.paused = true
         s.behind = true
         s.wentBack = true

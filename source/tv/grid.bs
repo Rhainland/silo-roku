@@ -11,10 +11,9 @@ import "pkg:/source/util/values.bs"
 ' Down keeps the viewer's place on the clock, and a row whose cells have
 ' not arrived yet still takes focus.
 '
-' Programs under SHORT_SECONDS that sit side by side are drawn as one tile (a
-' cluster), as on Apple TV; Left and Right still step through each of them, and
-' the panel above the grid names the one in focus. A row that would still pass
-' MAX_TILES ends in one tile for the rest of the view.
+' A run of the shortest programs is one cell (tv.guide.grouped). A row that
+' would still pass MAX_TILES ends in one tile, a cluster, for the rest of the
+' view.
 namespace tv.grid
     ' The time focus stays in, and its width: 9 px a minute, as on Apple TV.
     ' Cells are drawn on to the screen's edge, half an hour further.
@@ -25,7 +24,6 @@ namespace tv.grid
     const VISIBLE_ROWS = 6
     ' Rewind, Fast Forward and the time menu go this far, as on Apple TV.
     const SHIFT_SECONDS = 10800
-    const SHORT_SECONDS = 300
     ' A whole view of five-minute programs.
     const MAX_TILES = 36
     ' Rows read ahead of the focused one, so a scroll finds them loaded.
@@ -64,10 +62,6 @@ namespace tv.grid
             if out.Count() = MAX_TILES - 1
                 ' The row's last tile stands for whatever is left in view.
                 last = range[1]
-            else if isShort(cell)
-                while last < range[1] and isShort(cells[last])
-                    last = last + 1
-                end while
             end if
             from = cell.s
             if from < viewStart then from = viewStart
@@ -78,13 +72,6 @@ namespace tv.grid
             i = last
         end while
         return out
-    end function
-
-    ' By the program's own length: a long one cut by the view's edge is not
-    ' short.
-    function isShort(cell as Object) as Boolean
-        if cell.p = invalid or cell.run <> invalid or util.isTrue(cell.p.unlisted) then return false
-        return cell.p.e - cell.p.s < SHORT_SECONDS
     end function
 
     ' ---- Focus

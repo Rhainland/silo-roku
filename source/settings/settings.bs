@@ -45,6 +45,7 @@ namespace settings
             ' Newer than some servers: the contract lists it only where the
             ' server has it, so the row shows only there.
             { key: "playback.buffering_quality_mode", category: "playback", section: "videoQuality", label: "bufferingQuality", device: true },
+            { key: LIVE_BUFFER_KEY, category: "playback", section: "videoQuality", titleKey: "settings.liveBuffer.title", device: true },
             ' Playback › Audio & episodes
             { key: "playback.audio_language", category: "playback", section: "audioEpisodes", label: "audioLanguage", device: true },
             { key: AUTO_PLAY_NEXT_KEY, category: "playback", section: "audioEpisodes", label: "autoplay", device: true },
@@ -55,8 +56,7 @@ namespace settings
             ' Playback › Video (Skip intervals)
             { key: "player.video_skip_back_seconds", category: "playback", section: "video", label: "skipBack", device: false },
             { key: "player.video_skip_forward_seconds", category: "playback", section: "video", label: "skipForward", device: false },
-            ' Playback › Live TV and Virtual Channels
-            { key: LIVE_BUFFER_KEY, category: "playback", section: "liveTv", titleKey: "settings.liveBuffer.title", device: true },
+            ' Playback › Virtual Channels
             { key: ON_SCREEN_LOGOS_KEY, category: "playback", section: "liveTv", titleKey: "settings.onScreenLogos.title", device: false },
             ' Subtitles › Subtitle Tracks (profile scope; writes clear any legacy
             ' profile_device override via clearDeviceRequest).

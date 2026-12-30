@@ -2725,11 +2725,12 @@ Settings and retains its seven-row scrolling window.
   (`playback.intro_skip_mode`), Auto-Skip Recaps (`playback.auto_skip_recap`,
   inline switch), and Skip Credits (`playback.auto_skip_credits`, inline
   switch). Under Video: Skip Back (`player.video_skip_back_seconds`) and Skip
-  Forward (`player.video_skip_forward_seconds`). Under Live TV and Virtual
-  Channels, where the profile has Live TV: Live TV buffer
+  Forward (`player.video_skip_forward_seconds`). Under Video quality, where the
+  profile has Live TV: Live TV buffer
   (`tv.live_buffer_seconds`: Server default, Automatic, 5 or 10 seconds extra),
   which shows where the profile may watch live channels and the TV capability
-  names the server's default (`live_buffer_default_seconds`); Channel logos on
+  names the server's default (`live_buffer_default_seconds`). Under Virtual
+  Channels: Channel logos on
   screen (`tv.on_screen_logos`, inline switch), which writes at `profile` scope
   first and then clears any value another client set for this Roku (which
   applies until cleared); and, while that switch is on, Logo brightness in HDR
@@ -3405,10 +3406,10 @@ and the title has room. Pictures show in the hero, program details and On Now.
   under the headless tests. Rows and tiles are pooled: the node count follows
   what is on screen, at most 36 tiles a row (three hours of five-minute
   programs), never the lineup or the schedule. As on Apple TV, programs under
-  five minutes share one tile where they stand side by side ("5 short
-  programs", a run the server grouped counted by its programs), and a tile
-  under 110 px, about twelve minutes, has no text. Left and Right still step
-  through each program, and the hero names the one in focus.
+  five minutes that stand side by side are one cell ("5 short programs", a run
+  the server grouped counted by its programs): Left and Right pass it in one
+  step, and its details have its own times. A tile under 110 px, about twelve
+  minutes, has no text.
 - Data is read lazily. The lineup (`GET /tv/channels`, with the filter) gives
   the rows at once. The guide is read in six-hour blocks, 25 channels a page,
   only as far as the viewer is near (the rows on screen and eight more), a
@@ -3563,13 +3564,10 @@ Where Roku differs from Apple and the web:
   `WhiteLogoTask` turns the pixels white instead, once for each image: the
   image is downloaded without credentials, rewritten off the render thread and
   drawn from a file. An image Roku cannot decode this way is omitted.
-- **No fade and no shadow.** Apple and the web fade the logo for a second and
-  put a soft shadow under it. A fade costs frames over playing video on the
-  smallest devices, and a shadow would need a second image.
-- **Settings.** The Live TV buffer row sits beside the logo rows so all TV rows
-  stay together, instead of under Video quality as on Apple. Logo brightness is
-  kept per profile and restored by Reset playback, like the other rows there;
-  Apple keeps one value for the device. There is no Match Frame Rate or Match
+- **No shadow.** Apple and the web put a soft shadow under the logo, which would
+  need a second image. It fades for a second, or 0.2 s when the controls
+  come, as on Apple TV.
+- **Settings.** There is no Match Frame Rate or Match
   Dynamic Range switch: the client leaves the display mode to Roku's own
   settings.
 - **Memory pressure** stops the prefetch lane, blocking the reads a logo depends
@@ -3600,7 +3598,8 @@ the rules in `source/tv/live.bs`.
   the server's `Retry-After`, and at once when the network returns. When the
   events socket connects again the wait ends too, with one try for each
   connection, and the waits after it stay as long as they were. A session
-  that is gone (`expired`, `ingest_ended`, `upstream_lost`, `server_stopping`)
+  that is gone (`expired`, `ingest_ended`, `upstream_lost`, `server_stopping`,
+  `source_changed`)
   is started again at live, at once: the server has just answered, and the
   waits are for one that does not. Only a new session that ends as well waits.
   After ten minutes without a picture the player stops, says whether the
@@ -3945,7 +3944,9 @@ the tune's answer.
 - **Words not in the translations yet.** The guide's button says Full Guide where
   Apple says Guide, the distance behind live is "-0:14" for "0:14 behind live", a
   pause has its sign without the word, watched stations stand under History for
-  Recent, and the scheduled player's time left has no "Ends 12:10 PM".
+  Recent, the scheduled player's time left has no "Ends 12:10 PM", and the
+  details of time without a program have no sentence unless nothing follows on a
+  scheduled channel.
 - **No swipes.** A moment is picked with Left and Right alone.
 - **More keys.** `*` opens the menu too, and the captions in the live player.
   Rewind, Fast Forward, Replay, Play and a Roku TV's channel keys work at once,
@@ -3955,9 +3956,12 @@ the tune's answer.
 - **No blur or shadows.** Panels are nearly opaque, and nothing fades.
 - **Audio, Subtitles and Playback** in the scheduled player show their picture
   alone when a language's names don't fit the row.
-- Coming back to the Live page from another tab starts at the channel watched
-  last, at now; tvOS keeps the exact place in the guide. A Roku tab change
-  builds the page anew.
+- **A source that went to a higher rank** (`outranked`) says that the live
+  stream limit was reached, as the server's document asks; Apple TV says that the
+  channel stopped.
+- The history in the player's filter leaves out what the filter hides, as on
+  Apple TV, only while the list holds all of its channels: a long lineup is read
+  in parts, and Roku doesn't know the rest.
 - Home closes an app without telling it (AG-572), so a live session outlives
   it until the server has heard nothing for 45 s.
 - "Next", and the program's start and end, come from the channel's own On Now item

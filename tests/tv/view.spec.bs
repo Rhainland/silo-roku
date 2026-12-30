@@ -80,7 +80,7 @@ namespace tests
             for i = 0 to 4
                 cells.Push(tests.tvData.program("a", t + 1800 + i * 60, t + 1860 + i * 60))
             end for
-            model = tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: cells }], t, 0, t + 1800 + 130, m.clock(), m.strings())
+            model = tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: tv.guide.grouped(cells) }], t, 0, t + 1800 + 130, m.clock(), m.strings())
             tile = model.rows[0].tiles[1]
             m.assertEqual([tile.kind, tile.title, tile.focused], ["cluster", "5 short programs", true])
         end sub
@@ -93,6 +93,7 @@ namespace tests
             unlisted.p.unlisted = true
             cells = [tests.tvData.program("a", t, t + 60), gap, unlisted, tests.tvData.program("a", t + 180, t + 240)]
             m.assertEqual(tv.view.shortPrograms(cells, 0, 4, m.strings()), "2 short programs")
+            m.assertEqual(tv.guide.grouped(cells).Count(), 4)
             m.assertFalse(tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: cells }], t, 0, t, m.clock(), m.strings()).rows[0].tiles[0].kind = "cluster")
             tile = tv.view.gridModel([{ channel: tests.tvData.channel("a"), cells: [gap, unlisted] }], t, 0, t + 60, m.clock(), m.strings()).rows[0].tiles[1]
             m.assertEqual(tile.title, "Nothing scheduled")
@@ -197,7 +198,7 @@ namespace tests
 
         @describe("filters")
 
-        @it("lists visible collections and groups with counts, offering management in the guide")
+        @it("lists visible collections, and groups with counts, offering management in the guide")
         sub _()
             collections = [{ id: "col-1", name: "Everyone", hidden: false, size: 5 }, { id: "col-2", name: "Kids", hidden: true, size: 2 }]
             groups = [{ name: "News", size: 7 }]
@@ -207,7 +208,7 @@ namespace tests
                 labels.Push(row.title)
             end for
             m.assertEqual(labels, ["All", "Favorites", "Everyone", "News", "Collections"])
-            m.assertEqual([rows[2].value, rows[3].value, rows[4].foot], ["5", "7", true])
+            m.assertEqual([rows[2].value, rows[3].value, rows[4].foot], [invalid, "7", true], "counts for groups alone, as on Apple TV")
             m.assertEqual(tv.view.choices(collections, groups, m.strings(), false).Count(), 4)
         end sub
 

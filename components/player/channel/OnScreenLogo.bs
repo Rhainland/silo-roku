@@ -1,9 +1,14 @@
 import "pkg:/source/api/client.bs"
 import "pkg:/source/util/log.bs"
+import "pkg:/source/util/values.bs"
 
 sub init()
     m.image = m.top.findNode("image")
     m.image.observeField("loadStatus", "onLoad")
+    m.fade = m.top.findNode("fade")
+    m.fade.observeField("state", "onFaded")
+    ' The opacity it goes to.
+    m.goal = 0.0
     ' What was loaded: the image without its signature, its style and size.
     m.loaded = ""
     m.url = ""
@@ -43,7 +48,9 @@ end sub
 ' Lets the image and what was on its way go.
 sub release(_args = invalid as Dynamic)
     m.top.ready = false
-    m.image.visible = false
+    m.fade.control = "stop"
+    m.goal = 0.0
+    m.image.setFields({ visible: false, opacity: 0 })
     m.image.uri = ""
     if m.download <> invalid then api.cancel(m.download)
     m.download = invalid
@@ -98,7 +105,6 @@ end sub
 ' Fits the image into its square, against the logo's corner.
 sub place()
     model = m.top.model
-    m.image.visible = model.up and m.top.ready
     if not m.top.ready then return
     width = model.side
     height = model.side
@@ -108,5 +114,24 @@ sub place()
     y = model.y
     if not model.left then x = x + model.side - width
     if not model.top then y = y + model.side - height
-    m.image.setFields({ width: width, height: height, translation: [x, y], opacity: model.opacity, blendColor: model.shade })
+    m.image.setFields({ width: width, height: height, translation: [x, y], blendColor: model.shade })
+    goal = 0.0
+    if model.up then goal = model.opacity
+    fadeTo(goal, util.isTrue(model.covered))
+end sub
+
+' Comes and goes in a second, as on Apple TV, and leaves sooner for the controls.
+sub fadeTo(goal as Float, soon as Boolean)
+    if goal = m.goal then return
+    m.goal = goal
+    m.fade.control = "stop"
+    m.fade.duration = 1
+    if soon then m.fade.duration = 0.2
+    m.top.findNode("fadeOpacity").keyValue = [m.image.opacity, goal]
+    m.image.visible = true
+    m.fade.control = "start"
+end sub
+
+sub onFaded()
+    if m.fade.state = "stopped" and m.goal = 0 then m.image.visible = false
 end sub
