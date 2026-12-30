@@ -269,17 +269,25 @@ namespace tests
             node.setFields({ channelClock: clock, runtime: 1800, position: 600, shown: true })
             left = node.findNode("remainingLabel")
             m.assertEqual(left.text, Chr(&h2212) + "20:00")
+            m.assertInvalid(node.findNode("endsLabel"))
             node.channelMode = "live"
             before = CreateObject("roDateTime").AsSeconds() + 1200
             node.channelPosition = 700
             after = CreateObject("roDateTime").AsSeconds() + 1200
             wanted = []
             for each ends in [before, after]
-                wanted.Push(Chr(&h2212) + "20:00 · Ends " + tv.time.clockText(clock.shown, ends, true, i18n.load("en_US")))
+                wanted.Push(" · Ends " + tv.time.clockText(clock.shown, ends, true, i18n.load("en_US")))
             end for
-            m.assertTrue(left.text = wanted[0] or left.text = wanted[1], left.text)
+            over = node.findNode("endsLabel")
+            m.assertTrue(over.text = wanted[0] or over.text = wanted[1], over.text)
+            m.assertEqual(left.text, Chr(&h2212) + "20:00")
+            m.assertTrue(over.visible)
+            m.assertNotEqual(over.font.uri, left.font.uri, "the clock's font has no letters")
+            m.assertTrue(left.translation[0] + left.width <= over.translation[0])
+            m.assertTrue(over.translation[0] + over.boundingRect().width <= 1760)
             node.position = 1800
-            m.assertEqual(left.text, Chr(&h2212) + "0:00")
+            m.assertEqual([left.text, over.text, over.visible], [Chr(&h2212) + "0:00", "", false])
+            m.assertEqual(m.whole(left.translation), [1160, 860])
         end sub
 
         @it("keeps the times at a committed scrub's target once playback lands there (P-18)")

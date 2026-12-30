@@ -115,6 +115,8 @@ sub init()
     m.rateLabel.translation = [CHIP_PADDING + CHIP_GLYPH_WIDTH + CHIP_GLYPH_GAP, 0]
     m.elapsedLabel = styled("elapsedLabel", theme.textStyle.PLAYER_TIME, theme.color.WHITE)
     m.remainingLabel = styled("remainingLabel", theme.textStyle.PLAYER_TIME, theme.color.WHITE)
+    ' Made when a channel first needs it.
+    m.endsLabel = invalid
     m.elapsedLabel.setFields({ translation: [left, TIME_Y], width: TIME_WIDTH, height: TIME_HEIGHT })
     m.remainingLabel.setFields({ translation: [theme.player.RIGHT - TIME_WIDTH, TIME_Y], width: TIME_WIDTH, height: TIME_HEIGHT })
 
@@ -493,11 +495,24 @@ end sub
 sub updateRemaining()
     if not m.top.shown then return
     remaining = playback.controls.remainingText(shownPosition(), runtimeOrInvalid())
+    text = ""
     clock = m.top.channelClock
     rest = m.top.runtime - shownPosition()
     if m.top.channelMode <> "" and remaining <> "" and rest > 0 and util.isObject(clock) and util.isObject(clock.shown)
         ends = CreateObject("roDateTime").AsSeconds() + Int(rest)
-        remaining = remaining + " · " + i18n.text("player.scrubber.endsAt", { time: tv.time.clockText(clock.shown, ends, clock.clock24, i18n.table()) })
+        text = " · " + i18n.text("player.scrubber.endsAt", { time: tv.time.clockText(clock.shown, ends, clock.clock24, i18n.table()) })
+    end if
+    if text <> "" and m.endsLabel = invalid
+        ' The clock's font has digits alone.
+        m.endsLabel = m.controls.createChild("Label")
+        m.endsLabel.setFields({ id: "endsLabel", font: theme.font(theme.textStyle.SKIP_PILL), color: theme.color.WHITE, height: TIME_HEIGHT })
+    end if
+    if m.endsLabel <> invalid and m.endsLabel.text <> text
+        m.endsLabel.setFields({ text: text, visible: text <> "" })
+        width = 0
+        if text <> "" then width = Int(m.endsLabel.boundingRect().width) + 1
+        m.endsLabel.translation = [theme.player.RIGHT - width, TIME_Y]
+        m.remainingLabel.translation = [theme.player.RIGHT - width - TIME_WIDTH, TIME_Y]
     end if
     if remaining = m.remaining then return
     m.remaining = remaining
