@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test build only: AppScene's dialogs after a sign-in
+     (components/AppSceneLaunch.bs) over one stand-in screen. -->
+<component name="LaunchProbe" extends="Group">
+    <interface>
+        <!-- probeScreen({ route, ready, prompting, phase }): the screen on
+             top, checked as when it becomes ready or takes keys. -->
+        <function name="probeScreen" />
+        <!-- probeSession(session): a session from ApiTask. -->
+        <function name="probeSession" />
+        <!-- probeLink(stage): a deep link's stage (deeplink.stage). -->
+        <function name="probeLink" />
+        <!-- probeClose(): OK on the open dialog's first button. -->
+        <function name="probeClose" />
+        <!-- probeTitle(): the open dialog's title, or "". -->
+        <function name="probeTitle" />
+        <!-- The scene's dialog. -->
+        <field id="dialog" type="node" />
+    </interface>
+    <script type="text/brighterscript" uri="pkg:/components/AppSceneLaunch.bs" />
+    <script type="text/brighterscript" uri="pkg:/components/tests/LaunchProbe.bs" />
+    <children>
+        <Timer id="launchTimer" repeat="true" />
+        <Screen id="page" />
+    </children>
+</component>

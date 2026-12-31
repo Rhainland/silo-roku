@@ -27,8 +27,8 @@ sub launchInit()
     m.launchDialog = invalid
     ' The profile ID of the offer on screen.
     m.launchOfferShown = ""
-    ' "That recovery code is used up", and how many of the session's
-    ' recoveryCodesUsed it has been shown for.
+    ' "That recovery code is used up", and the recoveryCodesUsed it was last
+    ' shown for.
     m.recoveryDialog = invalid
     m.recoveryShown = 0
     m.launchLastTick = 0
@@ -44,20 +44,23 @@ end sub
 ' or another profile opened) goes away unanswered.
 sub launchSessionChanged()
     if m.launchDialog <> invalid and launchOfferId() <> m.launchOfferShown then launchCloseOffer(invalid)
+    ' The notice is the account's that used the code, in that session.
+    if m.recoveryDialog <> invalid and m.apiSession.recoveryCodesUsed <> m.recoveryShown then recoveryNoticeClose()
     launchOfferCheck()
 end sub
 
 ' Tells the viewer, once, that the recovery code they signed in with is used
-' up, over the first screen after the sign-in. A dialog, as the line is too
-' long for a notice that leaves on its own.
+' up, over the first screen after the sign-in that takes keys, "Who's
+' watching?" included. A dialog, as the line is too long for a notice that
+' leaves on its own.
 sub recoveryNoticeCheck()
     session = m.apiSession
     if session = invalid or not util.isNumber(session.recoveryCodesUsed) or session.recoveryCodesUsed <= m.recoveryShown then return
-    if session.status <> "signed_in" or m.languageHeld <> invalid or m.top.dialog <> invalid then return
+    if session.status <> "signed_in" or m.languageHeld <> invalid or deeplink.route.busy(m.deepLink) or m.top.dialog <> invalid then return
     top = nav.stack.topEntry(m.navStack)
     if top = invalid or top.route = nav.route.SIGN_IN or top.route = nav.route.PLAYER then return
     screen = m.navScreens[top.id]
-    if screen = invalid or not screen.ready then return
+    if screen = invalid or not (screen.ready or screen.prompting) then return
     m.recoveryShown = session.recoveryCodesUsed
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
     dialog.title = i18n.text("signIn.twoStep.title")
@@ -70,11 +73,15 @@ sub recoveryNoticeCheck()
 end sub
 
 sub onRecoveryNoticeRead()
+    if m.recoveryDialog = invalid then return
+    recoveryNoticeClose()
+    launchOfferCheck()
+end sub
+
+sub recoveryNoticeClose()
     dialog = m.recoveryDialog
-    if dialog = invalid then return
     m.recoveryDialog = invalid
     launchCloseDialog(dialog)
-    launchOfferCheck()
 end sub
 
 ' The screen under it keeps its own focus.
@@ -82,6 +89,8 @@ sub launchCloseDialog(dialog as Object)
     dialog.unobserveField("buttonSelected")
     dialog.unobserveField("wasClosed")
     dialog.close = true
+    ' Gone at once, so the next dialog can open.
+    if m.top.dialog <> invalid and m.top.dialog.isSameNode(dialog) then m.top.dialog = invalid
     top = nav.stack.topEntry(m.navStack)
     if top <> invalid and m.navScreens[top.id] <> invalid and not m.navScreens[top.id].isInFocusChain() then m.navScreens[top.id].setFocus(true)
 end sub

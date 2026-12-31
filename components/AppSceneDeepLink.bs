@@ -126,6 +126,7 @@ sub deepLinkRun(decisions as Object)
         else if kind = deeplink.step.DROP
             log.info("deeplink", "dropped", { reason: decision.reason })
             navLaunchCheck()
+            launchOfferCheck()
         end if
     end for
 end sub
