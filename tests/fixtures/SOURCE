@@ -1,6 +1,6 @@
 repository: https://github.com/Silo-Server/silo-server
-commit: d424ad9f3d449826d794f9e46615cb773a6318f1
-date: 2026-12-28T17:48:22-05:00
+commit: 98c7625a6e9cc46d96d44c3e81b9793549f1c18c
+date: 2026-12-31T10:27:05-08:00
 synced by: scripts/sync-fixtures.sh
 files:
   contracts/api/v2/openapi.json -> tests/fixtures/openapi/playback-v3.json (schemas PlaybackStartBody, PlaybackReplanBody, PlaybackProgressBody, PlaybackStopBody, PlaybackRouteEventBody, HistoryRemoveInputBody, ThemePlaybackRequest, CreateShuffleRequest, AdvanceShuffleRequest, SkipShuffleItemRequest, CatalogQueryGroup, PlaybackCapabilities, PlaybackConnection, PlaybackProbeResultsInputBody, SubtitleSearchBody, SubtitleDownloadBody, SubtitleInventoryHLSRenditionV3, HLSSubtitleRenditionV3 and their references)
@@ -154,5 +154,6 @@ files:
   contracts/api/v2/fixtures/verify_profile_pin_ok.json -> tests/fixtures/v2/verify_profile_pin_ok.json
   contracts/api/v2/fixtures/verify_profile_pin_required.json -> tests/fixtures/v2/verify_profile_pin_required.json
   contracts/api/v2/fixtures/verify_profile_pin_wrong.json -> tests/fixtures/v2/verify_profile_pin_wrong.json
-  contracts/settings/v1/manifest.json -> tests/fixtures/settings/manifest.json (revision, option sets, and definitions of ui.title_art, playback.preferred_quality, playback.max_bitrate_kbps, playback.audio_language, playback.auto_play_next, playback.next_up_enabled, playback.intro_skip_mode, playback.auto_skip_credits, playback.auto_skip_recap, playback.buffering_quality_mode, player.video_skip_back_seconds, player.video_skip_forward_seconds, catalog.hide_unwatched_episode_images, catalog.hide_unwatched_episode_overviews, playback.subtitle_language, playback.subtitle_mode, playback.show_forced_subtitles, catalog.metadata_language, ui.theme_music_enabled, ui.theme_music_loop, tv.live_buffer_seconds, tv.on_screen_logos)
+  contracts/settings/v1/manifest.json -> tests/fixtures/settings/manifest.json (revision, option sets, and definitions of ui.title_art, playback.preferred_quality, playback.max_bitrate_kbps, playback.audio_language, playback.auto_play_next, playback.next_up_enabled, playback.intro_skip_mode, playback.auto_skip_credits, playback.auto_skip_recap, playback.buffering_quality_mode, player.video_skip_back_seconds, player.video_skip_forward_seconds, catalog.hide_unwatched_episode_images, catalog.hide_unwatched_episode_overviews, playback.subtitle_language, playback.subtitle_fallback_language, playback.subtitle_mode, playback.show_forced_subtitles, catalog.metadata_language, ui.theme_music_enabled, ui.theme_music_loop, tv.live_buffer_seconds, tv.on_screen_logos)
   docs/design/schemas/buffering-quality/v1/vectors.json -> tests/fixtures/buffering-quality/vectors.json (unchanged)
+  contracts/playback/subtitle-selection-conformance.json -> tests/fixtures/subtitle-selection/conformance.json (unchanged)

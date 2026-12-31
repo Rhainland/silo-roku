@@ -956,8 +956,12 @@ namespace tests
             m.assertEqual(note.text, "Follows Roku Settings › Accessibility › Captions.")
 
             node.callFunc("pressKey", "right")
-            ' Rows: 0=subtitle_language, 1=subtitle_mode, 2=show_forced_subtitles; Down past 2 stays on 2 (note is non-interactive).
+            m.assertTrue(node.findNode("playback.subtitle_mode").findNode("focus").visible, "the behavior comes first")
+            ' Rows: 0=subtitle_mode, 1=subtitle_language, 2=subtitle_fallback_language, 3=show_forced_subtitles; Down past 3 stays on 3 (note is non-interactive).
             node.callFunc("pressKey", "down")
+            node.callFunc("pressKey", "down")
+            m.assertTrue(node.findNode("playback.subtitle_fallback_language").findNode("focus").visible, "the fallback sits below the preferred language")
+            m.assertEqual(node.findNode("footer").text, "Used when a title has no subtitles in your preferred language.")
             node.callFunc("pressKey", "down")
             node.callFunc("pressKey", "down")
             forcedRow = node.findNode("playback.show_forced_subtitles")
@@ -999,6 +1003,7 @@ namespace tests
                 node.callFunc("pressKey", "down")
             end for
             node.callFunc("pressKey", "right")
+            node.callFunc("pressKey", "down")
             node.callFunc("pressKey", "down")
             node.callFunc("pressKey", "down")
 

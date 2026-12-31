@@ -72,8 +72,8 @@ import "pkg:/source/watchparty/app.bs"
 ' from the version's tracks by its combined ordinal (intent.autoSubtitle,
 ' playback.options.startSubtitle); the session's first plan then gets the
 ' subtitle the preferences choose from its inventory
-' (playback.options.afterStart), with at most one track_change when the
-' two differ. Nothing at load changes Roku's caption mode (assumption
+' (playback.options.afterStart), with one track_change when the two differ,
+' and with a fallback language set another for each one refused. Nothing at load changes Roku's caption mode (assumption
 ' AG-75): a subtitle the preferences choose shows while captions are on.
 ' A track the viewer picks in a menu, from a phone, or in Roku's *
 ' overlay is remembered in the server's track preferences for the series
@@ -517,6 +517,7 @@ sub init()
     ' and the caption mode a plan's arrival last sent a track_change for
     ' (followCaptions).
     m.burnWanted = invalid
+    m.autoSubtitle = invalid
     m.followedMode = invalid
     ' The playing file's markers (playback.markers), those of them the
     ' viewer is shown and can skip (none on a channel), and the file they are
@@ -1193,8 +1194,10 @@ sub execute(command as Object)
         end if
     else if t = "refused"
         if command.operation = "track_change"
-            dropRefusedPicks(command.tracks)
             noteRefusedSubtitle(command)
+            ' The audio picked with it is asked for again, and remembered then.
+            if replacesAutoSubtitle(command) then return
+            dropRefusedPicks(command.tracks)
         else if command.operation = "start"
             noteRefusedSubtitle(command)
         end if
@@ -1293,11 +1296,12 @@ end function
 ' A new plan's content: the menus describe the file it plays, the previews
 ' and markers follow that file, and the session's first plan takes the
 ' subtitle the start's rule asks for (playback.options.afterStart), the
-' preferences read as they are now; that is at most one track_change, and it
-' leaves Roku's caption mode alone (assumption AG-75). With captions off, a
-' subtitle only a burn-in would show is set aside for On instead. Any other
-' plan may need to follow the caption mode (followCaptions). The first plan
-' also starts Up Next's reads: the next episode's resolution and On Deck.
+' preferences read as they are now; that is at most one track_change until
+' the server refuses it (replacesAutoSubtitle), and it leaves Roku's
+' caption mode alone (assumption AG-75). With captions off, a subtitle only
+' a burn-in would show is set aside for On instead. Any other plan may need
+' to follow the caption mode (followCaptions). The first plan also starts
+' Up Next's reads: the next episode's resolution and On Deck.
 sub planLoaded(plan as Object)
     fileId = playback.intent.playingFile(plan, m.intent.fileId)
     m.version = playback.intent.versionOf(m.watch, fileId)
@@ -1317,11 +1321,7 @@ sub planLoaded(plan as Object)
         else
             m.pendingResolveNext = true
         end if
-        if not util.isObject(m.wanted) or not util.isObject(m.wanted.transfer) then change = playback.options.afterStart(plan, m.version, playback.options.initialTracks(m.watch, m.preferences, m.picks), refusedSubtitles(), util.text(m.identity.server))
-        if change <> invalid and m.captionMode = playback.options.CAPTION_OFF and playback.options.burnsIn(plan, change.tracks)
-            m.burnWanted = change.tracks.subtitle
-            change = invalid
-        end if
+        if not util.isObject(m.wanted) or not util.isObject(m.wanted.transfer) then change = autoTrackChange(plan)
     end if
     if change <> invalid
         dispatch(change)
@@ -1330,6 +1330,43 @@ sub planLoaded(plan as Object)
     end if
     subtitleSearchFollowPlan()
 end sub
+
+' The track_change plan needs for its subtitle to follow the start's rule
+' (playback.options.afterStart), or invalid. One only a burn-in shows waits
+' while captions are Off (m.burnWanted). m.autoSubtitle is the subtitle it
+' asks for, until the viewer chooses one.
+function autoTrackChange(plan as Object) as Dynamic
+    m.autoSubtitle = invalid
+    change = playback.options.afterStart(plan, m.version, playback.options.initialTracks(m.watch, m.preferences, m.picks), refusedSubtitles(), util.text(m.identity.server))
+    if change = invalid then return invalid
+    m.autoSubtitle = change.tracks.subtitle
+    if m.captionMode = playback.options.CAPTION_OFF and playback.options.burnsIn(plan, change.tracks)
+        m.burnWanted = change.tracks.subtitle
+        return invalid
+    end if
+    return change
+end function
+
+' Whether another subtitle takes the place of the one a refused track_change
+' asked for: Auto's, once noted as refused (noteRefusedSubtitle), where a
+' fallback language set leaves another to play. An audio track the viewer
+' chose meanwhile stays, whether the request named it or it still waits.
+function replacesAutoSubtitle(command as Object) as Boolean
+    wanted = m.autoSubtitle
+    if wanted = invalid or not util.isObject(command.tracks) or not util.isObject(command.tracks.subtitle) or command.tracks.subtitle.id <> wanted.id then return false
+    m.autoSubtitle = invalid
+    if m.state = invalid or m.state.plan = invalid then return false
+    plan = m.state.plan.data
+    ' It plays already: the server refused the audio asked for beside it.
+    if playback.media.selectedSubtitle(plan) = wanted.id then return false
+    if not playback.refusedSubtitles.noted(refusedSubtitles(), util.text(m.identity.server), util.text(plan.effective_media_file_id), wanted.index) then return false
+    change = autoTrackChange(plan)
+    if change = invalid or change.tracks.subtitle = invalid then return false
+    if util.isObject(command.tracks.audio) then change.tracks.audio = command.tracks.audio
+    change.chosen = playback.options.KIND_SUBTITLE
+    dispatch(change)
+    return true
+end function
 
 ' A plan to play, or the current plan to reopen at a position: its content
 ' needs media headers for its URL (none for a proxy node), from refreshed
@@ -3472,7 +3509,10 @@ end sub
 ' and dropping a notice about the track before. It selects an original's
 ' audio track on its own again too (selectPlanAudio).
 sub trackChosen(subtitle as Boolean)
-    if subtitle then m.burnWanted = invalid
+    if subtitle
+        m.burnWanted = invalid
+        m.autoSubtitle = invalid
+    end if
     m.followedMode = invalid
     m.writeStops = { trackId: "", count: 0 }
     m.audioStops = 0
@@ -4325,6 +4365,7 @@ sub clearSession()
     m.noticeClock = playback.player.newNoticeClock(0)
     m.overlayWatch = { played: false, audio: "", subtitle: "" }
     m.burnWanted = invalid
+    m.autoSubtitle = invalid
     m.followedMode = invalid
     m.fileMarkers = []
     m.markers = []
