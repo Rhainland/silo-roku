@@ -1356,6 +1356,9 @@ sub onStepAnswered(event as Object)
     if failure.wrong
         m.step.code = ""
         highlightControl(m.stepCode)
+    else
+        ' Off Back to sign-in, where Down goes while a code is checked.
+        highlightControl(m.stepSubmit)
     end if
     if failure.key <> ""
         showStepError(i18n.text(failure.key))

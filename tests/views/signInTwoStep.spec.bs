@@ -238,6 +238,18 @@ namespace tests
             m.assertEqual(shown.stepError, i18n.text("signIn.twoStep.unreachable"))
         end sub
 
+        @it("goes from Back to sign-in to Continue or the field when a code could not be checked")
+        sub _()
+            for each answer in [[0, invalid, "network", "stepSubmit"], [503, invalid, "http", "stepSubmit"], [429, "rate_limited", "http", "stepCode"], [422, "validation_failed", "http", "stepCode"]]
+                screen = m.atStep()
+                sent = m.submitCode(screen, "123456")
+                screen.callFunc("probeKey", "down")
+                m.assertEqual(m.step(screen).focused, "stepBack")
+                m.refuse(sent, answer[0], answer[1], answer[2])
+                m.assertEqual([m.step(screen).stage, m.step(screen).focused], ["twoStep", answer[3]])
+            end for
+        end sub
+
         @it("goes back to the password, keeping the username, when the challenge is spent")
         sub _()
             screen = m.atStep()
