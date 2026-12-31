@@ -39,6 +39,10 @@ namespace tests
             broken = m.outcome(m.failed(403, "second_factor_unavailable"))
             m.assertEqual([broken.ends, broken.key], [true, "error.second_factor_unavailable"])
             m.assertEqual(m.outcome(m.failed(403, "permission_denied")).key, "signIn.error.disabled")
+            for each kind in ["limit_reached", "parse"]
+                spent = m.outcome(m.failed(0, invalid, kind))
+                m.assertEqual([spent.ends, spent.key], [true, "signIn.error.failed"])
+            end for
         end sub
 
         @it("suggests a recovery code only when the app's codes are refused for a while")

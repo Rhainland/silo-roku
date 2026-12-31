@@ -66,7 +66,11 @@ namespace onboarding.twoStep
         else
             ' No usable answer, the server's own failure included: try again.
             out.key = "signIn.twoStep.unreachable"
-            out.ends = result.status = 403 or (result.error <> invalid and result.error.kind = "identity_changed")
+            ' limit_reached and parse: the server took the code, which is spent,
+            ' and this Roku could not keep the session.
+            kind = ""
+            if result.error <> invalid then kind = util.text(result.error.kind)
+            out.ends = result.status = 403 or kind = "identity_changed" or kind = "limit_reached" or kind = "parse"
             if out.ends then out.key = onboarding.signin.errorKey(result)
         end if
         return out
