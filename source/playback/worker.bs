@@ -286,6 +286,7 @@ namespace playback.worker
                 if util.text(item[key]) = target and not outlivesOwner(item)
                     item.Delete("password")
                     item.Delete("pin")
+                    item.Delete("code")
                     decisions.Push(logged("info", "session operation cancelled while it waited", { operation: util.text(item.session) }))
                     decisions.Push(reply(api.response.failure(item, "cancelled", reason)))
                 else
