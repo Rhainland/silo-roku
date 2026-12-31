@@ -180,7 +180,7 @@ namespace playback.worker
             command = op.input.command
             ' The reducer settles a session the server no longer has: it is
             ' not stopped here when its player leaves (hardware run 8, defect 3).
-            if kind = "notFound" or kind = "ended" or kind = "pausedTimeout" then forgetSession(state, util.text(command.session_id))
+            if kind = "notFound" or kind = "ended" or kind = "pausedTimeout" or kind = "gone" then forgetSession(state, util.text(command.session_id))
             ' A post of an identity that has gone retires nothing.
             if op.kind = "progress" and kind = "ok" and isLive(command.fence, env)
                 for each record in playback.jobs.supersede(state.jobs, command.fence, util.text(command.session_id), op.since)
