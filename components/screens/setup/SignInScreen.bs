@@ -4,6 +4,7 @@ import "pkg:/source/nav/client.bs"
 import "pkg:/source/onboarding/address.bs"
 import "pkg:/source/onboarding/deviceCode.bs"
 import "pkg:/source/onboarding/signin.bs"
+import "pkg:/source/onboarding/twoStep.bs"
 import "pkg:/source/platform/client.bs"
 import "pkg:/source/platform/topics.bs"
 
@@ -42,6 +43,10 @@ const STATUS_SPINNER = 26
 const STATUS_SPINNER_GAP = 14
 ' "At once" for the code timer, which needs a duration.
 const POLL_NOW_MS = 10
+' The code step's second row of buttons under its first, and the lowest its
+' buttons may reach before the server card makes room for them.
+const EXITS_GAP = 20
+const STEP_BOTTOM = 1040
 
 sub init()
     m.layout = m.top.findNode("layout")
@@ -83,6 +88,19 @@ sub init()
     m.changeServer = styleButton(m.top.findNode("changeServer"), i18n.text("common.changeServer"), true)
     ' Down from Show/Hide lands on Sign in.
     m.controlEnterFirst = [2]
+    m.stepForm = m.top.findNode("step")
+    m.stepCode = styleField(m.top.findNode("stepCode"), "", "")
+    m.stepCode.icon = theme.onboardingArt.LOCK
+    m.stepError = styleFormLabel(m.top.findNode("stepError"), theme.textStyle.FIELD_ERROR, theme.color.ERROR)
+    m.stepButtonRow = m.top.findNode("stepButtons")
+    m.stepSubmit = styleButton(m.top.findNode("stepSubmit"), "")
+    m.stepOther = styleButton(m.top.findNode("stepOther"), "")
+    m.stepExitRow = m.top.findNode("stepExits")
+    m.stepPhone = styleButton(m.top.findNode("stepPhone"), i18n.text("signIn.code.usePhone"), true)
+    m.stepPhone.icon = theme.onboardingArt.QRCODE
+    m.stepBack = styleButton(m.top.findNode("stepBack"), i18n.text("signIn.twoStep.back"), true)
+    ' While the step shows: { methods, method, code, error }.
+    m.step = invalid
     m.spinner = m.top.findNode("spinner")
     m.codeTimer = m.top.findNode("codeTimer")
     m.codeTimer.observeField("fire", "onCodeTimer")
@@ -98,7 +116,8 @@ sub init()
     ' "loading", "ready", or "unavailable" (neither providers nor the
     ' capability answered).
     m.state = "loading"
-    ' "password" (on-device form, default when offered) or "code" (QR / phone).
+    ' "password" (on-device form, default when offered), "code" (QR / phone),
+    ' or "twoStep" (the code after a password).
     m.stage = "password"
     m.passwordOffered = true
     m.providersFailed = false
@@ -241,6 +260,7 @@ end function
 sub onRelease()
     m.top.prompting = false
     m.password = ""
+    dropStep()
     stopUserData()
     stopDiscovery()
     stopCode()
@@ -402,6 +422,8 @@ sub enterStage(stage as String)
     if stage = "code" and m.state = "ready"
         setControlRows(controlRowsNow(), true, [m.layout.headline, m.layout.body])
         highlightControl(defaultCodeControl())
+    else if stage = "twoStep"
+        setControlRows(controlRowsNow(), true, [m.layout.headline, m.layout.body])
     else
         setControlRows(controlRowsNow(), true, [m.errorLabel.text])
     end if
@@ -423,6 +445,13 @@ function controlRowsNow() as Object
             if button.visible then row.Push(button)
         end for
         return [row]
+    end if
+    if m.stage = "twoStep"
+        buttons = [m.stepSubmit]
+        if m.stepOther.visible then buttons.Push(m.stepOther)
+        exits = [m.stepBack]
+        if m.stepPhone.visible then exits.Unshift(m.stepPhone)
+        return [[m.stepCode], buttons, exits]
     end if
     buttons = [m.signIn]
     if m.usePhone.visible then buttons.Push(m.usePhone)
@@ -467,9 +496,14 @@ sub refresh()
     ready = m.state = "ready"
     code = ready and m.stage = "code"
     m.codeColumn.visible = code
-    m.form.visible = m.state <> "loading" and not code
+    asksCode = ready and m.stage = "twoStep"
+    m.lead.visible = true
+    m.stepForm.visible = asksCode
+    m.form.visible = m.state <> "loading" and not code and not asksCode
     if code
         refreshCode()
+    else if asksCode
+        refreshStep()
     else
         refreshForm()
     end if
@@ -495,7 +529,7 @@ sub refreshCode()
         m.stateAction.text = i18n.text("common.tryAgain")
     end if
     m.usePassword.visible = m.passwordOffered
-    placeCodeRow()
+    fitRow([m.stateAction, m.usePassword, m.codeChangeServer])
     parts = []
     ' The nearby hint only where a phone can find this screen: signed out
     ' (AppSceneCompanion companionScreenMode). Adding an account while one
@@ -519,13 +553,12 @@ end sub
 ' The buttons under the code's lead, in tvOS's size while they fit beside the
 ' card (it starts 1100 px from the column's edge), else in the compact size, so
 ' a focused Change server never reaches the card.
-sub placeCodeRow()
-    controls = [m.stateAction, m.usePassword, m.codeChangeServer]
+sub fitRow(controls as Object)
     compact = false
-    width = placeCodeRowAs(controls, "marquee")
+    width = fitRowAs(controls, "marquee")
     if width > CODE_ROW_MAX
         compact = true
-        placeCodeRowAs(controls, "compact")
+        fitRowAs(controls, "compact")
     end if
     for each control in controls
         y = 0
@@ -534,7 +567,7 @@ sub placeCodeRow()
     end for
 end sub
 
-function placeCodeRowAs(controls as Object, variant as String) as Integer
+function fitRowAs(controls as Object, variant as String) as Integer
     for each control in controls
         control.variant = variant
     end for
@@ -560,11 +593,9 @@ sub refreshForm()
     end if
     ' A sign-in under way: Sign in spins, and the ways out dim to tvOS's
     ' disabled 45%.
-    signingIn = m.state = "ready" and (m.request <> invalid or m.passwordPending)
+    signingIn = isSigningIn()
     m.signIn.busy = signingIn
-    for each control in [m.usePhone, m.changeServer]
-        if signingIn then control.opacity = DISABLED_OPACITY else control.opacity = 1
-    end for
+    dimControls([m.usePhone, m.changeServer], signingIn)
     if signingIn
         m.signIn.text = i18n.text("signIn.submitting")
     else
@@ -604,6 +635,57 @@ sub refreshForm()
         spin(m.spinner, true, [theme.firstRun.SIDE + FORM_WIDTH \ 2, top + height \ 2])
         return
     end if
+    spin(m.spinner, false, [0, 0])
+end sub
+
+function isSigningIn() as Boolean
+    return m.state = "ready" and (m.request <> invalid or m.passwordPending)
+end function
+
+sub dimControls(controls as Object, dimmed as Boolean)
+    for each control in controls
+        if dimmed then control.opacity = DISABLED_OPACITY else control.opacity = 1
+    end for
+end sub
+
+' The code step: the form's column with one field.
+sub refreshStep()
+    m.layout.cardContent = invalid
+    m.layout.headline = i18n.text("signIn.twoStep.title")
+    totp = m.step.method = onboarding.twoStep.TOTP
+    if totp
+        m.layout.body = i18n.text("signIn.twoStep.totp.hint")
+        label = i18n.text("signIn.twoStep.totp.label")
+        m.stepOther.text = i18n.text("signIn.twoStep.recovery.use")
+    else
+        m.layout.body = i18n.text("signIn.twoStep.recovery.hint")
+        label = i18n.text("signIn.twoStep.recovery.label")
+        m.stepOther.text = i18n.text("signIn.twoStep.totp.use")
+    end if
+    m.stepCode.setFields({ placeholder: label, audioText: label, text: m.step.code, error: m.step.error <> "" })
+    checking = isSigningIn()
+    m.stepSubmit.busy = checking
+    if checking
+        m.stepSubmit.text = i18n.text("signIn.twoStep.checking")
+    else
+        m.stepSubmit.text = i18n.text("signIn.twoStep.submit")
+    end if
+    dimControls([m.stepOther, m.stepPhone, m.stepBack], checking)
+    m.stepOther.visible = onboarding.twoStep.otherMethod(m.step.methods, m.step.method) <> ""
+    m.stepPhone.visible = m.codeOffered
+    fitRow([m.stepSubmit, m.stepOther])
+    fitRow([m.stepPhone, m.stepBack])
+    m.stepError.text = m.step.error
+    m.stepError.visible = m.step.error <> ""
+    parts = [[m.stepCode, theme.firstRun.FIELD_HEIGHT, 0]]
+    if m.stepError.visible then parts.Push([m.stepError, labelHeight(m.stepError), ERROR_GAP])
+    parts.Push([m.stepButtonRow, theme.firstRun.BUTTON_HEIGHT, BUTTONS_GAP])
+    parts.Push([m.stepExitRow, theme.firstRun.BUTTON_HEIGHT, EXITS_GAP])
+    height = stackForm(parts)
+    top = arrangeColumn(m.layout, m.lead, LEAD_GAP, m.stepForm, FORM_GAP, height)
+    ' A long language's lines: the server card gives them its room.
+    m.lead.visible = top + height <= STEP_BOTTOM
+    if not m.lead.visible then arrangeColumn(m.layout, invalid, 0, m.stepForm, FORM_GAP, height)
     spin(m.spinner, false, [0, 0])
 end sub
 
@@ -780,6 +862,10 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         returnToPassword()
         return true
     end if
+    if key = "back" and m.stage = "twoStep"
+        leaveStep()
+        return true
+    end if
     if key = "back" and backOut() then return true
     if moveHighlight(key) then return true
     if key = "OK"
@@ -829,6 +915,17 @@ sub activate(control as Dynamic)
         speak(m.reveal.audioText)
     else if control.isSameNode(m.signIn)
         submit()
+    else if control.isSameNode(m.stepCode)
+        openStepKeyboard()
+    else if control.isSameNode(m.stepSubmit)
+        submitStep()
+    else if control.isSameNode(m.stepOther)
+        switchMethod()
+    else if control.isSameNode(m.stepPhone)
+        dropStep()
+        returnToCode()
+    else if control.isSameNode(m.stepBack)
+        leaveStep()
     else if control.isSameNode(m.retry)
         loadCapabilities()
     else if control.isSameNode(m.usePassword)
@@ -880,6 +977,13 @@ end sub
 sub onKeyboardClosed()
     entry = m.panel.callFunc("takeText")
     focusScreen()
+    if m.stage = "twoStep"
+        if m.step.code <> entry then m.step.error = ""
+        m.step.code = entry
+        if entry <> "" then highlightControl(m.stepSubmit)
+        refresh()
+        return
+    end if
     if m.typing = "username"
         m.username = entry
         if entry.Trim() <> "" then highlightControl(m.passwordField)
@@ -990,10 +1094,15 @@ sub submit()
         return
     end if
     m.errorKey = ""
+    holdAndSend()
+end sub
+
+' Sends the password, or the step's code, with the phone's code held.
+sub holdAndSend()
     m.passwordHold = true
     m.codeTimer.control = "stop"
     if m.codeHandle <> invalid and m.codeKind = "poll"
-        ' The password goes once that poll answers, unless it collected an
+        ' It goes once that poll answers, unless it collected an
         ' approval (onCodePolled).
         m.passwordPending = true
         refresh()
@@ -1004,8 +1113,23 @@ end sub
 
 sub sendPassword()
     m.passwordPending = false
+    if m.stage = "twoStep"
+        send("onStepAnswered")
+        api.session.secondFactor(m.step.method, onboarding.twoStep.entry(m.step.method, m.step.code), m.request)
+    else
+        ' Asked at each sign-in: the server may have been updated since the
+        ' last, and one that does not know the member refuses it.
+        send("onSecondFactorAsked")
+        api.session.secondFactorCapability(m.request)
+    end if
+    refresh()
+end sub
+
+sub onSecondFactorAsked(event as Object)
+    result = takeResult(event)
+    if result = invalid then return
     send("onSignedIn")
-    api.session.signIn(m.username.Trim(), m.password, m.request)
+    api.session.signIn(m.username.Trim(), m.password, m.request, api.auth.server.takesSecondFactor(result))
     refresh()
 end sub
 
@@ -1019,8 +1143,12 @@ sub onSignedIn(event as Object)
         finishPushed()
         return
     end if
-    m.passwordHold = false
-    if m.codeLoop and not onboarding.deviceCode.isTerminal(m.codeStatus) then scheduleCode(0)
+    releaseHold()
+    methods = onboarding.twoStep.methods(result)
+    if methods.Count() > 0
+        enterStep(methods)
+        return
+    end if
     key = onboarding.signin.errorKey(result)
     if key = "signIn.error.invalid" then m.password = ""
     ' Focus goes back to the password after any failure, as on tvOS.
@@ -1039,11 +1167,103 @@ end sub
 
 sub stopRequest()
     dropRequest()
-    if m.passwordHold
-        m.passwordHold = false
-        if m.codeLoop and not onboarding.deviceCode.isTerminal(m.codeStatus) then scheduleCode(0)
-    end if
+    if m.passwordHold then releaseHold()
     refresh()
+end sub
+
+' The phone's code polls again.
+sub releaseHold()
+    m.passwordHold = false
+    if m.codeLoop and not onboarding.deviceCode.isTerminal(m.codeStatus) then scheduleCode(0)
+end sub
+
+' ---- The code after a password (two-step sign-in)
+
+' The server took the password, which is not needed again.
+sub enterStep(methods as Object)
+    m.password = ""
+    m.revealed = false
+    m.step = { methods: methods, method: methods[0], code: "", error: "" }
+    enterStage("twoStep")
+end sub
+
+' Forgets the step, here and in the session, whose late answer then signs
+' nobody in.
+sub dropStep()
+    if m.step = invalid then return
+    m.step = invalid
+    api.session.secondFactorCancel(api.newHandle(m.top.owner))
+end sub
+
+sub leaveStep(key = "" as String)
+    dropStep()
+    returnToPassword()
+    if key <> "" then showError(key)
+end sub
+
+sub switchMethod()
+    m.step.method = onboarding.twoStep.otherMethod(m.step.methods, m.step.method)
+    m.step.code = ""
+    m.step.error = ""
+    enterStage("twoStep")
+    highlightControl(m.stepCode)
+end sub
+
+sub openStepKeyboard()
+    if m.step.method = onboarding.twoStep.TOTP
+        ' Room for the space some apps show, and voice entry says.
+        config = { title: i18n.text("signIn.twoStep.totp.label"), domain: "numeric", maxLength: onboarding.twoStep.TOTP_LENGTH + 5 }
+    else
+        config = { title: i18n.text("signIn.twoStep.recovery.label"), domain: "generic", maxLength: 64 }
+    end if
+    config.Append({ text: m.step.code, hint: "", secure: false, revealable: false })
+    m.panel = openKeyboard(m.panel, config)
+end sub
+
+sub submitStep()
+    if onboarding.twoStep.entry(m.step.method, m.step.code) = ""
+        showStepError(i18n.text(onboarding.twoStep.missingKey(m.step.method)))
+        highlightControl(m.stepCode)
+        return
+    end if
+    m.step.error = ""
+    holdAndSend()
+end sub
+
+sub onStepAnswered(event as Object)
+    result = takeResult(event)
+    if result = invalid then return
+    if result.ok
+        m.step = invalid
+        finishPushed()
+        return
+    end if
+    releaseHold()
+    failure = onboarding.twoStep.failure(result, m.step.method, m.step.methods)
+    if failure.ends
+        leaveStep(failure.key)
+        return
+    end if
+    if failure.wrong
+        m.step.code = ""
+        highlightControl(m.stepCode)
+    end if
+    if failure.key <> ""
+        showStepError(i18n.text(failure.key))
+        return
+    end if
+    clock = CreateObject("roDateTime")
+    time = onboarding.twoStep.retryTime(failure.retryAfter, clock.AsSeconds(), CreateObject("roDeviceInfo").GetClockFormat() = "24h", i18n.table())
+    line = i18n.text("signIn.twoStep.tooManyLater")
+    if time <> "" then line = i18n.text("signIn.twoStep.tooMany", { time: time })
+    if failure.mayUseRecovery then line = line + " " + i18n.text("signIn.twoStep.recovery.mayWork")
+    showStepError(line)
+end sub
+
+sub showStepError(line as String)
+    m.step.error = line
+    refresh()
+    speak(line)
 end sub
 
 ' ---- The code (tvOS's QRLoginViewModel)

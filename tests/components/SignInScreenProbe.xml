@@ -15,6 +15,13 @@
         <!-- probeSignIn({ username, password }): Sign in pressed with them
              typed. -->
         <function name="probeSignIn" />
+        <!-- probeStep(): the code step, { stage, method, code, error, other,
+             phone, checking, username, password, focused }. -->
+        <function name="probeStep" />
+        <!-- probePress(id): OK on the control with that ID. -->
+        <function name="probePress" />
+        <!-- probeType(text): the open keyboard closed with text typed. -->
+        <function name="probeType" />
         <!-- probeCode(): { status, stage, link }: the code's state, the
              screen's stage, and the QR code's link. -->
         <function name="probeCode" />

@@ -1,0 +1,185 @@
+namespace tests
+
+    ' The code step on the sign-in screen (components/screens/setup/
+    ' SignInScreen), after a password the server took.
+    @suite("sign-in code step")
+    class SignInTwoStepTests extends rooibos.BaseTestSuite
+
+        protected override sub afterEach()
+            tests.scene.reset()
+            for each child in m.top.getChildren(-1, 0)
+                if Right(child.subtype(), 5) = "Probe" then m.top.removeChild(child)
+            end for
+        end sub
+
+        ' The form on a server that also offers a phone's code when phone.
+        function open(phone = true as Boolean) as Object
+            tests.scene.reset()
+            theme.install()
+            m.top.callFunc("sceneSession", { status: "signed_out", origin: "https://media.example.com", originStatus: "verified" })
+            screen = CreateObject("roSGNode", "SignInScreenProbe")
+            m.top.appendChild(screen)
+            screen.callFunc("probeGuide")
+            screen.entry = { id: "e1", route: nav.route.SIGN_IN, params: {} }
+            screen.owner = "screen.1"
+            screen.callFunc("probeProviders", { server: "media.example.com", state: "ready", code: phone })
+            return screen
+        end function
+
+        ' Sign in pressed, and the capability read answered.
+        function login(screen as Object, takes = true as Boolean) as Object
+            screen.callFunc("probeSignIn", { username: "laura", password: "pw" })
+            tests.scene.deliver(tests.scene.last(api.auth.server.SECOND_FACTOR_CAPABILITY_PATH).handle, { ok: true, status: 200, body: { sign_in: takes } }, "ok")
+            return tests.scene.sent().Peek()
+        end function
+
+        function atStep(methods = ["totp", "recovery_code"] as Object, phone = true as Boolean) as Object
+            screen = m.open(phone)
+            m.refuse(m.login(screen), 403, "second_factor_required", "http", { methods: methods })
+            return screen
+        end function
+
+        sub refuse(entry as Object, status as Integer, problemType as Dynamic, kind = "http" as String, body = invalid as Dynamic, retryAfter = invalid as Dynamic)
+            tests.scene.deliver(entry.handle, { requestId: "r1", ok: false, status: status, headers: {}, body: body, error: { kind: kind, status: status, problemType: problemType, retryAfterSeconds: retryAfter } }, "error")
+        end sub
+
+        ' Types code on the open step and presses Continue.
+        function submitCode(screen as Object, code as String) as Object
+            screen.callFunc("probePress", "stepCode")
+            screen.callFunc("probeType", code)
+            screen.callFunc("probePress", "stepSubmit")
+            return tests.scene.sent().Peek()
+        end function
+
+        function step(screen as Object) as Object
+            return screen.callFunc("probeStep")
+        end function
+
+        @describe("before the step")
+
+        @it("signs in without the member when the server does not know it or does not answer")
+        sub _()
+            screen = m.open()
+            m.assertFalse(m.login(screen, false).request.secondFactor)
+            for each status in [404, 503]
+                screen = m.open()
+                screen.callFunc("probeSignIn", { username: "laura", password: "pw" })
+                tests.scene.refuse(tests.scene.last(api.auth.server.SECOND_FACTOR_CAPABILITY_PATH), status)
+                sent = tests.scene.sent().Peek().request
+                m.assertEqual([sent.session, sent.secondFactor], ["signIn", false])
+            end for
+            screen = m.open()
+            screen.callFunc("probeSignIn", { username: "laura", password: "pw" })
+            tests.scene.fail(tests.scene.last(api.auth.server.SECOND_FACTOR_CAPABILITY_PATH))
+            m.assertEqual(tests.scene.sent().Peek().request.secondFactor, false)
+        end sub
+
+        @it("stays on the form when the account needs a step this app does not know")
+        sub _()
+            screen = m.atStep([])
+            m.assertEqual([m.step(screen).stage, m.step(screen).formError], ["password", i18n.text("signIn.twoStep.noMethod")])
+        end sub
+
+        @describe("the step")
+
+        @it("opens on the app's code, forgets the password, and keeps the phone a press away")
+        sub _()
+            screen = m.atStep()
+            shown = m.step(screen)
+            m.assertEqual([shown.stage, shown.method, shown.focused], ["twoStep", "totp", "stepCode"])
+            m.assertEqual([shown.password, shown.username], ["", "laura"])
+            m.assertTrue(shown.other and shown.phone)
+            said = screen.callFunc("probeSaid").Peek().text
+            m.assertTrue(said.Instr(i18n.text("signIn.twoStep.title")) >= 0)
+            m.assertTrue(said.Instr(i18n.text("signIn.twoStep.totp.label")) >= 0)
+            ' Down, down: Use your phone instead.
+            screen.callFunc("probeKey", "down")
+            screen.callFunc("probeKey", "down")
+            m.assertEqual(m.step(screen).focused, "stepPhone")
+            screen.callFunc("probeKey", "OK")
+            m.assertEqual(m.step(screen).stage, "code")
+        end sub
+
+        @it("offers neither a phone nor another method the server lacks")
+        sub _()
+            shown = m.step(m.atStep(["totp"], false))
+            m.assertFalse(shown.other or shown.phone)
+        end sub
+
+        @it("sends a code once, whatever is pressed while it is checked")
+        sub _()
+            screen = m.atStep()
+            sent = m.submitCode(screen, "123 456")
+            m.assertEqual([sent.request.session, sent.request.method, sent.request.code], ["secondFactor", "totp", "123456"])
+            m.assertTrue(m.step(screen).checking)
+            count = tests.scene.sent().Count()
+            for each key in ["OK", "down", "back"]
+                m.assertTrue(screen.callFunc("probeKey", key))
+            end for
+            m.assertEqual(tests.scene.sent().Count(), count)
+            m.assertEqual(m.step(screen).stage, "twoStep")
+        end sub
+
+        @it("sends nothing that cannot be a code")
+        sub _()
+            screen = m.atStep()
+            count = tests.scene.sent().Count()
+            m.submitCode(screen, "12345")
+            m.assertEqual(tests.scene.sent().Count(), count)
+            m.assertEqual([m.step(screen).stepError, m.step(screen).focused], [i18n.text("signIn.twoStep.totp.format"), "stepCode"])
+        end sub
+
+        @it("stays with an empty field after a wrong code, and with the code after no answer")
+        sub _()
+            screen = m.atStep()
+            screen.callFunc("probeSaid")
+            m.refuse(m.submitCode(screen, "123456"), 422, "validation_failed")
+            shown = m.step(screen)
+            m.assertEqual([shown.stage, shown.code, shown.focused], ["twoStep", "", "stepCode"])
+            m.assertEqual(shown.stepError, i18n.text("signIn.twoStep.totp.wrong"))
+            m.assertEqual(screen.callFunc("probeSaid").Peek().text, shown.stepError)
+            m.refuse(m.submitCode(screen, "654321"), 0, invalid, "network")
+            shown = m.step(screen)
+            m.assertEqual([shown.stage, shown.code, shown.focused], ["twoStep", "654321", "stepSubmit"])
+            m.assertEqual(shown.stepError, i18n.text("signIn.twoStep.unreachable"))
+        end sub
+
+        @it("goes back to the password, keeping the username, when the challenge is spent")
+        sub _()
+            screen = m.atStep()
+            m.refuse(m.submitCode(screen, "123456"), 401, "challenge_invalid")
+            shown = m.step(screen)
+            m.assertEqual([shown.stage, shown.username, shown.password, shown.focused], ["password", "laura", "", "password"])
+            m.assertEqual(shown.formError, i18n.text("signIn.twoStep.startAgain"))
+        end sub
+
+        @it("says when to try again, and that a recovery code may still work")
+        sub _()
+            screen = m.atStep()
+            m.refuse(m.submitCode(screen, "123456"), 429, "rate_limited")
+            m.assertEqual(m.step(screen).stepError, i18n.text("signIn.twoStep.tooManyLater") + " " + i18n.text("signIn.twoStep.recovery.mayWork"))
+            m.refuse(m.submitCode(screen, "123456"), 429, "rate_limited", "http", invalid, 300)
+            m.assertNotEqual(m.step(screen).stepError.Instr(":"), -1)
+            screen.callFunc("probePress", "stepOther")
+            m.assertEqual([m.step(screen).method, m.step(screen).stepError], ["recovery_code", ""])
+            sent = m.submitCode(screen, " AbCd-1234 ")
+            m.assertEqual([sent.request.method, sent.request.code], ["recovery_code", "AbCd-1234"])
+        end sub
+
+        @describe("leaving")
+
+        @it("ends the step in the session on Back and when the screen goes")
+        sub _()
+            screen = m.atStep()
+            m.assertTrue(screen.callFunc("probeKey", "back"))
+            m.assertEqual(tests.scene.sent().Peek().request.session, "secondFactorCancel")
+            m.assertEqual([m.step(screen).stage, m.step(screen).username], ["password", "laura"])
+
+            screen = m.atStep(["totp"], false)
+            screen.callFunc("onRelease")
+            m.assertEqual(tests.scene.sent().Peek().request.session, "secondFactorCancel")
+        end sub
+
+    end class
+
+end namespace

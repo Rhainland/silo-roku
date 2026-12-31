@@ -589,6 +589,7 @@ namespace tests
             m.cover(screen, false)
 
             screen.callFunc("probeSignIn", { username: "viewer", password: "secret" })
+            tests.scene.refuse(tests.scene.last(api.auth.server.SECOND_FACTOR_CAPABILITY_PATH), 404)
             sent = tests.scene.sent()
             login = sent[sent.Count() - 1]
             m.assertEqual(login.request.session, "signIn")
