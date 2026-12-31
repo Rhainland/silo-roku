@@ -1,5 +1,6 @@
-import "pkg:/source/calendar/page.bs"
+import "pkg:/source/api/problem.bs"
 import "pkg:/source/onboarding/signin.bs"
+import "pkg:/source/tv/time.bs"
 import "pkg:/source/util/values.bs"
 
 ' The code step of a password sign-in (spec section 7.2), for an account with
@@ -33,10 +34,7 @@ namespace onboarding.twoStep
     function entry(method as String, typed as String) as String
         if method <> TOTP then return typed.Trim()
         digits = typed.Replace(" ", "")
-        if Len(digits) <> TOTP_LENGTH then return ""
-        for i = 1 to Len(digits)
-            if Instr(1, "0123456789", Mid(digits, i, 1)) = 0 then return ""
-        end for
+        if Len(digits) <> TOTP_LENGTH or not api.problem.isDigits(digits) then return ""
         return digits
     end function
 
@@ -80,9 +78,6 @@ namespace onboarding.twoStep
     ' to the minute so it is never too early, or "" when it is not known.
     function retryTime(retryAfter as Dynamic, now as Integer, clock24 as Boolean, strings as Object) as String
         if not util.isNumber(retryAfter) or retryAfter <= 0 or retryAfter > MAX_WAIT_SECONDS then return ""
-        instant = now + Int(retryAfter) + 59
-        local = instant + calendarPage.localOffset(instant)
-        minuteOfDay = (local mod 86400) \ 60
-        return calendarPage.clockText(minuteOfDay \ 60, minuteOfDay mod 60, clock24, strings)
+        return tv.time.clockText({ kind: "device" }, now + Int(retryAfter) + 59, clock24, strings)
     end function
 end namespace

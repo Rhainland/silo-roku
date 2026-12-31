@@ -24,7 +24,7 @@ const DISABLED_OPACITY = 0.45
 const CODE_BODY_GAP = 26
 const HINT_GAP = 24
 const CODE_BUTTONS_GAP = 48
-' Room for the code row: the card starts 1100 px from the column, less a gap
+' Room for a row (fitRow): the card starts 1100 px from the column, less a gap
 ' and the focused button's scale.
 const CODE_ROW_MAX = 1040
 const FIELD_GAP = 20
@@ -588,9 +588,9 @@ sub refreshCode()
     layoutCard()
 end sub
 
-' The buttons under the code's lead, in tvOS's size while they fit beside the
-' card (it starts 1100 px from the column's edge), else in the compact size, so
-' a focused Change server never reaches the card.
+' A row of buttons, under the code's lead or in the code step, in tvOS's size
+' while it fits beside the card (which starts 1100 px from the column's edge),
+' else in the compact size, so a focused button never reaches the card.
 sub fitRow(controls as Object)
     compact = false
     width = fitRowAs(controls, "marquee")
@@ -1165,10 +1165,10 @@ sub holdAndSend()
         refresh()
         return
     end if
-    sendPassword()
+    sendSignIn()
 end sub
 
-sub sendPassword()
+sub sendSignIn()
     if m.stage = "twoStep"
         m.passwordPending = false
         send("onStepAnswered")
@@ -1513,7 +1513,7 @@ sub onCodePolled(event as Object)
         return
     end if
     if m.passwordPending
-        sendPassword()
+        sendSignIn()
         return
     end if
     if m.restartPending

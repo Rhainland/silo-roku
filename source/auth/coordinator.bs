@@ -1064,10 +1064,12 @@ namespace api.auth.coordinator
         return originSettled(state, op.origin, api.auth.server.checkInfo(result, op.origin, state.allowUnconfirmedOrigin))
     end function
 
-    ' A login never refreshes or retries: its 401 is a wrong username or
-    ' password (api.auth.problems INVALID_CREDENTIALS), and any other failure is
-    ' answered as it is. A login the session ended under (a companion
-    ' sign-in installed first, or the server changed) answers
+    ' A login's answer, or its second step's (secondFactor). Neither refreshes
+    ' nor retries: a login's 401 is a wrong username or password
+    ' (api.auth.problems INVALID_CREDENTIALS), a code's 401 a challenge that
+    ' ended, and any other failure is answered as it is. A login the session
+    ' ended under (a companion sign-in installed first, or the server
+    ' changed), or a code whose step the viewer left, answers
     ' identity_changed, and its tokens are dropped.
     function loggedIn(state as Object, request as Object, op as Object, result as Object, now as Integer) as Object
         challenge = challenged(state, op, result)
@@ -1081,8 +1083,8 @@ namespace api.auth.coordinator
         if tokens <> invalid and util.isObject(result.body.user) then user = result.body.user
         if user = invalid or not nonEmpty(user.id) then return [reply(withoutBody(api.response.failure(request, "parse")))]
         if not fitsLogin(state, state.saved.origin, user, tokens, now) then return [reply(api.response.failure(request, "limit_reached"))]
+        ' Ends the second step too (endSession).
         decisions = installAccount(state, user, tokens, now)
-        state.secondFactor = invalid
         if util.text(op.method) = "recovery_code"
             state.recoveryCodesUsed += 1
             state.recoveryEpoch = state.epoch

@@ -15,8 +15,8 @@
         <!-- probeSignIn({ username, password }): Sign in pressed with them
              typed. -->
         <function name="probeSignIn" />
-        <!-- probeStep(): the code step, { stage, method, code, error, other,
-             phone, checking, username, password, focused }. -->
+        <!-- probeStep(): the code step, { stage, method, code, stepError,
+             formError, other, phone, checking, username, password, focused }. -->
         <function name="probeStep" />
         <!-- probeTwoStepTimer(): the wait for the two-step sign-in read is
              over. -->

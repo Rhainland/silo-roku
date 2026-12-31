@@ -88,8 +88,7 @@ namespace onboarding.signin
             account_required: "signIn.error.accountRequired",
             rate_limited: "signIn.error.rateLimited",
             second_factor_required: "signIn.twoStep.noMethod",
-            second_factor_unavailable: "error.second_factor_unavailable",
-            challenge_invalid: "signIn.twoStep.startAgain"
+            second_factor_unavailable: "error.second_factor_unavailable"
         }
     end function
 
