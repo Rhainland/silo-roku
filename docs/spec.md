@@ -2405,7 +2405,8 @@ timeline), keeping Roku's caption modes in the Subtitles menu (criterion
   Only the series' next episode, or a shuffle's pick, autoplays, as on
   Android TV and in the Apple apps. The countdown is the runtime left, its
   ring counting from the prompt window: it stops while paused, and the pick
-  starts as it reaches the end. A seek the viewer makes while it shows, spoken or from a phone
+  starts as it reaches the end. A seek to the end starts the pick once the
+  seek lands or the video ends. A seek the viewer makes while it shows, spoken or from a phone
   (the remote's keys are the panel's), is Keep Watching first, so no
   countdown, over skipped credits included, starts the next item after it;
   after the end such a seek plays the title again from there. The video's
@@ -2432,7 +2433,9 @@ timeline), keeping Roku's caption modes in the Subtitles menu (criterion
   leaves the player); a restart short of the prompt
   window counts down at the real end, even with the window at 0, unless
   the viewer had turned the countdown off before the source stopped (as on
-  tvOS after Silo-Server/silo-apple#765).
+  tvOS after Silo-Server/silo-apple#765). A video that
+  finishes before it plays from a seek's target counts as stopped at that
+  target, whatever position Roku reports.
   Play/Pause is Play Next Up.
   Auto-play needs the profile's `playback.auto_play_next`, Roku's autoplay
   setting, and the panel's toggle, which writes `playback.auto_play_next`
