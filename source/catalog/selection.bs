@@ -308,6 +308,18 @@ namespace catalog.selection
         end if
         signature = watch.effective_subtitle_track_signature
         if not util.isObject(signature) then return catalog.pickers.AUTO
+        if playback.options.isUnnamed(signature)
+            entries = []
+            for each track in tracks
+                entries.Push(subtitleEntry(track))
+            end for
+            found = playback.options.untaggedMatch(playback.tracks.showableRows(entries), signature)
+            ' Without its label the track is only like the one chosen: Auto
+            ' plays it, and can still change with the version or give it up.
+            label = playback.options.labelKey(signature.label)
+            if found = invalid or label = "" or playback.options.labelKey(found.label) <> label then return catalog.pickers.AUTO
+            return found.ordinal
+        end if
         return bestSignatureMatch(signature, playback.tracks.showableRows(tracks))
     end function
 
