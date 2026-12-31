@@ -4,7 +4,8 @@
 <component name="LaunchProbe" extends="Group">
     <interface>
         <!-- probeScreen({ route, ready, prompting, phase }): the screen on
-             top, checked as when it becomes ready or takes keys. -->
+             top, checked as when it becomes ready or takes keys, which then
+             moves the focus into itself. -->
         <function name="probeScreen" />
         <!-- probeSession(session): a session from ApiTask. -->
         <function name="probeSession" />
@@ -12,15 +13,19 @@
         <function name="probeLink" />
         <!-- probeClose(): OK on the open dialog's first button. -->
         <function name="probeClose" />
-        <!-- probeTitle(): the open dialog's title, or "". -->
-        <function name="probeTitle" />
+        <!-- probeTurn(): the render thread's next turn. -->
+        <function name="probeTurn" />
+        <!-- probeDialog(): { title, focused } of the open dialog. -->
+        <function name="probeDialog" />
         <!-- The scene's dialog. -->
         <field id="dialog" type="node" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/AppSceneLaunch.bs" />
     <script type="text/brighterscript" uri="pkg:/components/tests/LaunchProbe.bs" />
+    <script type="text/brighterscript" uri="pkg:/components/tests/launchDialog.bs" />
     <children>
         <Timer id="launchTimer" repeat="true" />
+        <Timer id="recoveryTimer" repeat="false" />
         <Screen id="page" />
     </children>
 </component>

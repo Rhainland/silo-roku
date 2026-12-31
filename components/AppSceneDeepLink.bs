@@ -209,6 +209,8 @@ sub deepLinkClose()
     if m.companion.finishing then companionComplete()
     ' "Open {name} automatically?" stays unanswered (AppSceneLaunch.bs).
     launchCloseOffer(invalid)
+    ' The used recovery code's notice shows again after the player.
+    recoveryNoticeClose()
     if m.top.dialog <> invalid then m.top.dialog.close = true
     top = nav.stack.topEntry(m.navStack)
     if top = invalid then return

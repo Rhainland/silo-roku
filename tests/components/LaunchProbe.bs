@@ -11,7 +11,7 @@ sub init()
     m.navStack = { entries: [] }
     m.navScreens = {}
     launchInit()
-    m.launchTimer.control = "stop"
+    launchDialogInit()
 end sub
 
 sub probeScreen(args as Object)
@@ -21,6 +21,8 @@ sub probeScreen(args as Object)
     m.navStack = { entries: [{ id: "e1", route: args.route, params: {} }] }
     m.navScreens = { e1: page }
     launchOfferCheck()
+    ' As a screen does once it has said it takes keys.
+    page.setFocus(true)
 end sub
 
 sub probeSession(session as Object)
@@ -32,15 +34,6 @@ sub probeLink(stage as String)
     m.deepLink.stage = stage
     launchOfferCheck()
 end sub
-
-sub probeClose()
-    m.top.dialog.buttonSelected = 0
-end sub
-
-function probeTitle(_args = invalid as Dynamic) as String
-    if m.top.dialog = invalid then return ""
-    return m.top.dialog.title
-end function
 
 ' What AppScene's other parts give this one.
 

@@ -178,6 +178,9 @@
         <!-- Profile at launch's tick: a timed choice's use, and the
              device's sleeps with Silo open (AppSceneLaunch.bs). -->
         <Timer id="launchTimer" repeat="true" />
+        <!-- The used recovery code's notice, a turn after the screen under
+             it takes keys (AppSceneLaunch.bs). -->
+        <Timer id="recoveryTimer" repeat="false" duration="0.01" />
         <!-- The events connection's next try, and the poll that stands in
              for it (AppSceneEvents.bs). -->
         <Timer id="eventsTimer" repeat="false" />
