@@ -214,17 +214,19 @@ namespace api.auth.coordinator
     '       invalid | { id, name, hasPin, isChild, avatarUrl } } }
     ' reason says why the last session ended. recoveryCodesUsed numbers
     ' the sign-in with a recovery code that began this session, among the
-    ' run's, for AppScene to tell the viewer about once; 0 for any other. deviceId is the signed-in pairing or installation ID
-    ' (X-Silo-Device-Id), which the SiloControl receiver advertises. verification names the open
-    ' profile whose token the server refused: it needs its PIN again, and
-    ' until then no profile shows as open, so the app returns to the profile
-    ' step (spec section 7.3). originStatus is the configured origin's check;
-    ' originProblem says why it was refused. serverName is the configured
-    ' server's name, "" until known; servers lists it (current) and the saved
-    ' servers, most recently used first, name the viewer's label or else the
-    ' server's own ("" for one not yet known), accounts how many accounts
-    ' are saved on it. accounts lists the saved accounts, the active one
-    ' (accountId, "" for none) first, each with its profiles as last listed
+    ' run's, for AppScene to tell the viewer about once; 0 for any other.
+    ' deviceId is the signed-in pairing or installation ID
+    ' (X-Silo-Device-Id), which the SiloControl receiver advertises.
+    ' verification names the open profile whose token the server refused: it
+    ' needs its PIN again, and until then no profile shows as open, so the
+    ' app returns to the profile step (spec section 7.3). originStatus is the
+    ' configured origin's check; originProblem says why it was refused.
+    ' serverName is the configured server's name, "" until known; servers
+    ' lists it (current) and the saved servers, most recently used first, name
+    ' the viewer's label or else the server's own ("" for one not yet known),
+    ' accounts how many accounts are saved on it. accounts lists the saved
+    ' accounts, the active one (accountId, "" for none) first, each with its
+    ' profiles as last listed
     ' (accountsView); username is the active account's, accountScope the
     ' key part of its local data (accountScope), and maxProfiles how many
     ' profiles it may have, as its profile list last said, kept with that

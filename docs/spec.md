@@ -703,16 +703,20 @@ their existing HD/FHD assets.
     line; then Continue and, when the account has both, a switch between the
     two; then Use your phone instead and Back to sign-in. Back does the same
     as Back to sign-in, also while a code is checked, when nothing else acts:
-    its late answer signs nobody in. A wrong code clears the field and stays; one that
-    could not be checked stays with the code kept, to try again; a step the
-    server ended returns to the password form with the username kept and
-    "Enter your password again."; so does a code the server took for a
-    session this Roku could not keep, with the password's own message. After
-    a sign-in with a recovery code, a dialog says once that the code is used
-    up, over the first screen that takes keys ("Who's watching?" included)
-    with no deep link under way, and before "Open {name} automatically?". It
-    belongs to that session, and goes unsaid once the account, the server,
-    or the session changes.
+    its late answer signs nobody in. An answer the app had already received
+    when Back is processed still signs in. A wrong code clears the field and
+    stays; one that could not be checked stays with the code kept, to try
+    again, and focus on Continue; a step the server ended returns to the
+    password form with the username kept and "Enter your password again."; so
+    does a code the server took for a session this Roku could not keep, with
+    the password's own message. After a sign-in with a recovery code, a
+    dialog says once that the code is used up, over the first screen that
+    takes keys ("Who's watching?" included) with no deep link under way, and
+    before "Open {name} automatically?". After a deep link that played, that
+    is the screen under the player once it closes; a deep link that closes
+    the dialog before the viewer does leaves it to show again. It belongs to
+    that session, and goes unsaid once the account, the server, or the
+    session changes.
 - **Server not ready.** When `GET /api/v2/system/setup` reports
   `needs_setup`, sign-in becomes tvOS's message screen: the server card with
   a "SETUP NEEDED" badge in the warning colour, "This server isn't ready",
