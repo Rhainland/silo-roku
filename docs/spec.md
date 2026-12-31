@@ -697,6 +697,16 @@ their existing HD/FHD assets.
     the card, so a focused Change server stays clear of it (a Roku fit
     adjustment: tvOS cuts the labels off instead).
   - A failure shows "Incorrect username or password." (tvOS's wording).
+  - Second step (an account with two-step sign-in on, after its password was
+    right): "Two-step sign-in"; what to enter; one field, a 6-digit code from
+    the authenticator app (numeric keyboard) or a recovery code; the error
+    line; then Continue and, when the account has both, a switch between the
+    two; then Use your phone instead and Back to sign-in. Back does the same
+    as Back to sign-in. A wrong code clears the field and stays; one that
+    could not be checked stays with the code kept, to try again; a step the
+    server ended returns to the password form with the username kept and
+    "Enter your password again.". After a sign-in with a recovery code, a
+    dialog over the first screen says once that the code is used up.
 - **Server not ready.** When `GET /api/v2/system/setup` reports
   `needs_setup`, sign-in becomes tvOS's message screen: the server card with
   a "SETUP NEEDED" badge in the warning colour, "This server isn't ready",
@@ -4151,7 +4161,19 @@ including an older server's 404, goes on:
    not allow: the client explains that the server administrator must enable
    password sign-in, and stops there.
 2. The username and password are entered with the Roku voice keyboard and
-   posted to `POST /api/v2/auth/login`.
+   posted to `POST /api/v2/auth/login`. `GET
+   /api/v2/auth/second-factor/capability` is read just before; only when its
+   `sign_in` is true does the login carry `second_factor: true`. An older
+   server's 404, or no answer within 3 seconds, leaves the member out and
+   the sign-in as it was. A login answered 403 `second_factor_required`
+   opens the second step with the methods it lists that Roku can use (`totp`
+   and `recovery_code`), or says that none can be used here.
+   `POST /api/v2/auth/login/second-factor` then takes the challenge and a
+   code, and answers with a session as a login does: 422 is a wrong code, 401
+   a challenge that ended (never a refresh or a sign-out), 429 waits for
+   `Retry-After`. The challenge stays in the ApiTask's memory, is never
+   logged or stored, and leaving the step drops it, so a late answer signs
+   nobody in. A code is never sent twice without a press.
 3. Access and refresh tokens are written to an app-specific registry section
    only after sign-in succeeds.
 4. `GET /api/v2/account/me` validates a restored session.
