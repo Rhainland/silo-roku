@@ -22,14 +22,43 @@ namespace tests
             screen.callFunc("probeGuide")
             screen.entry = { id: "e1", route: nav.route.SIGN_IN, params: {} }
             screen.owner = "screen.1"
-            screen.callFunc("probeProviders", { server: "media.example.com", state: "ready", code: phone })
+            screen.callFunc("onShow", { first: true })
+            m.accept(tests.scene.last(api.auth.server.SETUP_PATH), { needs_setup: false })
+            m.accept(tests.scene.last(api.auth.server.PROVIDERS_PATH), { password_login: true, items: [] })
+            m.accept(m.lastSession("deviceCapability"), { offered: phone })
             return screen
         end function
 
-        ' Sign in pressed, and the capability read answered.
-        function login(screen as Object, takes = true as Boolean) as Object
+        sub accept(entry as Object, body as Object)
+            tests.scene.deliver(entry.handle, { ok: true, status: 200, body: body }, "ok")
+        end sub
+
+        function lastSession(session as String) as Dynamic
+            entries = tests.scene.operations(session)
+            if entries.Count() = 0 then return invalid
+            return entries.Peek()
+        end function
+
+        sub press(screen as Object)
             screen.callFunc("probeSignIn", { username: "laura", password: "pw" })
-            tests.scene.deliver(tests.scene.last(api.auth.server.SECOND_FACTOR_CAPABILITY_PATH).handle, { ok: true, status: 200, body: { sign_in: takes } }, "ok")
+        end sub
+
+        ' The capability read's answer: takes, or an HTTP status, 0 for none.
+        sub capability(answer as Dynamic)
+            read = tests.scene.last(api.auth.server.SECOND_FACTOR_CAPABILITY_PATH)
+            if util.isBoolean(answer)
+                m.accept(read, { sign_in: answer })
+            else if answer = 0
+                tests.scene.fail(read)
+            else
+                tests.scene.refuse(read, answer)
+            end if
+        end sub
+
+        ' Sign in pressed while the capability is read, and the read answered.
+        function login(screen as Object, takes = true as Boolean) as Object
+            m.press(screen)
+            m.capability(takes)
             return tests.scene.sent().Peek()
         end function
 
@@ -61,17 +90,71 @@ namespace tests
         sub _()
             screen = m.open()
             m.assertFalse(m.login(screen, false).request.secondFactor)
-            for each status in [404, 503]
+            for each status in [404, 503, 0]
                 screen = m.open()
-                screen.callFunc("probeSignIn", { username: "laura", password: "pw" })
-                tests.scene.refuse(tests.scene.last(api.auth.server.SECOND_FACTOR_CAPABILITY_PATH), status)
+                m.press(screen)
+                m.capability(status)
                 sent = tests.scene.sent().Peek().request
                 m.assertEqual([sent.session, sent.secondFactor], ["signIn", false])
             end for
+        end sub
+
+        @it("reads the capability with the providers, and signs in at once with the answer it kept")
+        sub _()
             screen = m.open()
-            screen.callFunc("probeSignIn", { username: "laura", password: "pw" })
-            tests.scene.fail(tests.scene.last(api.auth.server.SECOND_FACTOR_CAPABILITY_PATH))
-            m.assertEqual(tests.scene.sent().Peek().request.secondFactor, false)
+            read = tests.scene.last(api.auth.server.SECOND_FACTOR_CAPABILITY_PATH)
+            m.assertNotInvalid(read)
+            if read = invalid then return
+            m.capability(true)
+            m.press(screen)
+            sent = m.lastSession("signIn")
+            m.assertNotInvalid(sent)
+            if sent = invalid then return
+            m.assertTrue(sent.request.secondFactor)
+        end sub
+
+        @it("waits a moment for a slow capability read, then signs in without it")
+        sub _()
+            screen = m.open()
+            m.press(screen)
+            m.assertInvalid(m.lastSession("signIn"))
+            m.assertTrue(screen.findNode("signIn").busy)
+            timer = screen.findNode("twoStepTimer")
+            m.assertNotInvalid(timer)
+            if timer = invalid then return
+            m.assertEqual([timer.control, timer.duration], ["start", 1])
+            screen.callFunc("probeTwoStepTimer")
+            m.assertFalse(m.lastSession("signIn").request.secondFactor)
+        end sub
+
+        @it("asks again before it says passwords are off, when it never learned whether the server takes a code")
+        sub _()
+            for each answer in [true, false, 0]
+                screen = m.open()
+                m.press(screen)
+                m.capability(503)
+                m.refuse(m.lastSession("signIn"), 403, "local_login_disabled")
+                m.assertEqual(m.step(screen).formError, "")
+                m.capability(answer)
+                sent = tests.scene.operations("signIn")
+                if util.isBoolean(answer) and answer
+                    m.assertEqual([sent.Count(), sent.Peek().request.secondFactor, sent.Peek().request.password], [2, true, "pw"])
+                    m.refuse(sent.Peek(), 403, "local_login_disabled")
+                    m.assertEqual(tests.scene.operations("signIn").Count(), 2)
+                    m.assertEqual(m.step(screen).formError, i18n.text("signIn.error.passwordOff"))
+                else
+                    key = "signIn.error.network"
+                    if util.isBoolean(answer) then key = "signIn.error.passwordOff"
+                    m.assertEqual([sent.Count(), m.step(screen).formError], [1, i18n.text(key)])
+                end if
+            end for
+        end sub
+
+        @it("takes a server's word that passwords are off when it said it takes no code")
+        sub _()
+            screen = m.open()
+            m.refuse(m.login(screen, false), 403, "local_login_disabled")
+            m.assertEqual(m.step(screen).formError, i18n.text("signIn.error.passwordOff"))
         end sub
 
         @it("stays on the form when the account needs a step this app does not know")
@@ -106,18 +189,29 @@ namespace tests
             m.assertFalse(shown.other or shown.phone)
         end sub
 
-        @it("sends a code once, whatever is pressed while it is checked")
+        @it("sends a code once, whatever but Back is pressed while it is checked")
         sub _()
             screen = m.atStep()
             sent = m.submitCode(screen, "123 456")
             m.assertEqual([sent.request.session, sent.request.method, sent.request.code], ["secondFactor", "totp", "123456"])
             m.assertTrue(m.step(screen).checking)
             count = tests.scene.sent().Count()
-            for each key in ["OK", "down", "back"]
+            for each key in ["OK", "right", "play"]
                 m.assertTrue(screen.callFunc("probeKey", key))
             end for
             m.assertEqual(tests.scene.sent().Count(), count)
             m.assertEqual(m.step(screen).stage, "twoStep")
+        end sub
+
+        @it("says the other method's title and hint before its field")
+        sub _()
+            screen = m.atStep()
+            screen.callFunc("probeSaid")
+            screen.callFunc("probePress", "stepOther")
+            said = screen.callFunc("probeSaid")
+            m.assertEqual(m.step(screen).focused, "stepCode")
+            m.assertTrue(said.Peek().text.Instr(i18n.text("signIn.twoStep.recovery.hint")) >= 0)
+            m.assertTrue(said.Peek().text.Instr(i18n.text("signIn.twoStep.recovery.label")) >= 0)
         end sub
 
         @it("sends nothing that cannot be a code")
@@ -153,6 +247,16 @@ namespace tests
             m.assertEqual(shown.formError, i18n.text("signIn.twoStep.startAgain"))
         end sub
 
+        @it("starts over from the password when the code was taken but the sign-in could not be kept")
+        sub _()
+            for each kind in ["limit_reached", "parse"]
+                screen = m.atStep()
+                m.refuse(m.submitCode(screen, "123456"), 0, invalid, kind)
+                shown = m.step(screen)
+                m.assertEqual([shown.stage, shown.username, shown.formError], ["password", "laura", i18n.text("signIn.error.failed")])
+            end for
+        end sub
+
         @it("says when to try again, and that a recovery code may still work")
         sub _()
             screen = m.atStep()
@@ -167,6 +271,40 @@ namespace tests
         end sub
 
         @describe("leaving")
+
+        @it("leaves while a code is checked, with Back or Back to sign-in, and ignores the late answer")
+        sub _()
+            for each keys in [["back"], ["down", "OK"]]
+                screen = m.atStep()
+                sent = m.submitCode(screen, "123456")
+                m.assertTrue(screen.findNode("stepBack").opacity = 1)
+                for each key in keys
+                    screen.callFunc("probeKey", key)
+                end for
+                shown = m.step(screen)
+                m.assertEqual([shown.stage, shown.username, shown.focused, screen.findNode("signIn").busy], ["password", "laura", "password", false])
+                m.assertEqual(tests.scene.operations("secondFactorCancel").Count(), 1)
+                m.assertEqual(m.top.callFunc("sceneLog").cancelled.Peek(), sent.request.requestId)
+                m.refuse(sent, 422, "validation_failed")
+                m.assertEqual([m.step(screen).stage, m.step(screen).formError], ["password", ""])
+            end for
+        end sub
+
+        @it("keeps neither the password nor a code in its hidden fields")
+        sub _()
+            screen = m.atStep()
+            m.assertEqual(screen.findNode("password").text, "")
+            m.submitCode(screen, "123456")
+            m.refuse(tests.scene.sent().Peek(), 401, "challenge_invalid")
+            m.assertEqual(m.step(screen).code, "")
+            screen = m.atStep()
+            m.accept(m.submitCode(screen, "123456"), {})
+            m.assertEqual(m.step(screen).code, "")
+            screen = m.open()
+            m.press(screen)
+            screen.callFunc("onRelease")
+            m.assertEqual(screen.findNode("password").text, "")
+        end sub
 
         @it("ends the step in the session on Back and when the screen goes")
         sub _()

@@ -66,5 +66,6 @@
         </Group>
         <BusySpinner id="spinner" visible="false" />
         <Timer id="codeTimer" repeat="false" />
+        <Timer id="twoStepTimer" repeat="false" />
     </children>
 </component>

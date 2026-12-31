@@ -40,7 +40,9 @@ namespace tests
             m.assertFalse(api.auth.server.takesSecondFactor({ ok: true, status: 200, body: { state: "available", sign_in: false } }))
             m.assertFalse(api.auth.server.takesSecondFactor({ ok: true, status: 200, body: invalid }))
             m.assertFalse(api.auth.server.takesSecondFactor({ ok: false, status: 404, body: invalid }))
-            m.assertFalse(api.auth.server.takesSecondFactor({ ok: false, status: 0, body: invalid }))
+            for each status in [0, 503]
+                m.assertInvalid(api.auth.server.takesSecondFactor({ ok: false, status: status, body: invalid }))
+            end for
         end sub
 
         @it("sends second_factor only when the sign-in says the server takes it")
@@ -90,6 +92,17 @@ namespace tests
             m.assertEqual([view.status, view.recoveryCodesUsed], ["signed_in", 1])
         end sub
 
+        @it("tells of a used recovery code only in the session it began")
+        sub _()
+            loop = m.asked(tests.sessions.signedOut())
+            m.answer(loop, "c1", "recovery_code", "abcd-efgh")
+            tests.sessions.respond(loop, "c1", 200, tests.sessions.fixture("login_ok"))
+            m.signIn(loop, "s2")
+            tests.sessions.respond(loop, "s2", 200, tests.sessions.fixture("login_ok"))
+            view = api.auth.coordinator.view(loop.session)
+            m.assertEqual([view.status, view.recoveryCodesUsed], ["signed_in", 0])
+        end sub
+
         @it("counts no recovery code for an app's code")
         sub _()
             loop = m.asked(tests.sessions.signedOut())
@@ -135,6 +148,20 @@ namespace tests
             tests.sessions.respond(loop, "c1", 200, tests.sessions.fixture("login_ok"))
             m.assertEqual(loop.delivered.c1.error.kind, "identity_changed")
             m.assertEqual([m.status(loop), loop.persisted.Count()], ["signed_out", 0])
+        end sub
+
+        @it("never sends a code still waiting for its turn when the viewer left")
+        sub _()
+            loop = m.asked(tests.sessions.signedOut())
+            for each id in ["w1", "w2", "w3"]
+                tests.sessions.send(loop, { requestId: id, path: "/api/v2/auth/providers" })
+            end for
+            m.answer(loop, "c1")
+            m.assertInvalid(loop.running.c1, "queued behind three interactive transfers")
+            tests.sessions.cancel(loop, { requestId: "c1" })
+            tests.sessions.send(loop, { requestId: "x1", session: "secondFactorCancel" })
+            tests.sessions.respond(loop, "w1", 200, {})
+            m.assertEqual(tests.sessions.count(loop, "start /api/v2/auth/login/second-factor"), 0)
         end sub
 
         @it("drops the challenge when the server changes, or another sign-in starts")

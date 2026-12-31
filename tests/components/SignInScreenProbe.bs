@@ -68,6 +68,11 @@ function probeStep(_args = invalid as Dynamic) as Object
     }
 end function
 
+' Through its handler: a spec cannot fire a Timer.
+sub probeTwoStepTimer()
+    sendWhenKnown()
+end sub
+
 sub probePress(id as String)
     activate(m.top.findNode(id))
 end sub

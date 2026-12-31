@@ -702,11 +702,17 @@ their existing HD/FHD assets.
     the authenticator app (numeric keyboard) or a recovery code; the error
     line; then Continue and, when the account has both, a switch between the
     two; then Use your phone instead and Back to sign-in. Back does the same
-    as Back to sign-in. A wrong code clears the field and stays; one that
+    as Back to sign-in, also while a code is checked, when nothing else acts:
+    its late answer signs nobody in. A wrong code clears the field and stays; one that
     could not be checked stays with the code kept, to try again; a step the
     server ended returns to the password form with the username kept and
-    "Enter your password again.". After a sign-in with a recovery code, a
-    dialog over the first screen says once that the code is used up.
+    "Enter your password again."; so does a code the server took for a
+    session this Roku could not keep, with the password's own message. After
+    a sign-in with a recovery code, a dialog says once that the code is used
+    up, over the first screen that takes keys ("Who's watching?" included)
+    with no deep link under way, and before "Open {name} automatically?". It
+    belongs to that session, and goes unsaid once the account, the server,
+    or the session changes.
 - **Server not ready.** When `GET /api/v2/system/setup` reports
   `needs_setup`, sign-in becomes tvOS's message screen: the server card with
   a "SETUP NEEDED" badge in the warning colour, "This server isn't ready",
@@ -4162,10 +4168,16 @@ including an older server's 404, goes on:
    password sign-in, and stops there.
 2. The username and password are entered with the Roku voice keyboard and
    posted to `POST /api/v2/auth/login`. `GET
-   /api/v2/auth/second-factor/capability` is read just before; only when its
-   `sign_in` is true does the login carry `second_factor: true`. An older
-   server's 404, or no answer within 3 seconds, leaves the member out and
-   the sign-in as it was. A login answered 403 `second_factor_required`
+   /api/v2/auth/second-factor/capability` is read with the providers and its
+   answer kept while the screen is open; only when its `sign_in` is true does
+   the login carry `second_factor: true`. A pressed Sign in waits at most a
+   second for a read still running. An older server's 404, or no answer,
+   leaves the member out and the sign-in as it was. When there was no answer
+   and the login says `local_login_disabled`, which is also how a server
+   refuses an account with two-step sign-in without the member, the
+   capability is read once more: a yes sends the login once more with the
+   member, a no shows that passwords are off, and no answer the network
+   error. A login answered 403 `second_factor_required`
    opens the second step with the methods it lists that Roku can use (`totp`
    and `recovery_code`), or says that none can be used here.
    `POST /api/v2/auth/login/second-factor` then takes the challenge and a

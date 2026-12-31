@@ -43,6 +43,8 @@ const STATUS_SPINNER = 26
 const STATUS_SPINNER_GAP = 14
 ' "At once" for the code timer, which needs a duration.
 const POLL_NOW_MS = 10
+' How long a pressed Sign in waits for readTwoStep's answer.
+const TWO_STEP_WAIT_SECONDS = 1
 ' The code step's second row of buttons under its first, and the lowest its
 ' buttons may reach before the server card makes room for them.
 const EXITS_GAP = 20
@@ -124,6 +126,15 @@ sub init()
     m.codeOffered = false
     m.providersHandle = invalid
     m.capabilityHandle = invalid
+    ' Whether this server's password sign-in takes a code (readTwoStep):
+    ' invalid while not known.
+    m.twoStepHandle = invalid
+    m.takesTwoStep = invalid
+    m.twoStepTimer = m.top.findNode("twoStepTimer")
+    m.twoStepTimer.duration = TWO_STEP_WAIT_SECONDS
+    m.twoStepTimer.observeField("fire", "sendWhenKnown")
+    ' The password went out before that was known.
+    m.sentUnknown = false
     m.providersDone = false
     m.capabilityDone = false
     m.capabilityKnown = false
@@ -239,7 +250,7 @@ sub onHide()
     ' from under another screen.
     if m.passwordPending
         m.passwordPending = false
-        m.passwordHold = false
+        releaseHold()
         refresh()
     end if
     if m.request <> invalid and m.state <> "loading" then stopRequest()
@@ -340,7 +351,32 @@ sub loadCapabilities()
     m.capabilityHandle.observeField("status", "onCapability")
     api.session.providers(m.providersHandle)
     api.session.deviceCapability(m.capabilityHandle)
+    readTwoStep()
     refresh()
+end sub
+
+' GET /api/v2/auth/second-factor/capability, beside the others; the screen
+' does not wait for it.
+sub readTwoStep()
+    m.takesTwoStep = invalid
+    m.twoStepHandle = api.newHandle(m.top.owner)
+    m.twoStepHandle.observeField("status", "onTwoStepRead")
+    api.session.secondFactorCapability(m.twoStepHandle)
+end sub
+
+sub onTwoStepRead(event as Object)
+    if m.twoStepHandle = invalid or not m.twoStepHandle.isSameNode(event.getRoSGNode()) then return
+    m.takesTwoStep = api.auth.server.takesSecondFactor(api.resultOf(m.twoStepHandle))
+    m.twoStepHandle = invalid
+    sendWhenKnown()
+end sub
+
+sub stopTwoStepRead()
+    m.twoStepTimer.control = "stop"
+    if m.twoStepHandle = invalid then return
+    m.twoStepHandle.unobserveField("status")
+    api.cancel(m.twoStepHandle)
+    m.twoStepHandle = invalid
 end sub
 
 sub stopDiscovery()
@@ -354,6 +390,7 @@ sub stopDiscovery()
         api.cancel(m.capabilityHandle)
         m.capabilityHandle = invalid
     end if
+    stopTwoStepRead()
 end sub
 
 sub onProviders(event as Object)
@@ -1113,11 +1150,15 @@ sub submit()
     holdAndSend()
 end sub
 
+function pollInFlight() as Boolean
+    return m.codeHandle <> invalid and m.codeKind = "poll"
+end function
+
 ' Sends the password, or the step's code, with the phone's code held.
 sub holdAndSend()
     m.passwordHold = true
     m.codeTimer.control = "stop"
-    if m.codeHandle <> invalid and m.codeKind = "poll"
+    if pollInFlight()
         ' It goes once that poll answers, unless it collected an
         ' approval (onCodePolled).
         m.passwordPending = true
@@ -1128,25 +1169,36 @@ sub holdAndSend()
 end sub
 
 sub sendPassword()
-    m.passwordPending = false
     if m.stage = "twoStep"
+        m.passwordPending = false
         send("onStepAnswered")
         api.session.secondFactor(m.step.method, onboarding.twoStep.entry(m.step.method, m.step.code), m.request)
+    else if m.twoStepHandle <> invalid
+        ' The read from when the screen opened still runs: a moment more.
+        m.passwordPending = true
+        m.twoStepTimer.control = "stop"
+        m.twoStepTimer.control = "start"
     else
-        ' Asked at each sign-in: the server may have been updated since the
-        ' last, and one that does not know the member refuses it.
-        send("onSecondFactorAsked")
-        api.session.secondFactorCapability(m.request)
+        sendLogin()
     end if
     refresh()
 end sub
 
-sub onSecondFactorAsked(event as Object)
-    result = takeResult(event)
-    if result = invalid then return
-    send("onSignedIn")
-    api.session.signIn(m.username.Trim(), m.password, m.request, api.auth.server.takesSecondFactor(result))
+' The read answered, or had its moment (twoStepTimer).
+sub sendWhenKnown()
+    if not m.passwordPending or m.stage = "twoStep" or pollInFlight() then return
+    sendLogin()
     refresh()
+end sub
+
+' A server that does not know the member refuses it, so it goes only to one
+' that said it does.
+sub sendLogin()
+    m.passwordPending = false
+    m.twoStepTimer.control = "stop"
+    m.sentUnknown = m.takesTwoStep = invalid
+    send("onSignedIn")
+    api.session.signIn(m.username.Trim(), m.password, m.request, util.isTrue(m.takesTwoStep))
 end sub
 
 ' A signed-in session moves the app on to the profiles, so only a failure
@@ -1159,6 +1211,14 @@ sub onSignedIn(event as Object)
         finishPushed()
         return
     end if
+    if m.sentUnknown and result.error <> invalid and util.text(result.error.problemType) = "local_login_disabled"
+        ' Also how a server answers an account with two-step sign-in when the
+        ' member is missing: ask it again before saying passwords are off.
+        stopTwoStepRead()
+        send("onTwoStepAskedAgain")
+        api.session.secondFactorCapability(m.request)
+        return
+    end if
     releaseHold()
     methods = onboarding.twoStep.methods(result)
     if methods.Count() > 0
@@ -1167,7 +1227,28 @@ sub onSignedIn(event as Object)
     end if
     key = onboarding.signin.errorKey(result)
     if key = "signIn.error.invalid" then m.password = ""
-    ' Focus goes back to the password after any failure, as on tvOS.
+    showSignInError(key)
+end sub
+
+' With a yes the password goes once more, now with the member.
+sub onTwoStepAskedAgain(event as Object)
+    result = takeResult(event)
+    if result = invalid then return
+    m.takesTwoStep = api.auth.server.takesSecondFactor(result)
+    if util.isTrue(m.takesTwoStep)
+        sendLogin()
+        return
+    end if
+    releaseHold()
+    if m.takesTwoStep = invalid
+        showSignInError("signIn.error.network")
+    else
+        showSignInError("signIn.error.passwordOff")
+    end if
+end sub
+
+' Focus goes back to the password after any failure, as on tvOS.
+sub showSignInError(key as String)
     highlightControl(m.passwordField)
     showError(key)
 end sub
