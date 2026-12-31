@@ -611,8 +611,9 @@ sub refreshForm()
     m.passwordRow.visible = ready
     m.errorLabel.visible = m.errorKey <> ""
     ' Single sign-on accounts have no Silo password (tvOS phoneHintLine),
-    ' offered while a code is.
-    m.phoneHint.visible = ready and m.codeOffered and m.hintKey <> invalid
+    ' offered while a code is. Whoever starts again after the second step has
+    ' one, and that message needs the room.
+    m.phoneHint.visible = ready and m.codeOffered and m.hintKey <> invalid and m.errorKey <> "signIn.twoStep.startAgain"
     if m.phoneHint.visible then m.phoneHint.text = i18n.text(m.hintKey.key, m.hintKey.values)
     m.signIn.visible = ready
     m.usePhone.visible = ready and m.codeOffered

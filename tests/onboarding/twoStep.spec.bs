@@ -31,6 +31,7 @@ namespace tests
             m.assertEqual(m.outcome(m.failed(422, "validation_failed"), "recovery_code").key, "signIn.twoStep.recovery.wrong")
             lost = m.outcome(m.failed(0, invalid, "timeout"))
             m.assertEqual([lost.ends, lost.wrong, lost.key], [false, false, "signIn.twoStep.unreachable"])
+            m.assertEqual(m.outcome(m.failed(503)).key, "signIn.twoStep.unreachable")
             for each result in [m.failed(401, "challenge_invalid"), m.failed(0, invalid, "challenge_gone")]
                 ended = m.outcome(result)
                 m.assertEqual([ended.ends, ended.key], [true, "signIn.twoStep.startAgain"])
