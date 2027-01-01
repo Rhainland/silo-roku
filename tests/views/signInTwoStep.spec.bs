@@ -292,9 +292,22 @@ namespace tests
         ' poll due.
         function withCode() as Object
             screen = m.atStep()
-            m.accept(m.lastSession("deviceStart"), { userCode: "4821-7730", matchCode: "warm pony", verificationUri: "https://media.example.com/activate", verificationUriComplete: "", interval: 5, expiresIn: 600 })
+            m.startCode()
             return screen
         end function
+
+        sub startCode()
+            m.accept(m.lastSession("deviceStart"), { userCode: "4821-7730", matchCode: "warm pony", verificationUri: "https://media.example.com/activate", verificationUriComplete: "", interval: 5, expiresIn: 600 })
+        end sub
+
+        ' A poll collects an approval, and the screen goes before or after it
+        ' hears so.
+        sub approve(screen as Object, releasedFirst as Boolean)
+            screen.callFunc("probeCodeTimer")
+            answer = m.lastSession("devicePoll")
+            if releasedFirst then screen.callFunc("onRelease")
+            m.accept(answer, { status: "approved", opened: true, pollAfter: 5, account: "sam" })
+        end sub
 
         sub poll(screen as Object, status as String)
             screen.callFunc("probeCodeTimer")
@@ -341,16 +354,35 @@ namespace tests
             m.assertEqual(tests.scene.sent().Count(), count, "nothing goes late")
         end sub
 
-        @it("drops a code still on the keyboard when a phone approves")
+        ' The session an approval installs can release the screen before the
+        ' screen hears its poll's answer.
+        @it("drops a code still on the keyboard when a phone approves, whichever reaches the screen first")
         sub _()
-            screen = m.withCode()
-            screen.callFunc("probePress", "stepCode")
-            screen.callFunc("probeTyping", "123456")
-            m.assertTrue(m.step(screen).keyboardOpen)
-            m.poll(screen, "approved")
-            shown = m.step(screen)
-            m.assertEqual([shown.stage, shown.keyboardOpen, shown.code, shown.password], ["password", false, "", ""])
-            m.assertEqual(screen.callFunc("probeTyped"), "")
+            for each releasedFirst in [false, true]
+                screen = m.withCode()
+                screen.callFunc("probePress", "stepCode")
+                screen.callFunc("probeTyping", "123456")
+                m.assertTrue(m.step(screen).keyboardOpen)
+                m.approve(screen, releasedFirst)
+                shown = m.step(screen)
+                m.assertEqual([shown.keyboardOpen, shown.code, shown.password], [false, "", ""])
+                m.assertEqual(screen.callFunc("probeTyped"), "")
+                m.assertEqual(tests.scene.operations("secondFactorCancel").Count(), 1)
+            end for
+        end sub
+
+        @it("drops a password still on the keyboard when a phone approves, whichever reaches the screen first")
+        sub _()
+            for each releasedFirst in [false, true]
+                screen = m.open()
+                m.startCode()
+                screen.callFunc("probePress", "password")
+                screen.callFunc("probeTyping", "secret")
+                m.assertTrue(m.step(screen).keyboardOpen)
+                m.approve(screen, releasedFirst)
+                shown = m.step(screen)
+                m.assertEqual([shown.keyboardOpen, shown.password, screen.callFunc("probeTyped")], [false, "", ""])
+            end for
         end sub
 
         @it("keeps the step when a phone declines")

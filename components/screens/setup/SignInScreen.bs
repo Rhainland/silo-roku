@@ -275,9 +275,7 @@ end function
 ' Leaving withdraws the code, so nobody can approve it later.
 sub onRelease()
     m.top.prompting = false
-    m.password = ""
-    m.passwordField.text = ""
-    dropStep()
+    forgetTyped()
     stopUserData()
     stopDiscovery()
     stopCode()
@@ -1301,11 +1299,22 @@ end sub
 
 ' The server took the password, which is not needed again.
 sub enterStep(methods as Object)
-    m.password = ""
-    m.passwordField.text = ""
+    forgetTyped()
     m.revealed = false
     m.step = { methods: methods, method: methods[0], code: "", error: "" }
     enterStage("twoStep")
+end sub
+
+' The password, a code, and the step go, also from a keyboard still open,
+' which closes without handing its text on.
+sub forgetTyped()
+    m.password = ""
+    m.passwordField.text = ""
+    if m.panel <> invalid
+        m.panel.callFunc("takeText")
+        m.panel.visible = false
+    end if
+    dropStep()
 end sub
 
 ' Forgets the step, here and in the session, whose late answer then signs
@@ -1336,18 +1345,12 @@ end sub
 ' A phone or browser signed this Roku in: the password and any code typed
 ' for it go, and the step closes without a word, as the app moves on.
 sub endPassword()
-    m.password = ""
-    m.passwordField.text = ""
-    if m.step = invalid then return
+    typing = m.panel <> invalid and m.panel.visible
+    forgetTyped()
+    if typing and m.visible then focusScreen()
+    if m.stage <> "twoStep" then return
     dropRequest()
-    dropStep()
     m.stage = "password"
-    ' A keyboard open for the code would hand it to the password field.
-    if m.panel <> invalid and m.panel.visible
-        m.panel.callFunc("takeText")
-        m.panel.visible = false
-        if m.visible then focusScreen()
-    end if
     refresh()
     setControlRows(controlRowsNow(), false)
 end sub
