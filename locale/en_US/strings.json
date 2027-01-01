@@ -1634,6 +1634,7 @@
   "signIn.status.waiting": "Waiting for approval",
   "signIn.submit": "Sign in",
   "signIn.submitting": "Signing in…",
+  "signIn.twoStep.approveOnPhone": "Or open Silo on your phone or tablet and approve there.",
   "signIn.twoStep.back": "Back to sign-in",
   "signIn.twoStep.checking": "Checking…",
   "signIn.twoStep.noMethod": "This app can’t ask for the second step this account uses. Update the app, or sign in on this server’s website.",
