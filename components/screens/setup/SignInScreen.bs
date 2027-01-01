@@ -94,7 +94,7 @@ sub init()
     m.stepCode = styleField(m.top.findNode("stepCode"), "", "")
     m.stepCode.icon = theme.onboardingArt.LOCK
     m.stepError = styleFormLabel(m.top.findNode("stepError"), theme.textStyle.FIELD_ERROR, theme.color.ERROR)
-    m.stepPhoneHint = styleFormLabel(m.top.findNode("stepPhoneHint"), theme.textStyle.FAINT_HINT, theme.color.MARQUEE_FAINT)
+    m.stepPhoneHint = styleFormLabel(m.top.findNode("stepPhoneHint"), theme.textStyle.FAINT_HINT, theme.color.MARQUEE_SECONDARY)
     m.stepPhoneHint.setFields({ lineSpacing: theme.onboarding.NOTE_LINE_SPACING, text: i18n.text("signIn.twoStep.approveOnPhone") })
     m.stepButtonRow = m.top.findNode("stepButtons")
     m.stepSubmit = styleButton(m.top.findNode("stepSubmit"), "")
