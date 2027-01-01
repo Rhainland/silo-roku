@@ -13,7 +13,8 @@
 <component name="SignInScreen" extends="Screen">
     <interface>
         <!-- onCompanionStatus(event): platform.topic.COMPANION_STATUS; a
-             phone's sign-in asking for this screen's code. -->
+             phone's sign-in asking for this screen's code, and whether phones
+             can find this screen. -->
         <function name="onCompanionStatus" />
     </interface>
     <script type="text/brighterscript" uri="pkg:/components/screens/setup/SignInScreen.bs" />
@@ -55,6 +56,7 @@
         <Group id="step" visible="false">
             <EntryField id="stepCode" />
             <Label id="stepError" wrap="true" />
+            <Label id="stepPhoneHint" wrap="true" />
             <Group id="stepButtons">
                 <CapsuleButton id="stepSubmit" />
                 <CapsuleButton id="stepOther" />

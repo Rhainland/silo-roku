@@ -59,6 +59,8 @@ function probeStep(_args = invalid as Dynamic) as Object
         code: m.stepCode.text,
         stepError: m.stepError.text,
         formError: m.errorLabel.text,
+        phoneHint: m.stepPhoneHint.visible,
+        keyboardOpen: m.panel <> invalid and m.panel.visible = true,
         other: m.stepOther.visible,
         phone: m.stepPhone.visible,
         checking: m.stepSubmit.busy,
@@ -73,6 +75,10 @@ sub probeTwoStepTimer()
     sendWhenKnown()
 end sub
 
+sub probeCodeTimer()
+    onCodeTimer()
+end sub
+
 sub probePress(id as String)
     activate(m.top.findNode(id))
 end sub
@@ -81,3 +87,11 @@ sub probeType(text as String)
     m.panel.findNode("keyboard").text = text
     m.panel.closed = true
 end sub
+
+sub probeTyping(text as String)
+    m.panel.findNode("keyboard").text = text
+end sub
+
+function probeTyped(_args = invalid as Dynamic) as String
+    return m.panel.findNode("keyboard").text
+end function

@@ -164,6 +164,22 @@ namespace tests
             m.assertEqual(tests.sessions.count(loop, "start /api/v2/auth/login/second-factor"), 0)
         end sub
 
+        @it("signs in once when a phone approves first, and drops the challenge")
+        sub _()
+            loop = m.asked(tests.sessions.signedOut())
+            tests.sessions.send(loop, { requestId: "d1", session: "deviceStart", deviceName: "Living Room" })
+            tests.sessions.respond(loop, "d1", 201, { device_code: "dev-secret", user_code: "4821-7730", expires_in: 600, interval: 4 })
+            m.answer(loop, "c1")
+            tests.sessions.send(loop, { requestId: "p1", session: "devicePoll" })
+            tests.sessions.respond(loop, "p1", 200, { status: "approved", poll_after: 4, temporary: false, tokens: { access_token: "cacc", refresh_token: "cref", expires_in: 3600, user: { id: "7", username: "sam", role: "user" } } })
+            m.assertEqual([m.status(loop), loop.session.saved.username], ["signed_in", "sam"])
+            tests.sessions.respond(loop, "c1", 200, tests.sessions.fixture("login_ok"))
+            m.assertEqual(loop.delivered.c1.error.kind, "identity_changed")
+            m.assertEqual([loop.session.saved.username, loop.session.saved.accessToken], ["sam", "cacc"])
+            m.answer(loop, "c2")
+            m.assertEqual(loop.delivered.c2.error.kind, "challenge_gone")
+        end sub
+
         @it("drops the challenge when the server changes, or another sign-in starts")
         sub _()
             loop = m.asked(tests.sessions.signedOut())

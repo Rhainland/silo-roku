@@ -5,6 +5,9 @@ namespace tests
     @suite("sign-in code step")
     class SignInTwoStepTests extends rooibos.BaseTestSuite
 
+        ' AppScene's companionStatus before the screen opens, or invalid.
+        seed = invalid as Dynamic
+
         protected override sub afterEach()
             tests.scene.reset()
             for each child in m.top.getChildren(-1, 0)
@@ -17,6 +20,7 @@ namespace tests
             tests.scene.reset()
             theme.install()
             m.top.callFunc("sceneSession", { status: "signed_out", origin: "https://media.example.com", originStatus: "verified" })
+            if m.seed <> invalid then m.top.companionStatus = m.seed
             screen = CreateObject("roSGNode", "SignInScreenProbe")
             m.top.appendChild(screen)
             screen.callFunc("probeGuide")
@@ -280,6 +284,144 @@ namespace tests
             m.assertEqual([m.step(screen).method, m.step(screen).stepError], ["recovery_code", ""])
             sent = m.submitCode(screen, " AbCd-1234 ")
             m.assertEqual([sent.request.method, sent.request.code], ["recovery_code", "AbCd-1234"])
+        end sub
+
+        @describe("a phone beside the step")
+
+        ' The step open with the phone's code on the server, and its first
+        ' poll due.
+        function withCode() as Object
+            screen = m.atStep()
+            m.accept(m.lastSession("deviceStart"), { userCode: "4821-7730", matchCode: "warm pony", verificationUri: "https://media.example.com/activate", verificationUriComplete: "", interval: 5, expiresIn: 600 })
+            return screen
+        end function
+
+        sub poll(screen as Object, status as String)
+            screen.callFunc("probeCodeTimer")
+            m.accept(m.lastSession("devicePoll"), { status: status, opened: true, pollAfter: 5, account: "sam" })
+        end sub
+
+        ' AppScene's receiver for this screen, as the topic says it.
+        sub advertised(up as Boolean, signIn = true as Boolean)
+            m.top.callFunc("publishPersonalChange", { type: platform.topic.COMPANION_STATUS, status: { stage: "idle", signIn: signIn, advertised: up } })
+        end sub
+
+        @it("polls the phone's code while the step is open, and not while a code is checked")
+        sub _()
+            screen = m.withCode()
+            m.poll(screen, "pending")
+            m.assertEqual([screen.callFunc("probeCode").polling, tests.scene.operations("devicePoll").Count()], ["start", 1])
+            sent = m.submitCode(screen, "123456")
+            m.assertEqual(sent.request.session, "secondFactor")
+            m.assertEqual(screen.callFunc("probeCode").polling, "stop")
+            screen.callFunc("probeCodeTimer")
+            m.assertEqual(tests.scene.operations("devicePoll").Count(), 1)
+            m.refuse(sent, 422, "validation_failed")
+            m.assertEqual(screen.callFunc("probeCode").polling, "start")
+            screen.callFunc("probeCodeTimer")
+            m.assertEqual(tests.scene.operations("devicePoll").Count(), 2)
+        end sub
+
+        @it("closes the step once a phone approves, sending no code that waited for that answer")
+        sub _()
+            screen = m.withCode()
+            screen.callFunc("probeCodeTimer")
+            m.submitCode(screen, "123456")
+            m.assertEqual(tests.scene.operations("secondFactor").Count(), 0)
+            m.accept(m.lastSession("devicePoll"), { status: "approved", opened: true, pollAfter: 5, account: "sam" })
+            shown = m.step(screen)
+            m.assertEqual([shown.stage, shown.code, shown.password], ["password", "", ""])
+            m.assertFalse(screen.findNode("step").visible or screen.findNode("signIn").busy)
+            m.assertEqual(tests.scene.operations("secondFactorCancel").Count(), 1)
+            count = tests.scene.sent().Count()
+            screen.callFunc("probeCodeTimer")
+            screen.callFunc("probeTwoStepTimer")
+            screen.callFunc("probeKey", "OK")
+            screen.callFunc("onRelease")
+            m.assertEqual(tests.scene.sent().Count(), count, "nothing goes late")
+        end sub
+
+        @it("drops a code still on the keyboard when a phone approves")
+        sub _()
+            screen = m.withCode()
+            screen.callFunc("probePress", "stepCode")
+            screen.callFunc("probeTyping", "123456")
+            m.assertTrue(m.step(screen).keyboardOpen)
+            m.poll(screen, "approved")
+            shown = m.step(screen)
+            m.assertEqual([shown.stage, shown.keyboardOpen, shown.code, shown.password], ["password", false, "", ""])
+            m.assertEqual(screen.callFunc("probeTyped"), "")
+        end sub
+
+        @it("keeps the step when a phone declines")
+        sub _()
+            screen = m.withCode()
+            m.poll(screen, "denied")
+            m.assertEqual([m.step(screen).stage, tests.scene.operations("secondFactorCancel").Count()], ["twoStep", 0])
+            m.assertEqual(m.submitCode(screen, "123456").request.session, "secondFactor")
+        end sub
+
+        @it("stops a code being checked when a phone's sign-in covers it, and polls for the phone")
+        sub _()
+            screen = m.withCode()
+            sent = m.submitCode(screen, "123456")
+            screen.callFunc("onHide")
+            m.assertEqual(m.top.callFunc("sceneLog").cancelled.Peek(), sent.request.requestId)
+            m.poll(screen, "approved")
+            m.assertEqual([m.step(screen).stage, tests.scene.operations("secondFactorCancel").Count()], ["password", 1])
+            m.refuse(sent, 401, "challenge_invalid")
+            m.assertEqual(m.step(screen).formError, "")
+        end sub
+
+        @it("names the phone only while phones can find this screen, and says so")
+        sub _()
+            screen = m.open()
+            m.advertised(true)
+            screen.callFunc("probeSaid")
+            m.refuse(m.login(screen), 403, "second_factor_required", "http", { methods: ["totp", "recovery_code"] })
+            line = i18n.text("signIn.twoStep.approveOnPhone")
+            m.assertTrue(m.step(screen).phoneHint)
+            m.assertEqual(screen.findNode("stepPhoneHint").text, line)
+            m.assertTrue(screen.callFunc("probeSaid").Peek().text.Instr(line) >= 0)
+            m.advertised(false)
+            m.assertFalse(m.step(screen).phoneHint)
+            m.assertEqual(screen.callFunc("probeSaid").Count(), 0)
+            m.advertised(true)
+            m.assertTrue(m.step(screen).phoneHint)
+            m.assertEqual(screen.callFunc("probeSaid").Peek().text, line)
+            ' The server screen's receiver is not this screen's.
+            m.advertised(true, false)
+            m.assertFalse(m.step(screen).phoneHint)
+        end sub
+
+        @it("names no phone when it was never found, or the server takes no phone's approval")
+        sub _()
+            m.assertFalse(m.step(m.atStep()).phoneHint)
+            screen = m.atStep(["totp"], false)
+            m.advertised(true)
+            m.assertFalse(m.step(screen).phoneHint)
+        end sub
+
+        @it("knows a receiver that was up before the screen opened")
+        sub _()
+            m.seed = { stage: "idle", signIn: true, advertised: true }
+            screen = m.atStep()
+            m.seed = invalid
+            m.assertTrue(m.step(screen).phoneHint)
+        end sub
+
+        @it("keeps the step on the screen with the phone's line under a long error")
+        sub _()
+            screen = m.open()
+            m.advertised(true)
+            m.refuse(m.login(screen), 403, "second_factor_required", "http", { methods: ["totp", "recovery_code"] })
+            m.refuse(m.submitCode(screen, "123456"), 422, "validation_failed")
+            form = screen.findNode("step")
+            hint = screen.findNode("stepPhoneHint")
+            m.assertTrue(hint.translation[1] > screen.findNode("stepError").translation[1])
+            m.assertTrue(screen.findNode("stepButtons").translation[1] > hint.translation[1])
+            bottom = form.translation[1] + screen.findNode("stepExits").translation[1] + theme.firstRun.BUTTON_HEIGHT
+            m.assertTrue(bottom <= 1040, bottom.ToStr())
         end sub
 
         @describe("leaving")
