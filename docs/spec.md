@@ -700,7 +700,9 @@ their existing HD/FHD assets.
   - Second step (an account with two-step sign-in on, after its password was
     right): "Two-step sign-in"; what to enter; one field, a 6-digit code from
     the authenticator app (numeric keyboard) or a recovery code; the error
-    line; then Continue and, when the account has both, a switch between the
+    line; while nearby phones can find the Roku, "Or open Silo on your phone
+    or tablet and approve there." (not focusable, said with the step); then
+    Continue and, when the account has both, a switch between the
     two; then Use your phone instead and Back to sign-in. Back does the same
     as Back to sign-in, also while a code is checked, when nothing else acts:
     its late answer signs nobody in. An answer the app had already received
@@ -709,7 +711,10 @@ their existing HD/FHD assets.
     again, and focus on Continue; a step the server ended returns to the
     password form with the username kept and "Enter your password again."; so
     does a code the server took for a session this Roku could not keep, with
-    the password's own message. After a sign-in with a recovery code, a
+    the password's own message. A phone's or browser's approval of this
+    screen's code closes the step: the code typed, the challenge, and the
+    password go, and no code is sent after it. After a sign-in with a
+    recovery code, a
     dialog says once that the code is used up, over the first screen that
     takes keys ("Who's watching?" included) with no deep link under way, and
     before "Open {name} automatically?". After a deep link that played, that
@@ -4214,7 +4219,10 @@ including an older server's 404, goes on:
    a challenge that ended (never a refresh or a sign-out), 429 waits for
    `Retry-After`. The challenge stays in the ApiTask's memory, is never
    logged or stored, and leaving the step drops it, so a late answer signs
-   nobody in. A code is never sent twice without a press.
+   nobody in. A code is never sent twice without a press. While the step is
+   open the screen's device code is polled as on the form, and not while a
+   code is checked; an approval it collects signs in and drops the challenge
+   ([`companion-pairing.md`](companion-pairing.md) section 5).
 3. Access and refresh tokens are written to an app-specific registry section
    only after sign-in succeeds.
 4. `GET /api/v2/account/me` validates a restored session.
