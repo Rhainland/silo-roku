@@ -105,9 +105,9 @@ SHARDS = [
     # The party player's specs outgrew the player shard's heap once main's
     # rendition and native-subtitle specs joined it.
     ("player-party", ["player/party.spec.bs"]),
-    # The audio track and network specs build a player too, so they join this
-    # shard rather than the player shard at its heap limit.
-    ("player-remote", ["player/shuffle.spec.bs", "player/voice.spec.bs", "player/audioTrack.spec.bs", "player/network.spec.bs"]),
+    # The audio track, network, and next item specs build a player too, so
+    # they join this shard rather than the player shard at its heap limit.
+    ("player-remote", ["player/shuffle.spec.bs", "player/voice.spec.bs", "player/audioTrack.spec.bs", "player/network.spec.bs", "player/nextItem.spec.bs"]),
     # The Live TV strings tipped the sidecar and player shards over their
     # heap, so the sidecar switches and the server-ended specs run on their
     # own; the channel player's specs build players of their own too.
@@ -121,9 +121,13 @@ SHARDS = [
     ("player-steps", ["player/channelSteps.spec.bs"]),
     ("player-programs", ["player/channelProgramChange.spec.bs", "player/filmBack.spec.bs"]),
     ("player-logo", ["player/channelLogo.spec.bs"]),
+    # The runner retains every Settings page a case opens.
+    ("settings-always-on", ["settings/alwaysOn.spec.bs"]),
     ("screens", ["library", "people", "personal", "search", "calendar"]),
     # With the screens above, the settings specs sat at the heap limit.
     ("settings", ["settings"]),
+    # The runner retains every Settings page a case opens.
+    ("settings-subtitles", ["settings/subtitles.spec.bs"]),
     # Home's screens and the row page outgrew the screens shard's heap on CI.
     ("home", ["home"]),
     # Home's On Now rows build a page per case and tipped it over again.

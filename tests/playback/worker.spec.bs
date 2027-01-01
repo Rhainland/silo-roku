@@ -292,6 +292,66 @@ namespace tests
             m.assertEqual(sent.client_playback_context.deliveries.original_http.max_channels, 2, "the interim AAC rule reads file 43's 5.1 AAC track")
         end sub
 
+        ' The start and the first replan sent for a title with these files,
+        ' each [container, codec of each audio track], on a Roku that decodes
+        ' Opus: playing the first, which the viewer chose when pinned.
+        function opusRequests(files as Object, pinned = false as Boolean, features = ["codec_channel_ceilings_v1"] as Object) as Object
+            detail = tests.contract.fixture("get_watch_state_ok")
+            versions = []
+            for i = 0 to files.Count() - 1
+                version = playback.values.copy(detail.versions[0])
+                version.file_id = (42 + i).ToStr()
+                version.container = files[i][0]
+                version.effective_audio_track_index = 0
+                version.audio_tracks = []
+                for each codec in files[i][1]
+                    version.audio_tracks.Push({ language: "eng", codec: codec, channels: 2, default: version.audio_tracks.Count() = 0 })
+                end for
+                versions.Push(version)
+            end for
+            detail.versions = versions
+            detail.Delete("playback_variants")
+            detail.Delete("user_data")
+            watched = playback.intent.fromWatch(detail, "movie:heat-1995", "42", pinned)
+
+            loop = m.signedIn()
+            loop.device = tests.devices.fromFixture(tests.devices.fixture("hd-512mb-stick-sdr-tv"))
+            command = m.startCommand(loop)
+            ' The intent the player hands the reducer (Player begin).
+            command.intent = { fileId: watched.fileId, pinsVersion: watched.pinned, audioTracks: watched.audioTracks, effectiveAudioIndex: watched.effectiveAudioIndex, versions: watched.versions, opusPlays: watched.opusPlays, audioIndex: -1, subtitleIndex: -1 }
+            capabilities = tests.sessions.fixture("playback_capability_available")
+            capabilities.features.Append(features)
+            tests.sessions.send(loop, { requestId: "p1", playback: "start", command: command })
+            tests.sessions.respond(loop, tests.sessions.runningId(loop, "/api/v2/playback/capabilities"), 200, capabilities)
+            start = m.body(loop, tests.sessions.runningId(loop, "/api/v2/playback/start"))
+            members = { operation: "track_change", position_seconds: 30, selected_tracks: { audio: { id: "file:42:audio:0", index: 0 } } }
+            tests.sessions.send(loop, { requestId: "r1", playback: "replan", command: { type: "replan", fence: m.fence(loop, "s-1"), session_id: "s-1", replan_request_id: "rr-1", members: members }, audioTracks: watched.audioTracks, opusPlays: watched.opusPlays })
+            return { start: start, replan: m.body(loop, tests.sessions.runningId(loop, "/api/v2/playback/s-1/replan")) }
+        end function
+
+        @it("claims Opus on starts and replans only when no file the plan may play has it outside MKV (#199)")
+        @params("MP4 with Opus", [["mp4", ["opus"]]], false, false)
+        @params("MKV with Opus", [["mkv", ["opus"]]], false, true)
+        @params("Auto on an MKV the server may leave for an MP4 with Opus", [["mkv", ["opus"]], ["mp4", ["opus"]]], false, false)
+        @params("a chosen MKV beside that MP4", [["mkv", ["opus"]], ["mp4", ["opus"]]], true, true)
+        @params("an MKV beside an MP4 with AAC", [["mkv", ["opus"]], ["mp4", ["aac"]]], false, true)
+        @params("an MKV beside an MP4 that lists no audio yet", [["mkv", ["opus"]], ["mp4", []]], false, false)
+        sub _(label as String, files as Object, pinned as Boolean, claimed as Boolean)
+            sent = m.opusRequests(files, pinned)
+            for each name in ["start", "replan"]
+                original = sent[name].client_playback_context.deliveries.original_http
+                m.assertEqual(util.contains(original.audio_decode_codecs, "opus"), claimed, label + ", " + name)
+                m.assertEqual(util.contains(sent[name].client_capabilities.codecs_audio, "opus"), claimed, label + ", " + name + ", device")
+                m.assertArrayContains(original.audio_decode_codecs, "aac")
+            end for
+        end sub
+
+        @it("starts an MP4's AAC track in place of its Opus default on a server that needs a track named (#199)")
+        sub _()
+            m.assertEqual(m.opusRequests([["mp4", ["opus", "aac"]]], false, []).start.audio_track_index, 1)
+            m.assertEqual(m.opusRequests([["mkv", ["opus", "aac"]]], false, []).start.audio_track_index, 0, "MKV keeps its default")
+        end sub
+
         @it("keeps the Auto start's bitrate cap without sending a lone playback sample as a probe")
         sub _()
             loop = m.signedIn()
@@ -807,6 +867,46 @@ namespace tests
             tests.sessions.cancel(loop, { owner: "player-1" })
             tests.sessions.tick(loop)
             m.assertEqual(tests.sessions.count(loop, "start /api/v2/playback/s-1"), 0)
+        end sub
+
+        ' A progress report of a paused player, from the reducer through the
+        ' worker and the answer's decoding and back, as Player carries it.
+        @it("leaves a paused player on any 410 to its progress report, and never reports, starts, or stops again")
+        sub _()
+            base = "https://siloserver.org/docs/api/v2/problems/"
+            for each case in [
+                    { type: "", reason: "session_gone" },
+                    { type: "playback_session_ended", reason: "session_ended" },
+                    { type: "playback_session_paused_timeout", reason: "paused_timeout" }
+                ]
+                loop = m.signedIn()
+                fence = m.startedAs(loop, "attempt-0001", "s-1")
+                env = tests.fakeEnv()
+                state = playback.session.create({ identity: { server: fence.server, account: fence.account, profile: fence.profile }, installationId: "inst-1" })
+                playback.session.reduce(state, { type: "play", intent: { fileId: "42" }, quality: "auto", autoplay: true, startPosition: 0 }, env)
+                playback.session.reduce(state, { type: "startResult", playback_attempt_id: state.mutation.command.playback_attempt_id, kind: "ok", decision: tests.playable("s-1", tests.directPlan("plan-1", "v3:k1")) }, env)
+                for each playerState in ["playing", "paused"]
+                    playback.session.reduce(state, { type: "player", load: state.plan.load, state: playerState }, env)
+                end for
+                post = playback.session.reduce(state, { type: "tick" }, env)[0]
+                tests.sessions.send(loop, { requestId: "pr", owner: "player-1", playback: "progress", command: post })
+                problem = invalid
+                if case.type <> "" then problem = { type: base + case.type, title: "Ended", status: 410, detail: "x", instance: "urn:silo:request:1" }
+                tests.sessions.respond(loop, tests.sessions.runningId(loop, "/api/v2/playback/s-1/progress"), 410, problem)
+                commands = playback.session.reduce(state, playback.player.answerEvent(post, loop.delivered.pr.body), env)
+                types = []
+                for each command in commands
+                    types.Push(command.type)
+                end for
+                m.assertEqual(types, ["exit", "done"], case.reason)
+                m.assertEqual(commands[0].reason, case.reason)
+                m.assertEqual(playback.session.reduce(state, { type: "tick" }, env), [], case.reason + ": no further report")
+                env.t = env.t + 60000
+                m.assertEqual(playback.session.reduce(state, { type: "wake" }, env), [], case.reason + ": no new start")
+                tests.sessions.cancel(loop, { owner: "player-1" })
+                tests.sessions.tick(loop)
+                m.assertEqual(tests.sessions.count(loop, "start /api/v2/playback/s-1"), 0, case.reason + ": no stop")
+            end for
         end sub
 
         @it("never stops a session the server ended for staying paused too long once its player leaves")

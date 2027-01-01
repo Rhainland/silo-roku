@@ -1,61 +1,17 @@
-import "pkg:/components/theme/helpers.bs"
 import "pkg:/source/catalog/translation.bs"
 import "pkg:/source/platform/topics.bs"
 import "pkg:/source/settings/settings.bs"
 import "pkg:/source/tests/helpers/scene.bs"
 import "pkg:/source/tests/helpers/settings.bs"
-import "pkg:/source/tv/ui.bs"
+import "pkg:/source/tests/helpers/settingsScreen.bs"
 
 namespace tests
     @suite("settings screen")
-    class SettingsScreenTests extends rooibos.BaseTestSuite
-        function screen(profile = invalid as Dynamic, borrowed = invalid as Dynamic) as Object
-            theme.install()
-            tests.scene.reset()
-            if profile <> invalid
-                session = { status: "signed_in", profile: profile }
-                if borrowed <> invalid then session.borrowed = borrowed
-                m.top.callFunc("sceneSession", session)
-            end if
-            node = CreateObject("roSGNode", "SettingsScreenProbe")
-            node.owner = "settings-test"
-            m.top.appendChild(node)
-            node.callFunc("onShow", { first: true, restore: invalid })
-            return node
-        end function
-
+    class SettingsScreenTests extends tests.SettingsScreenSuite
         function metadataRevision() as Integer
             if not m.global.hasField("metadataRevision") then return 0
             return m.global.metadataRevision
         end function
-
-        sub ready(manifest = invalid as Dynamic, valuesBody = invalid as Dynamic)
-            if manifest = invalid then manifest = tests.settingsData.manifest()
-            if valuesBody = invalid then valuesBody = tests.settingsData.values()
-            tests.scene.answer(tests.scene.last("/api/v2/settings/contract"), manifest)
-            tests.scene.answer(tests.scene.last("/api/v2/settings/values/effective"), valuesBody)
-        end sub
-
-        function setValueItem(body as Object, key as String, value as Dynamic, source = "default" as String) as Object
-            for each entry in body.items
-                if entry.key = key
-                    entry.value = value
-                    entry.source = source
-                    return body
-                end if
-            end for
-            body.items.Push({ key: key, value: value, source: source })
-            return body
-        end function
-
-        protected override sub afterEach()
-            for each child in m.top.getChildren(-1, 0)
-                ' As the app does: a page let go hears no more of the gate.
-                if child.subtype() = "SettingsScreenProbe" then child.callFunc("onRelease")
-                if child.subtype() = "SettingsScreenProbe" or child.subtype() = "ThemeMusicProbe" then m.top.removeChild(child)
-            end for
-            if m.global.hasField("themeMusic") then m.global.removeField("themeMusic")
-        end sub
 
         @describe("Support & About and Diagnostics safeguard")
         @it("keeps Support & About, Delete Sent Reports, and About rows accessible to child, borrowed, and unknown profiles")
@@ -757,19 +713,6 @@ namespace tests
 
         @describe("Live TV buffer")
 
-        ' The Playback pane, with a capability document that has more.
-        function playbackPane(more = {} as Object) as Object
-            node = m.screen()
-            m.top.callFunc("sceneSession", { status: "signed_in", origin: "https://home.example", profile: { id: "p-1" } })
-            body = { state: "available", allowed: true, supported_modes: ["live"], live_buffer_default_seconds: 5 }
-            body.Append(more)
-            tv.ui.remember(tv.ui.currentKey(), { ok: true, status: 200, body: body }, tv.ui.ask())
-            tests.scene.answer(tests.scene.last("/api/v2/settings/contract"), tests.settingsData.manifest())
-            node.callFunc("pressKey", "down")
-            node.callFunc("pressKey", "down")
-            return node
-        end function
-
         function readKeys() as Object
             return tests.scene.last("/api/v2/settings/values/effective").request.query.keys
         end function
@@ -825,14 +768,6 @@ namespace tests
         end sub
 
         @describe("Live TV access that changes while Settings is open")
-
-        ' A capability answer that says other than the last, as any reader of it
-        ' keeps it.
-        sub access(more as Object)
-            body = { state: "available", allowed: true, supported_modes: ["live"], live_buffer_default_seconds: 5 }
-            body.Append(more)
-            tv.ui.remember(tv.ui.currentKey(), { ok: true, status: 200, body: body }, tv.ui.ask(), true)
-        end sub
 
         function rowFocused(node as Object, id as String) as Boolean
             row = node.findNode(id)
@@ -1021,8 +956,12 @@ namespace tests
             m.assertEqual(note.text, "Follows Roku Settings › Accessibility › Captions.")
 
             node.callFunc("pressKey", "right")
-            ' Rows: 0=subtitle_language, 1=subtitle_mode, 2=show_forced_subtitles; Down past 2 stays on 2 (note is non-interactive).
+            m.assertTrue(node.findNode("playback.subtitle_mode").findNode("focus").visible, "the behavior comes first")
+            ' Rows: 0=subtitle_mode, 1=subtitle_language, 2=subtitle_fallback_language, 3=show_forced_subtitles; Down past 3 stays on 3 (note is non-interactive).
             node.callFunc("pressKey", "down")
+            node.callFunc("pressKey", "down")
+            m.assertTrue(node.findNode("playback.subtitle_fallback_language").findNode("focus").visible, "the fallback sits below the preferred language")
+            m.assertEqual(node.findNode("footer").text, "Used when a title has no subtitles in your preferred language.")
             node.callFunc("pressKey", "down")
             node.callFunc("pressKey", "down")
             forcedRow = node.findNode("playback.show_forced_subtitles")
@@ -1064,6 +1003,7 @@ namespace tests
                 node.callFunc("pressKey", "down")
             end for
             node.callFunc("pressKey", "right")
+            node.callFunc("pressKey", "down")
             node.callFunc("pressKey", "down")
             node.callFunc("pressKey", "down")
 

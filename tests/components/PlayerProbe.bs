@@ -250,6 +250,9 @@ function probeRefuse(args = invalid as Dynamic) as Object
     for each command in playback.session.reduce(m.state, result, m.env)
         execute(command)
     end for
+    ' What the player asks for in its place goes out at once; the view shows
+    ' it as waiting behind the busy request, like any other.
+    if m.state.mutation <> invalid and m.state.queued = invalid then m.state.queued = m.state.mutation.request
     m.state.mutation = busy
     return probeView()
 end function
@@ -303,6 +306,7 @@ function probeLoad(args as Object) as Object
     m.firstPlan = util.isTrue(args.first)
     if args.DoesExist("subtitleLanguage") then m.preferences.subtitleLanguage = args.subtitleLanguage
     if args.DoesExist("subtitleMode") then m.preferences.subtitleMode = args.subtitleMode
+    if args.DoesExist("watch") then m.watch = args.watch
     planLoaded(plan)
     return probeView()
 end function
@@ -313,8 +317,8 @@ end function
 ' media headers are in. args.videoState is what the Video node reports
 ' (the earlier content still "playing", or "stopped"), and args.autoplay
 ' false opens it paused. args.inventory replaces the plan's subtitle
-' inventory, for this plan and those after it. The content is not
-' assigned yet.
+' inventory, for this plan and those after it. args.start is where the
+' load opens (seconds). The content is not assigned yet.
 function probeNewLoad(args as Object) as Object
     m.state.queued = invalid
     if args.DoesExist("inventory") then m.probeInventory = args.inventory
@@ -324,6 +328,11 @@ function probeNewLoad(args as Object) as Object
     m.state.plan.load = m.state.loads
     m.state.plan.loadAssigned = false
     m.state.plan.loadPlayed = false
+    if util.isNumber(args.start)
+        m.state.plan.loadStart = args.start
+        m.state.player.position = args.start
+        m.state.player.seeking = false
+    end if
     item = { load: m.state.loads, plan: plan, playStart: 0, autoplay: args.autoplay <> false, reopen: false, proxy: false, headersReady: false, assigned: false, sidecars: [], sidecarsAt: m.env.now(), headers: {} }
     if util.isTrue(args.waited) then item.sidecarsAt = item.sidecarsAt - playback.sidecars.SELECTED_WAIT_MS
     if not item.autoplay then m.pauseLoad = item.load
@@ -752,6 +761,8 @@ function probeWake(_args = invalid as Dynamic) as Object
 end function
 
 function probeHeadersView(_args = invalid as Dynamic) as Object
+    ' Between items there is no session, and no load.
+    if m.state = invalid then return {}
     contentHeader = invalid
     content = m.video.content
     if content <> invalid and type(content.httpHeaders) = "roArray" and content.httpHeaders.Count() > 0 then contentHeader = content.httpHeaders[0]
@@ -759,6 +770,8 @@ function probeHeadersView(_args = invalid as Dynamic) as Object
 end function
 
 function probeView(_args = invalid as Dynamic) as Object
+    ' Between items there is no session.
+    if m.state = invalid then return { phase: invalid, stopping: playback.slot.isStopping(m.slot) }
     queued = invalid
     request = m.state.queued
     if request <> invalid then queued = { op: request.op, tracks: request.tracks, inPlace: request.inPlace }
@@ -773,7 +786,7 @@ function probeView(_args = invalid as Dynamic) as Object
     built = invalid
     if m.current <> invalid then built = m.current.content
     if built <> invalid and util.isObject(built.SubtitleConfig) then subtitleConfig = util.text(built.SubtitleConfig.TrackName)
-    view = { subtitleTrack: m.video.subtitleTrack, activeTrack: m.activeTrack, captionMode: m.captionMode, globalCaptionMode: m.video.globalCaptionMode, suppressed: m.video.suppressCaptions, queued: queued, burnWanted: m.burnWanted, activeLoad: m.activeLoad, carried: carried, subtitleConfig: subtitleConfig, phase: m.state.phase, stopping: playback.slot.isStopping(m.slot) }
+    view = { subtitleTrack: m.video.subtitleTrack, activeTrack: m.activeTrack, captionMode: m.captionMode, globalCaptionMode: m.video.globalCaptionMode, suppressed: m.video.suppressCaptions, queued: queued, burnWanted: m.burnWanted, waitingPicks: m.trackPicks.Keys(), activeLoad: m.activeLoad, carried: carried, subtitleConfig: subtitleConfig, phase: m.state.phase, stopping: playback.slot.isStopping(m.slot) }
     plan = m.state.plan
     if plan <> invalid then view.Append({ subtitleReload: plan.subtitleReload <> invalid, planLoad: plan.load, played: plan.loadPlayed, failedLoad: plan.failedLoad })
     return view

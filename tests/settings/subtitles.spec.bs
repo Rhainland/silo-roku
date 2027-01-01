@@ -1,0 +1,186 @@
+import "pkg:/source/settings/settings.bs"
+import "pkg:/source/tests/helpers/scene.bs"
+import "pkg:/source/tests/helpers/settings.bs"
+import "pkg:/source/tests/helpers/settingsScreen.bs"
+
+namespace tests
+
+    ' Settings > Subtitles' disabled rows, apart from screen.spec.bs: brs-node
+    ' retains every screen until the process exits.
+    @suite("settings subtitles")
+    class SettingsSubtitlesTests extends tests.SettingsScreenSuite
+
+        @describe("the subtitle languages, which can be disabled (silo-server#7211)")
+
+        ' The Subtitles pane with its first row, the behavior, focused.
+        function subtitlesPane(valuesBody as Object, manifest = invalid as Dynamic) as Object
+            node = m.screen()
+            m.ready(manifest, valuesBody)
+            m.press(node, ["down", "down", "down", "right"])
+            return node
+        end function
+
+        sub press(node as Object, keys as Object)
+            for each key in keys
+                node.callFunc("pressKey", key)
+            end for
+        end sub
+
+        function subtitleValues(mode as String, language as Dynamic, fallback as Dynamic, scope = "profile" as String) as Object
+            body = m.setValueItem(tests.settingsData.values(), "playback.subtitle_mode", mode, scope)
+            body = m.setValueItem(body, "playback.subtitle_language", language, scope)
+            return m.setValueItem(body, "playback.subtitle_fallback_language", fallback, "profile")
+        end function
+
+        ' The focused row's key without "playback.", "" for none.
+        function focusedRow(node as Object) as String
+            for each key in ["subtitle_mode", "subtitle_language", "subtitle_fallback_language", "show_forced_subtitles"]
+                if node.findNode("playback." + key).findNode("focus").visible then return key
+            end for
+            return ""
+        end function
+
+        ' The rows' keys as Down reaches them from the first, then as Up does.
+        function path(node as Object) as Object
+            out = [m.focusedRow(node)]
+            for each key in ["down", "down", "down", "up", "up", "up"]
+                node.callFunc("pressKey", key)
+                out.Push(m.focusedRow(node))
+            end for
+            return out
+        end function
+
+        ' What a language row shows: its value, "dim" or "lit".
+        function shown(node as Object, key as String) as String
+            row = node.findNode("playback." + key)
+            state = "lit"
+            if row.findNode("value").opacity < 1 then state = "dim"
+            if not row.visible then state = "hidden"
+            return row.findNode("value").text + " " + state
+        end function
+
+        ' Picks an option of the focused row's menu, and answers its write and
+        ' the read that follows with body.
+        sub choose(node as Object, option as Integer, body as Object)
+            node.callFunc("pressKey", "OK")
+            key = "/api/v2/settings/values/playback." + m.focusedRow(node)
+            picker = node.callFunc("pickerNode")
+            picker.picked = option
+            picker.closed = true
+            sent = tests.scene.sent().Count()
+            tests.scene.answer(tests.scene.last(key), {})
+            m.assertEqual(tests.scene.sent().Count(), sent + 1, "only the values are read again: no language is written")
+            tests.scene.answer(tests.scene.last("/api/v2/settings/values/effective"), body)
+        end sub
+
+        @it("disables both languages while the behavior is Off, from any scope, and focus passes over them")
+        sub _()
+            for each scope in ["profile", "profile_device"]
+                node = m.subtitlesPane(m.subtitleValues("off", "nl", "en", scope))
+                m.assertEqual([m.shown(node, "subtitle_language"), m.shown(node, "subtitle_fallback_language")], ["Dutch dim", "English dim"], scope)
+                m.assertEqual(m.path(node), ["subtitle_mode", "show_forced_subtitles", "show_forced_subtitles", "show_forced_subtitles", "subtitle_mode", "subtitle_mode", "subtitle_mode"], scope)
+                m.assertEqual([node.findNode("playback.subtitle_mode").findNode("value").opacity, node.findNode("playback.show_forced_subtitles").findNode("value").opacity], [1.0, 1.0])
+            end for
+        end sub
+
+        @it("disables only the fallback language while no subtitle language applies")
+        sub _()
+            for each mode in ["auto", "always"]
+                for each language in [invalid, "", "und"]
+                    node = m.subtitlesPane(m.subtitleValues(mode, language, "en"))
+                    m.assertEqual([Right(m.shown(node, "subtitle_language"), 3), m.shown(node, "subtitle_fallback_language")], ["lit", "English dim"], mode)
+                    m.assertEqual(m.path(node), ["subtitle_mode", "subtitle_language", "show_forced_subtitles", "show_forced_subtitles", "subtitle_language", "subtitle_mode", "subtitle_mode"], mode)
+                end for
+            end for
+            node = m.subtitlesPane(m.subtitleValues("auto", "nl", "en", "profile_device"))
+            m.assertEqual([m.shown(node, "subtitle_language"), m.shown(node, "subtitle_fallback_language")], ["Dutch lit", "English lit"], "a language from another scope")
+            m.assertEqual(m.path(node), ["subtitle_mode", "subtitle_language", "subtitle_fallback_language", "show_forced_subtitles", "subtitle_fallback_language", "subtitle_language", "subtitle_mode"])
+        end sub
+
+        @it("keeps the languages, focus, and every row's place from Auto to Off and back, and from a language to None and back")
+        sub _()
+            node = m.subtitlesPane(m.subtitleValues("auto", "nl", "en"))
+            places = m.places(node)
+            options = settings.findControl(tests.settingsData.controls(), "playback.subtitle_mode").options
+            for each change in [{ mode: "off", state: "dim" }, { mode: "auto", state: "lit" }]
+                for i = 0 to options.Count() - 1
+                    if options[i].value = change.mode then m.choose(node, i, m.subtitleValues(change.mode, "nl", "en"))
+                end for
+                m.assertEqual([m.shown(node, "subtitle_language"), m.shown(node, "subtitle_fallback_language"), m.focusedRow(node)], ["Dutch " + change.state, "English " + change.state, "subtitle_mode"])
+                m.assertEqual(m.places(node), places)
+            end for
+            node.callFunc("pressKey", "down")
+            for each change in [{ option: 0, language: invalid, state: "dim" }, { option: 1, language: "en-US", state: "lit" }]
+                m.choose(node, change.option, m.subtitleValues("auto", change.language, "en"))
+                m.assertEqual([m.shown(node, "subtitle_fallback_language"), m.focusedRow(node)], ["English " + change.state, "subtitle_language"])
+                note = node.findNode("subtitles.chooseLanguageNote")
+                m.assertEqual(note.visible, change.language = invalid)
+                if note.visible
+                    m.assertTrue(m.places(node)[2] >= note.translation[1] + note.boundingRect().height, "the note sits between Language and the disabled row")
+                else
+                    m.assertEqual(m.places(node), places)
+                end if
+                for each id in ["playback.subtitle_mode", "playback.subtitle_language", "playback.subtitle_fallback_language", "playback.show_forced_subtitles", "subtitles.rokuCaptionsNote"]
+                    m.assertTrue(node.findNode(id).visible, id)
+                end for
+            end for
+        end sub
+
+        function places(node as Object) as Object
+            out = []
+            for each key in ["subtitle_mode", "subtitle_language", "subtitle_fallback_language", "show_forced_subtitles"]
+                out.Push(node.findNode("playback." + key).translation[1])
+            end for
+            return out
+        end function
+
+        @it("keeps focus where it is when a server lists no row below the disabled one")
+        sub _()
+            manifest = tests.settingsData.manifest()
+            definitions = []
+            for each definition in manifest.definitions
+                if definition.key <> "playback.show_forced_subtitles" then definitions.Push(definition)
+            end for
+            manifest.definitions = definitions
+            for each entry in [{ mode: "off", row: "subtitle_mode" }, { mode: "auto", row: "subtitle_language" }]
+                node = m.subtitlesPane(m.subtitleValues(entry.mode, invalid, "en"), manifest)
+                m.press(node, ["down", "down"])
+                m.assertTrue(node.findNode("playback." + entry.row).findNode("focus").visible, entry.mode)
+            end for
+        end sub
+
+        @it("moves focus up from a language that new values disable, but not from under its open menu, whose pick then changes nothing")
+        sub _()
+            for each entry in [{ row: 1, mode: "off", language: "nl", lands: "subtitle_mode" }, { row: 2, mode: "off", language: "nl", lands: "subtitle_mode" }, { row: 2, mode: "auto", language: invalid, lands: "subtitle_language" }]
+                for each menuOpen in [false, true]
+                    node = m.playbackPane({ allowed: false })
+                    tests.scene.answer(tests.scene.last("/api/v2/settings/values/effective"), m.subtitleValues("auto", "nl", "en"))
+                    m.press(node, ["down", "right"])
+                    for i = 1 to entry.row
+                        node.callFunc("pressKey", "down")
+                    end for
+                    before = m.focusedRow(node)
+                    node.callFunc("probeGuide")
+                    if menuOpen then node.callFunc("pressKey", "OK")
+                    m.access({})
+                    tests.scene.answer(tests.scene.last("/api/v2/settings/values/effective"), { items: [] })
+                    tests.scene.answer(tests.scene.last("/api/v2/settings/values/effective"), m.subtitleValues(entry.mode, entry.language, "en"))
+                    if menuOpen
+                        m.assertEqual(m.focusedRow(node), before, "its menu is open")
+                        sent = tests.scene.sent().Count()
+                        node.callFunc("pickerNode").picked = 0
+                        node.callFunc("pickerNode").closed = true
+                        m.assertEqual(tests.scene.sent().Count(), sent, "nothing clears the stored language")
+                    end if
+                    m.assertEqual(m.focusedRow(node), entry.lands, before)
+                    said = node.callFunc("probeSaid")
+                    m.assertEqual(said.Count(), 1, "the audio guide reads the row focus moved to")
+                    title = "Behavior."
+                    if entry.lands = "subtitle_language" then title = "Language."
+                    if said.Count() = 1 then m.assertEqual(Left(said[0].text, 9), title)
+                    node.callFunc("onRelease")
+                end for
+            end for
+        end sub
+    end class
+end namespace

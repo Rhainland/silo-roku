@@ -1045,10 +1045,22 @@ namespace tests
         @it("reads the subtitle preferences from the watch projection, then settings, then defaults")
         sub _()
             watch = m.detail({ effective_subtitle_language: "jpn", effective_subtitle_mode: "Always", effective_show_forced_subtitles: false })
-            m.assertEqual(playback.options.initialTracks(watch, { subtitleLanguage: "en", subtitleMode: "off", showForcedSubtitles: true }, invalid).subtitlePrefs, { language: "jpn", mode: "always", showForced: false, signature: invalid })
+            m.assertEqual(playback.options.initialTracks(watch, { subtitleLanguage: "en", subtitleMode: "off", showForcedSubtitles: true }, invalid).subtitlePrefs, { language: "jpn", fallbackLanguage: "", mode: "always", showForced: false, signature: invalid })
             blank = m.detail({ effective_subtitle_language: "", effective_subtitle_mode: "" })
-            m.assertEqual(playback.options.initialTracks(blank, { subtitleLanguage: "en", subtitleMode: "off", showForcedSubtitles: false }, invalid).subtitlePrefs, { language: "en", mode: "off", showForced: false, signature: invalid })
-            m.assertEqual(playback.options.initialTracks(blank, { subtitleLanguage: " " }, invalid).subtitlePrefs, { language: "", mode: "auto", showForced: true, signature: invalid })
+            m.assertEqual(playback.options.initialTracks(blank, { subtitleLanguage: "en", subtitleMode: "off", showForcedSubtitles: false }, invalid).subtitlePrefs, { language: "", fallbackLanguage: "", mode: "off", showForced: false, signature: invalid }, "None for the series or library")
+            m.assertEqual(playback.options.initialTracks(m.detail(), { subtitleLanguage: "en" }, invalid).subtitlePrefs.language, "en", "never set")
+            m.assertEqual(playback.options.initialTracks(m.detail(), { subtitleLanguage: " " }, invalid).subtitlePrefs, { language: "", fallbackLanguage: "", mode: "auto", showForced: true, signature: invalid })
+        end sub
+
+        @it("reads the fallback subtitle language only beside the watch projection's own language")
+        sub _()
+            watch = m.detail({ effective_subtitle_language: "nl", effective_subtitle_fallback_language: "en" })
+            m.assertEqual(playback.options.subtitlePreferences(watch, {}).fallbackLanguage, "en")
+            ' "" is the viewer's choice of no subtitles; the profile's language must not bring the fallback back.
+            none = m.detail({ effective_subtitle_language: "", effective_subtitle_fallback_language: "en" })
+            m.assertEqual(playback.options.subtitlePreferences(none, { subtitleLanguage: "nl" }).fallbackLanguage, "")
+            unset = m.detail({ effective_subtitle_fallback_language: "en" })
+            m.assertEqual(playback.options.subtitlePreferences(unset, {}).fallbackLanguage, "")
         end sub
 
         @describe("Detail's tracks through the handoff (nav.player)")
@@ -1205,8 +1217,9 @@ namespace tests
             m.assertEqual(playback.options.afterStart(selected, m.version(), m.initial("en", "off", false)), { type: "trackChange", tracks: { audio: { id: "file:42:audio:0", index: 0 } }, inPlace: false })
             ' Mode off still shows the forced track in the audio's language (tvOS 75034f9c).
             m.assertEqual(playback.options.afterStart(selected, m.version(), m.initial("en", "off")).tracks.subtitle, { id: "file:42:subtitle:1", index: 1 })
-            m.assertEqual(playback.options.afterStart(selected, m.version(), m.initial("", "auto")).tracks, { audio: { id: "file:42:audio:0", index: 0 } })
-            m.assertInvalid(playback.options.afterStart(m.plan(), m.version(), m.initial("", "auto")))
+            m.assertEqual(playback.options.afterStart(selected, m.version(), m.initial("", "auto", false)).tracks, { audio: { id: "file:42:audio:0", index: 0 } })
+            m.assertInvalid(playback.options.afterStart(m.plan(), m.version(), m.initial("", "auto", false)))
+            m.assertEqual(playback.options.afterStart(selected, m.version(), m.initial("", "auto")).tracks.subtitle, { id: "file:42:subtitle:1", index: 1 }, "the audio's forced track")
             off = { audioIndex: -1, subtitleIndex: -1, subtitleRule: "off", subtitlePrefs: { language: "en", mode: "always", showForced: true } }
             m.assertEqual(playback.options.afterStart(selected, m.version(), off).tracks, { audio: { id: "file:42:audio:0", index: 0 } })
             m.assertInvalid(playback.options.afterStart(m.plan(), m.version(), off))
@@ -1226,6 +1239,29 @@ namespace tests
             ' (startSubtitle); the plan's inventory decides.
             wrong = m.withSubtitle(m.plan(), "file:42:subtitle:4", 4)
             m.assertEqual(playback.options.afterStart(wrong, m.version(), m.initial("en", "always")).tracks.subtitle, { id: "file:42:subtitle:0", index: 0 })
+        end sub
+
+        @it("turns off the file's own default track in Always without a subtitle language")
+        sub _()
+            chosen = m.withSubtitle(m.plan(), "file:42:subtitle:0", 0)
+            chosen.subtitle.inventory[0].default = true
+            m.assertEqual(playback.options.afterStart(chosen, m.version(), m.initial("", "always")).tracks.subtitle, { id: "file:42:subtitle:1", index: 1 }, "the audio's forced track")
+            event = playback.options.afterStart(chosen, m.version(), m.initial("", "always", false))
+            m.assertNotInvalid(event)
+            m.assertInvalid(event.tracks.subtitle)
+        end sub
+
+        @it("keeps a series' or library's None over the profile's subtitle language, as the detail page does")
+        sub _()
+            for each mode in ["auto", "always"]
+                for each showForced in [true, false]
+                    watch = { type: "movie", versions: [m.version()], effective_subtitle_language: "", effective_subtitle_mode: mode, effective_show_forced_subtitles: showForced }
+                    initial = playback.options.initialTracks(watch, { subtitleLanguage: "en" }, invalid)
+                    m.assertEqual(initial.subtitlePrefs, playback.options.subtitlePreferences(watch, {}), "the player reads what the detail page does")
+                    selected = playback.options.afterStart(m.withSubtitle(m.plan(), "file:42:subtitle:0", 0), m.version(), initial).tracks.subtitle
+                    if showForced then m.assertEqual(selected, { id: "file:42:subtitle:1", index: 1 }, mode) else m.assertInvalid(selected, mode)
+                end for
+            end for
         end sub
 
         @it("ranks within a language: no burn-in, full before forced, plain before SDH, embedded first")
@@ -1272,46 +1308,328 @@ namespace tests
             m.assertInvalid(playback.options.subtitlePreferences({}, {}).signature)
         end sub
 
-        @it("falls back to any forced track, and chooses nothing without a language unless always")
+        @it("falls back only to a forced track in the audio's language, and never to another without a subtitle language")
         sub _()
-            entries = [{ track_id: "a", language: "fre", codec: "srt", forced: true }, { track_id: "b", language: "ger", codec: "srt" }]
-            m.assertEqual(playback.options.autoSubtitle(entries, { language: "en", mode: "auto", showForced: true }, "jpn").track_id, "a")
-            m.assertInvalid(playback.options.autoSubtitle(entries, { language: "en", mode: "auto", showForced: false }, "jpn"))
-            m.assertInvalid(playback.options.autoSubtitle(entries, { language: "", mode: "auto", showForced: true }, "jpn"))
-            m.assertEqual(playback.options.autoSubtitle(entries, { language: "und", mode: "always", showForced: false }, "jpn").track_id, "b")
+            entries = [{ track_id: "a", language: "fre", codec: "srt", forced: true }, { track_id: "b", language: "ger", codec: "srt" }, { track_id: "c", language: "unknown", codec: "srt", forced: true }]
+            for each mode in ["auto", "always"]
+                m.assertEqual(playback.options.autoSubtitle(entries, { language: "en", mode: mode, showForced: true }, "fra").track_id, "a", mode)
+                m.assertInvalid(playback.options.autoSubtitle(entries, { language: "en", mode: mode, showForced: true }, "jpn"), mode + ": an unrelated language")
+                m.assertInvalid(playback.options.autoSubtitle(entries, { language: "en", mode: mode, showForced: true }, "und"), mode + ": unknown audio")
+                m.assertInvalid(playback.options.autoSubtitle(entries, { language: "en", mode: mode, showForced: false }, "fra"), mode + ": forced subtitles off")
+            end for
+            ' The shared case auto_no_preferred_match_keeps_audio_language_forced_track.
+            both = [{ track_id: "0", language: "fr", codec: "srt", source: "embedded", forced: true }, { track_id: "1", language: "de", codec: "srt", source: "embedded", forced: true }]
+            m.assertEqual(playback.options.autoSubtitle(both, { language: "en", mode: "auto", showForced: true }, "de").track_id, "1")
+            for each mode in ["off", "auto", "always"]
+                for each language in ["", "und"]
+                    label = mode + ":" + language
+                    m.assertEqual(playback.options.autoSubtitle(entries, { language: language, mode: mode, showForced: true }, "fra").track_id, "a", label)
+                    for each audio in ["ger", "jpn", "und", "unknown", ""]
+                        m.assertInvalid(playback.options.autoSubtitle(entries, { language: language, mode: mode, showForced: true }, audio), label + ", audio:" + audio)
+                    end for
+                    m.assertInvalid(playback.options.autoSubtitle(entries, { language: language, mode: mode, showForced: false }, "fra"), label + ", forced subtitles off")
+                end for
+            end for
             m.assertInvalid(playback.options.autoSubtitle(entries, { language: "fr", mode: "off", showForced: true }, "jpn"))
             m.assertInvalid(playback.options.autoSubtitle([], { language: "fr", mode: "always", showForced: true }, "jpn"))
+            ' A track chosen by hand still wins.
+            picked = { source: "", language: "de", label: "", forced: false, hearing_impaired: false, codec: "srt" }
+            for each mode in ["auto", "always"]
+                m.assertEqual(playback.options.autoSubtitle(entries, { language: "", mode: mode, showForced: true, signature: picked }, "fra").track_id, "b", mode)
+            end for
         end sub
 
-        @it("matches all 13 canonical cross-client subtitle conformance cases (silo-server contracts/playback/subtitle-selection-conformance.json)")
+        @it("finds the untagged track the viewer chose by its source, format, and flags (silo-roku#148)")
         sub _()
-            sdhSig = { source: "embedded", language: "en", codec: "srt", label: "English (SDH)", forced: false, hearing_impaired: true }
-            ' 1. off_without_forced_disables
-            m.assertInvalid(playback.options.autoSubtitle([{ track_id: "0", language: "en", codec: "srt", source: "embedded", forced: true }, { track_id: "1", language: "en", codec: "srt", source: "embedded" }], { language: "en", mode: "off", showForced: false }, "en"))
-            ' 2. off_with_show_forced_selects_forced_matching_audio
-            m.assertEqual(playback.options.autoSubtitle([{ track_id: "0", language: "fr", codec: "srt", source: "embedded", forced: true }, { track_id: "1", language: "en", codec: "srt", source: "embedded" }, { track_id: "2", language: "en", codec: "srt", source: "embedded", forced: true }], { language: "fr", mode: "off", showForced: true }, "en").track_id, "2")
-            ' 3. off_with_show_forced_and_unknown_audio_disables
-            m.assertInvalid(playback.options.autoSubtitle([{ track_id: "0", language: "en", codec: "srt", source: "embedded", forced: true }], { language: "en", mode: "off", showForced: true }, "und"))
-            ' 4. auto_same_language_without_forced_disables
-            m.assertInvalid(playback.options.autoSubtitle([{ track_id: "0", language: "en", codec: "srt", source: "embedded" }, { track_id: "1", language: "en", codec: "srt", source: "embedded", forced: true }], { language: "en", mode: "auto", showForced: false }, "en"))
-            ' 5. auto_same_language_with_show_forced_selects_forced_not_full
-            m.assertEqual(playback.options.autoSubtitle([{ track_id: "0", language: "en", codec: "srt", source: "embedded" }, { track_id: "1", language: "en", codec: "srt", source: "embedded", forced: true }], { language: "en", mode: "auto", showForced: true }, "en").track_id, "1")
-            ' 6. auto_foreign_audio_selects_full_over_forced_and_sdh
-            m.assertEqual(playback.options.autoSubtitle([{ track_id: "0", language: "en", codec: "srt", source: "embedded", forced: true }, { track_id: "1", language: "en", codec: "srt", source: "embedded", hearing_impaired: true }, { track_id: "2", language: "en", codec: "srt", source: "external" }, { track_id: "3", language: "en", codec: "srt", source: "embedded" }], { language: "en", mode: "auto", showForced: true }, "ja").track_id, "3")
-            ' 7. auto_prefers_non_burn_in_over_burn_in
-            m.assertEqual(playback.options.autoSubtitle([{ track_id: "0", language: "en", codec: "dvd_subtitle", source: "embedded", delivery: "burn_in_only" }, { track_id: "1", language: "en", codec: "srt", source: "external", delivery: "sidecar" }], { language: "en", mode: "auto", showForced: false }, "ja").track_id, "1")
-            ' 8. auto_empty_preferred_language_disables
-            m.assertInvalid(playback.options.autoSubtitle([{ track_id: "0", language: "en", codec: "srt", source: "embedded", forced: true }, { track_id: "1", language: "en", codec: "srt", source: "embedded" }], { language: "", mode: "auto", showForced: true }, "ja"))
-            ' 9. always_with_show_forced_still_selects_full_dialogue
-            m.assertEqual(playback.options.autoSubtitle([{ track_id: "0", language: "en", codec: "srt", source: "embedded", forced: true }, { track_id: "1", language: "en", codec: "srt", source: "embedded" }], { language: "en", mode: "always", showForced: true }, "en").track_id, "1")
-            ' 10. always_exact_track_signature_wins_even_for_forced_or_sdh
-            m.assertEqual(playback.options.autoSubtitle([{ track_id: "0", language: "en", codec: "srt", source: "embedded", label: "English" }, { track_id: "1", language: "en", codec: "srt", source: "embedded", label: "English (SDH)", hearing_impaired: true }], { language: "en", mode: "always", showForced: false, signature: sdhSig }, "en").track_id, "1")
-            ' 11. auto_exact_track_signature_wins_over_same_language_suppression
-            m.assertEqual(playback.options.autoSubtitle([{ track_id: "0", language: "en", codec: "srt", source: "embedded", label: "English" }, { track_id: "1", language: "en", codec: "srt", source: "embedded", label: "English (SDH)", hearing_impaired: true }], { language: "en", mode: "auto", showForced: false, signature: sdhSig }, "en").track_id, "1")
-            ' 12. source_priority_embedded_beats_external_beats_downloaded
-            m.assertEqual(playback.options.autoSubtitle([{ track_id: "0", language: "en", codec: "srt", source: "downloaded" }, { track_id: "1", language: "en", codec: "srt", source: "external" }, { track_id: "2", language: "en", codec: "srt", source: "embedded" }], { language: "en", mode: "always", showForced: false }, "ja").track_id, "2")
-            ' 13. unplayable_tracks_are_never_selected
-            m.assertEqual(playback.options.autoSubtitle([{ track_id: "0", language: "en", codec: "arib_caption", source: "embedded", unplayable: true }, { track_id: "1", language: "en", codec: "srt", source: "external" }], { language: "en", mode: "always", showForced: false }, "ja").track_id, "1")
+            entries = [
+                { track_id: "fr", language: "fr", codec: "srt", source: "external" },
+                { track_id: "forced", language: "", codec: "srt", source: "external", forced: true },
+                { track_id: "embedded", language: "und", codec: "subrip", source: "embedded" },
+                { track_id: "titled", language: "", codec: "srt", source: "external", label: "Commentary" },
+                { track_id: "untagged", language: "", codec: "subrip", source: "external" }
+            ]
+            for each language in ["", "unknown"]
+                prefs = { language: "", mode: "always", showForced: false, signature: { source: "external", language: language, label: "", forced: false, hearing_impaired: false, codec: "srt" } }
+                m.assertEqual(playback.options.autoSubtitle(entries, prefs, "jpn").track_id, "untagged")
+                m.assertEqual(playback.options.autoSubtitle([entries[0], entries[1], entries[2], entries[3]], prefs, "jpn").track_id, "titled")
+                m.assertInvalid(playback.options.autoSubtitle([entries[0], entries[1], entries[2]], prefs, "jpn"))
+            end for
+        end sub
+
+        @it("keeps an untagged pick on the next episode when its label is no title, as a file name")
+        sub _()
+            french = { track_id: "fr", language: "fr", codec: "srt", source: "external", label: "fr 2" }
+            titled = { track_id: "titled", language: "", codec: "srt", source: "external", label: "English" }
+            for each label in ["Show (CC) S01E01.srt", "Track 3", "Subtitle 3", "2", "und 2"]
+                signature = { source: "external", language: "", label: label, forced: false, hearing_impaired: false, codec: "srt" }
+                ' The next file's name, and what a viewer who may not see it gets.
+                for each nextLabel in ["Show (CC) S01E02.srt", ""]
+                    following = { track_id: "next", language: "", codec: "srt", source: "external", label: nextLabel }
+                    for each language in ["", "fr"]
+                        chosen = playback.options.autoSubtitle([french, titled, following], { language: language, mode: "always", showForced: true, signature: signature }, "jpn")
+                        m.assertEqual(chosen, following, label + "/" + nextLabel + "/" + language)
+                    end for
+                end for
+                m.assertInvalid(playback.options.autoSubtitle([french], { language: "", mode: "always", showForced: true, signature: signature }, "jpn"), label + ": never a tagged track")
+            end for
+        end sub
+
+        @it("finds an untagged pick known by a number among tracks with its flags, the same number first")
+        sub _()
+            forced = { track_id: "forced", language: "", codec: "srt", source: "external", label: "2", forced: true }
+            blank = { track_id: "blank", language: "", codec: "srt", source: "external", label: "" }
+            other = { track_id: "other", language: "und", codec: "srt", source: "external", label: "und 2" }
+            same = { track_id: "same", language: "", codec: "srt", source: "external", label: "2" }
+            prefs = { language: "", mode: "always", showForced: true, signature: { source: "external", language: "", label: "2", forced: false, hearing_impaired: false, codec: "srt" } }
+            m.assertEqual(playback.options.autoSubtitle([forced, other], prefs, "jpn"), other)
+            m.assertEqual(playback.options.autoSubtitle([forced, blank, other, same], prefs, "jpn"), same)
+            m.assertInvalid(playback.options.autoSubtitle([forced], prefs, "jpn"))
+            prefs.signature = { label: "2" }
+            m.assertEqual(playback.options.autoSubtitle([forced, blank, same], prefs, "jpn"), same, "a signature without source or format")
+            ' A client that reads the flag from the label finds the track too.
+            named = { track_id: "named", language: "", codec: "srt", source: "external", label: "", hearing_impaired: false }
+            for each label in ["Movie (CC).srt", "Movie.CC.srt"]
+                named.label = label
+                prefs.signature = { source: "external", language: "", label: label, forced: false, hearing_impaired: true, codec: "srt" }
+                m.assertEqual(playback.options.autoSubtitle([blank, named], prefs, "jpn"), named, label)
+            end for
+            flagged = { track_id: "flagged", language: "", codec: "srt", source: "external", label: "Movie.CC.srt", hearing_impaired: true }
+            m.assertEqual(playback.options.autoSubtitle([named, flagged], prefs, "jpn"), flagged, "the flag decides between equal names")
+            impaired = { track_id: "impaired", language: "", codec: "srt", source: "external", label: "", hearing_impaired: true }
+            m.assertEqual(playback.options.autoSubtitle([impaired, named], prefs, "jpn"), named, "the same file name before the flag")
+            ' A number counts without the flag only when nothing has the flag.
+            prefs.signature.label = "2"
+            m.assertEqual(playback.options.autoSubtitle([blank, same], prefs, "jpn"), same)
+            m.assertEqual(playback.options.autoSubtitle([same, impaired], prefs, "jpn"), impaired)
+            ' On the next episode, a plain name stays plain, and one that says CC keeps to it.
+            plain = { track_id: "plain", language: "", codec: "srt", source: "external", label: "Show S01E02.srt", hearing_impaired: false }
+            captions = { track_id: "captions", language: "", codec: "srt", source: "external", label: "Show (CC) S01E02.srt", hearing_impaired: false }
+            prefs.signature = { source: "external", language: "", label: "Show S01E01.srt", forced: false, hearing_impaired: false, codec: "srt" }
+            m.assertEqual(playback.options.autoSubtitle([captions, plain], prefs, "jpn"), plain)
+            prefs.signature.label = "Show (CC) S01E01.srt"
+            m.assertEqual(playback.options.autoSubtitle([captions, plain], prefs, "jpn"), captions)
+            m.assertEqual(playback.options.autoSubtitle([plain, captions], prefs, "jpn"), captions)
+            ' A tagged track may really be titled Unknown.
+            english = [{ track_id: "a", language: "en", codec: "srt", source: "external", label: "Commentary" }, { track_id: "b", language: "en", codec: "srt", source: "external", label: "Unknown" }]
+            prefs.signature = { source: "external", language: "en", label: "Unknown", forced: false, hearing_impaired: false, codec: "srt" }
+            m.assertEqual(playback.options.autoSubtitle(english, prefs, "jpn").track_id, "b")
+        end sub
+
+        @it("never takes an untagged track with another title for the one the viewer chose")
+        sub _()
+            for each label in ["Spanish", "und-Spanish", "Track 3 Commentary"]
+                signature = { source: "embedded", language: "", label: label, forced: false, hearing_impaired: false, codec: "srt" }
+                other = { track_id: "other", language: "", codec: "srt", source: "embedded", label: "und-English" }
+                same = { track_id: "same", language: "", codec: "srt", source: "embedded", label: label }
+                for each mode in ["auto", "always"]
+                    prefs = { language: "", mode: mode, showForced: true, signature: signature }
+                    m.assertInvalid(playback.options.autoSubtitle([other], prefs, "jpn"), mode + ": " + label)
+                    m.assertEqual(playback.options.autoSubtitle([other, same], prefs, "jpn"), same, mode + ": " + label)
+                end for
+            end for
+        end sub
+
+        @it("chooses the same untagged track from the watch projection and the inventory, which labels an untitled one und")
+        sub _()
+            signature = { source: "external", language: "und", label: "", forced: false, hearing_impaired: false, codec: "srt" }
+            for each first in ["", "und"]
+                entries = [{ track_id: "a", language: "und", codec: "srt", source: "external", label: first }, { track_id: "b", language: "", codec: "srt", source: "external", label: "" }]
+                for each saved in ["", "und", "unknown"]
+                    signature.label = saved
+                    m.assertEqual(playback.options.autoSubtitle(entries, { language: "", mode: "always", showForced: false, signature: signature }, "jpn"), entries[0], first + "/" + saved)
+                end for
+            end for
+        end sub
+
+        @it("uses the fallback language only when the preferred one has no track (silo-server#7211)")
+        sub _()
+            en = { track_id: "en", language: "eng", codec: "srt", source: "embedded" }
+            enExternal = { track_id: "enExternal", language: "en", codec: "srt", source: "external" }
+            enForced = { track_id: "enForced", language: "en", codec: "srt", source: "embedded", forced: true }
+            nl = { track_id: "nl", language: "nl-BE", codec: "srt", source: "external" }
+            unplayable = { track_id: "bad", language: "nl", codec: "srt", source: "embedded", unplayable: true }
+            auto = { language: "nl", fallbackLanguage: "en", mode: "auto", showForced: true }
+            always = { language: "nl", fallbackLanguage: "en", mode: "always", showForced: true }
+            m.assertEqual(playback.options.autoSubtitle([en, nl], auto, "kor").track_id, "nl", "a regional variant of the preferred language wins")
+            m.assertEqual(playback.options.autoSubtitle([enForced, enExternal, en], auto, "kor").track_id, "en", "ranked as the preferred language is")
+            m.assertEqual(playback.options.autoSubtitle([unplayable, en], auto, "kor").track_id, "en")
+            m.assertEqual(playback.options.autoSubtitle([en], auto, "").track_id, "en", "unknown audio is not in the fallback language")
+            m.assertInvalid(playback.options.autoSubtitle([en], auto, "eng"), "Auto shows no full subtitles over audio in the fallback language")
+            m.assertEqual(playback.options.autoSubtitle([en, enForced], auto, "eng").track_id, "enForced")
+            m.assertInvalid(playback.options.autoSubtitle([en], auto, "nld"), "audio in the preferred language")
+            m.assertEqual(playback.options.autoSubtitle([en], always, "eng").track_id, "en")
+            m.assertInvalid(playback.options.autoSubtitle([en], { language: "nl", fallbackLanguage: "en", mode: "off", showForced: true }, "kor"))
+            for each mode in ["auto", "always"]
+                for each fallback in ["", "und", "nl", "dut"]
+                    m.assertInvalid(playback.options.autoSubtitle([en], { language: "nl", fallbackLanguage: fallback, mode: mode, showForced: true }, "kor"), mode + ":" + fallback)
+                end for
+            end for
+            m.assertInvalid(playback.options.autoSubtitle([en], { language: "", fallbackLanguage: "en", mode: "auto", showForced: true }, "kor"))
+            ' A track picked by hand for the series wins over both languages.
+            picked = { language: "fr", label: "", forced: false, hearing_impaired: false, codec: "srt" }
+            fr = { track_id: "fr", language: "fr", codec: "srt", source: "embedded" }
+            m.assertEqual(playback.options.autoSubtitle([en, nl, fr], { language: "nl", fallbackLanguage: "en", mode: "auto", showForced: true, signature: picked }, "kor").track_id, "fr")
+        end sub
+
+        @it("prefers the fallback's full track to a preferred language with only forced ones (silo-server#7211)")
+        sub _()
+            nlForced = { track_id: "nlForced", language: "nl-BE", codec: "srt", source: "embedded", forced: true }
+            nlPicture = { track_id: "nlPicture", language: "nl", codec: "pgs", source: "embedded" }
+            en = { track_id: "en", language: "en", codec: "srt", source: "embedded" }
+            enSdh = { track_id: "enSdh", language: "en", codec: "srt", source: "embedded", hearing_impaired: true }
+            enForced = { track_id: "enForced", language: "en", codec: "srt", source: "embedded", forced: true }
+            enPicture = { track_id: "enPicture", language: "en", codec: "pgs", source: "embedded" }
+            auto = { language: "nl", fallbackLanguage: "en", mode: "auto", showForced: true }
+            always = { language: "nl", fallbackLanguage: "en", mode: "always", showForced: true }
+            m.assertEqual(playback.options.autoSubtitle([nlForced, enForced, en], auto, "kor").track_id, "en")
+            m.assertEqual(playback.options.autoSubtitle([nlForced, enSdh], auto, "kor").track_id, "enSdh", "SDH is a full track")
+            m.assertEqual(playback.options.autoSubtitle([nlForced, enForced, enPicture], auto, "kor").track_id, "enPicture", "a forced fallback track never stands in")
+            m.assertEqual(playback.options.autoSubtitle([nlForced, enForced], auto, "kor").track_id, "nlForced", "no full fallback track")
+            m.assertEqual(playback.options.autoSubtitle([nlForced, nlPicture, en], auto, "kor").track_id, "nlForced", "a full picture track in the preferred language keeps today's choice")
+            m.assertEqual(playback.options.autoSubtitle([nlForced, en], auto, "eng").track_id, "nlForced", "Auto over audio in the fallback language")
+            m.assertEqual(playback.options.autoSubtitle([nlForced, en], always, "eng").track_id, "en")
+            m.assertEqual(playback.options.autoSubtitle([nlForced, en], { language: "nl", fallbackLanguage: "", mode: "auto", showForced: true }, "kor").track_id, "nlForced", "no fallback set")
+            picked = { source: "embedded", language: "nl-BE", label: "", forced: true, hearing_impaired: false, codec: "srt" }
+            prefs = { language: "nl", fallbackLanguage: "en", mode: "always", showForced: true, signature: picked }
+            m.assertEqual(playback.options.autoSubtitle([nlForced, en], prefs, "kor").track_id, "nlForced", "picked by hand")
+            for each change in [{ source: "external" }, { language: "nl" }, { codec: "ass" }, { hearing_impaired: true }, { label: "Signs" }]
+                prefs.signature = {}
+                prefs.signature.Append(picked)
+                prefs.signature.Append(change)
+                m.assertEqual(playback.options.autoSubtitle([nlForced, en], prefs, "kor").track_id, "en", "another forced track was picked: " + FormatJson(change))
+                m.assertEqual(playback.options.autoSubtitle([nlForced, enForced], prefs, "kor").track_id, "nlForced", "no full fallback track")
+            end for
+        end sub
+
+        @it("plays the fallback over a poorer match for the track last chosen (silo-server#7211)")
+        sub _()
+            nl = { track_id: "nl", language: "nl", codec: "ass", source: "external", label: "Dialogue" }
+            nlForced = { track_id: "nlForced", language: "nl", codec: "srt", source: "embedded", forced: true }
+            de = { track_id: "de", language: "de", codec: "srt", source: "embedded", label: "Full" }
+            en = { track_id: "en", language: "en", codec: "srt", source: "embedded" }
+            enForced = { track_id: "enForced", language: "en", codec: "srt", source: "embedded", forced: true }
+            picked = { source: "embedded", language: "nl", label: "Full", forced: false, hearing_impaired: false, codec: "srt" }
+            prefs = { language: "nl", fallbackLanguage: "en", mode: "always", showForced: true, signature: picked }
+            m.assertEqual(playback.options.autoSubtitle([nlForced, en], prefs, "kor").track_id, "en", "a forced track is not the full one chosen")
+            m.assertEqual(playback.options.autoSubtitle([de, en], prefs, "kor").track_id, "en", "a shared label does not make another language the one chosen")
+            m.assertEqual(playback.options.autoSubtitle([en, nl], prefs, "kor").track_id, "nl", "a full track in the language still matches loosely")
+            m.assertEqual(playback.options.autoSubtitle([nlForced, enForced], prefs, "kor").track_id, "nlForced", "no full fallback track")
+            prefs.mode = "auto"
+            m.assertEqual(playback.options.autoSubtitle([nlForced, en], prefs, "kor").track_id, "en")
+            m.assertEqual(playback.options.autoSubtitle([nlForced, en], prefs, "eng").track_id, "nlForced", "the fallback is not used over its own audio")
+            prefs.fallbackLanguage = ""
+            m.assertEqual(playback.options.autoSubtitle([nlForced, en], prefs, "kor").track_id, "nlForced", "no fallback set")
+            m.assertEqual(playback.options.autoSubtitle([de, en], prefs, "kor").track_id, "de", "no fallback set")
+        end sub
+
+        @it("tells the track last chosen from its neighbours where the fallback may play (silo-server#7211)")
+        sub _()
+            en = { track_id: "en", language: "en", codec: "srt", source: "embedded", label: "Full" }
+            de = { track_id: "de", language: "de", codec: "srt", source: "embedded", label: "Full" }
+            nlForced = { track_id: "nlForced", language: "nl", codec: "srt", source: "embedded", label: "", forced: true }
+            full = { source: "embedded", language: "nl", label: "Full", forced: false, hearing_impaired: false, codec: "srt" }
+            auto = { language: "nl", fallbackLanguage: "en", mode: "auto", showForced: false, signature: full }
+            m.assertInvalid(playback.options.autoSubtitle([en], auto, "eng"), "a shared label shows no full subtitles over audio in the fallback language")
+            for each language in ["", "unknown"]
+                auto.signature = { source: "embedded", language: language, label: "Full", forced: false, hearing_impaired: false, codec: "srt" }
+                m.assertEqual(playback.options.autoSubtitle([de, en], auto, "kor").track_id, "en", "an untagged choice is no German track")
+                m.assertEqual(playback.options.autoSubtitle([en, { track_id: "none", language: "", codec: "srt", source: "embedded", label: "Full" }], auto, "kor").track_id, "none", "the untagged track itself")
+                auto.signature.label = ""
+                m.assertEqual(playback.options.autoSubtitle([en, { track_id: "blank", language: "", codec: "srt", source: "embedded" }], auto, "kor").track_id, "blank", "untitled too")
+            end for
+            ' Saved from the plan's inventory, which labels an untitled track by its language.
+            auto.signature = { source: "embedded", language: "nl", label: "nl", forced: true, hearing_impaired: false, codec: "srt" }
+            m.assertEqual(playback.options.autoSubtitle([en, nlForced], auto, "kor").track_id, "nlForced", "as the watch projection lists it")
+            nlForced.label = "nl"
+            m.assertEqual(playback.options.autoSubtitle([en, nlForced], auto, "kor").track_id, "nlForced", "as the inventory lists it")
+            french = { track_id: "fr", language: "fr", codec: "ass", source: "embedded", label: "" }
+            enAss = { source: "embedded", language: "en", label: "", forced: false, hearing_impaired: false, codec: "ass" }
+            auto.signature = enAss
+            m.assertInvalid(playback.options.autoSubtitle([en], auto, "eng"), "a similar full track starts no more than any other over audio in the fallback language")
+            auto.signature = { source: "embedded", language: "fr", label: "", forced: false, hearing_impaired: false, codec: "srt" }
+            m.assertEqual(playback.options.autoSubtitle([french, en], auto, "kor").track_id, "en", "a similar track gives way to the fallback")
+            m.assertEqual(playback.options.autoSubtitle([french], auto, "kor").track_id, "fr", "and plays without one")
+            songs = { track_id: "songs", language: "nl", codec: "srt", source: "embedded", label: "Songs", forced: true }
+            signs = { track_id: "signs", language: "nl", codec: "srt", source: "embedded", label: "Signs", forced: true }
+            auto.signature = { source: "embedded", language: "nl", label: "Signs", forced: true, hearing_impaired: false, codec: "ass" }
+            m.assertEqual(playback.options.autoSubtitle([songs, signs], auto, "kor").track_id, "signs", "no fallback track: the closest one, as ever")
+            m.assertEqual(playback.options.autoSubtitle([songs, signs, en], auto, "eng").track_id, "signs", "nor over audio in the fallback language")
+            extended = { track_id: "extended", language: "nl", codec: "srt", source: "embedded", label: "Signs Extended", forced: true }
+            auto.signature = { source: "embedded", language: "nl", label: "Signs", forced: true, hearing_impaired: false, codec: "srt" }
+            m.assertEqual(playback.options.autoSubtitle([extended, signs, en], auto, "nld").track_id, "signs", "the very same one, over audio in the preferred language too")
+            ' The very same forced track wins over a full one that scores higher.
+            frForced = { track_id: "frForced", language: "fr", codec: "srt", source: "embedded", label: "", forced: true }
+            frFull = { track_id: "frFull", language: "fr", codec: "srt", source: "embedded", label: "French" }
+            auto.signature = { source: "embedded", language: "fr", label: "fr", forced: true, hearing_impaired: false, codec: "srt" }
+            m.assertEqual(playback.options.autoSubtitle([frFull, frForced, en], auto, "kor").track_id, "frForced")
+            portugal = { track_id: "pt-PT", language: "pt-PT", codec: "srt", source: "embedded", forced: true }
+            brazil = { track_id: "pt-BR", language: "por-BR", codec: "srt", source: "embedded", forced: true }
+            saved = { source: "embedded", language: "pt-BR", label: "", forced: true, hearing_impaired: false, codec: "srt" }
+            m.assertEqual(playback.options.autoSubtitle([portugal, brazil, en], { language: "pt-BR", fallbackLanguage: "en", mode: "always", showForced: true, signature: saved }, "kor").track_id, "pt-BR", "the region tells them apart")
+        end sub
+
+        @it("passes over a subtitle the server refused, or cannot deliver, only with a fallback language (silo-server#7211)")
+        sub _()
+            nl = { track_id: "nl", combined_index: 0, language: "nl", codec: "hdmv_pgs_subtitle", source: "embedded" }
+            nlForced = { track_id: "nlForced", combined_index: 1, language: "nl", codec: "srt", source: "embedded", forced: true }
+            en = { track_id: "en", combined_index: 2, language: "en", codec: "srt", source: "embedded" }
+            prefs = { language: "nl", fallbackLanguage: "en", mode: "always", showForced: true, signature: invalid }
+            m.assertEqual(playback.options.autoSubtitle([nl, en], prefs, "kor").track_id, "nl")
+            m.assertEqual(playback.options.autoSubtitle([nl, en], prefs, "kor", [0]).track_id, "en", "the preferred track refused")
+            m.assertEqual(playback.options.autoSubtitle([nlForced, en], prefs, "kor", [2]).track_id, "nlForced", "the fallback track refused")
+            m.assertEqual(playback.options.startSubtitle({ entries: [nl, en], prefs: prefs, refused: [0] }, [], -1), 2)
+            nlSrt = { track_id: "nlSrt", combined_index: 3, language: "nl", codec: "srt", source: "embedded" }
+            prefs.signature = { source: "embedded", language: "nl", label: "", forced: false, hearing_impaired: false, codec: "hdmv_pgs_subtitle" }
+            m.assertEqual(playback.options.autoSubtitle([nl, en, nlSrt], prefs, "kor", [0]).track_id, "nlSrt", "the one last chosen refused, another in the preferred language")
+            prefs.signature = invalid
+            for each codec in ["xsub", "arib_caption"]
+                m.assertEqual(playback.options.autoSubtitle([{ track_id: "nl", combined_index: 0, language: "nl", codec: codec, source: "embedded" }, en], prefs, "kor").track_id, "en", codec)
+            end for
+            koForced = { track_id: "koForced", combined_index: 4, language: "ko", codec: "srt", source: "embedded", forced: true }
+            prefs.mode = "off"
+            m.assertEqual(playback.options.autoSubtitle([nl, en, koForced], prefs, "kor", [4]).track_id, "koForced", "off: the caller drops it")
+            prefs.mode = "always"
+            prefs.fallbackLanguage = ""
+            m.assertEqual(playback.options.autoSubtitle([nl, en], prefs, "kor", [0]).track_id, "nl", "no fallback set: the caller drops it")
+            m.assertEqual(playback.options.startSubtitle({ entries: [nl, en], prefs: prefs, refused: [0] }, [], -1), -1)
+        end sub
+
+        @it("puts a merely similar untagged track after the fallback language's (silo-server#7211)")
+        sub _()
+            en = { track_id: "en", combined_index: 0, language: "en", codec: "srt", source: "embedded" }
+            commentary = { track_id: "commentary", combined_index: 1, language: "", codec: "srt", source: "external", label: "Commentary" }
+            sdh = { track_id: "sdh", combined_index: 2, language: "", codec: "srt", source: "external", label: "2", hearing_impaired: true }
+            for each entry in [{ label: "Track 3", other: commentary }, { label: "2", other: sdh }]
+                picked = { source: "external", language: "und", label: entry.label, forced: false, hearing_impaired: false, codec: "srt" }
+                prefs = { language: "nl", fallbackLanguage: "en", mode: "always", showForced: true, signature: picked }
+                m.assertEqual(playback.options.autoSubtitle([en, entry.other], prefs, "kor").track_id, "en", entry.label)
+                m.assertEqual(playback.options.autoSubtitle([entry.other], prefs, "kor").track_id, entry.other.track_id, "no fallback track: " + entry.label)
+                prefs.fallbackLanguage = ""
+                m.assertEqual(playback.options.autoSubtitle([en, entry.other], prefs, "kor").track_id, entry.other.track_id, "no fallback set: " + entry.label)
+            end for
+        end sub
+
+        @it("matches the shared cross-client selection cases (silo-server contracts/playback/subtitle-selection-conformance.json)")
+        sub _()
+            shared = tests.devices.loadJson("pkg:/tests/fixtures/subtitle-selection/conformance.json").cases
+            m.assertTrue(shared.Count() >= 48)
+            for each entry in shared
+                entries = []
+                for each track in entry.tracks
+                    row = {}
+                    row.Append(track)
+                    row.label = track.title
+                    if util.isTrue(track.burn_in) then row.delivery = "burn_in_only"
+                    entries.Push(row)
+                end for
+                prefs = { language: entry.preferred_language, fallbackLanguage: entry.fallback_language, mode: entry.mode, showForced: entry.show_forced, signature: entry.track_signature }
+                found = playback.options.autoSubtitle(entries, prefs, util.text(entry.audio_language))
+                index = -1
+                if found <> invalid then index = found.index
+                expected = -1
+                if entry.expected_index <> invalid then expected = entry.expected_index
+                m.assertEqual(index, expected, entry.name)
+            end for
         end sub
 
         @describe("startSubtitle")

@@ -72,8 +72,8 @@ import "pkg:/source/watchparty/app.bs"
 ' from the version's tracks by its combined ordinal (intent.autoSubtitle,
 ' playback.options.startSubtitle); the session's first plan then gets the
 ' subtitle the preferences choose from its inventory
-' (playback.options.afterStart), with at most one track_change when the
-' two differ. Nothing at load changes Roku's caption mode (assumption
+' (playback.options.afterStart), with one track_change when the two differ,
+' and with a fallback language set another for each one refused. Nothing at load changes Roku's caption mode (assumption
 ' AG-75): a subtitle the preferences choose shows while captions are on.
 ' A track the viewer picks in a menu, from a phone, or in Roku's *
 ' overlay is remembered in the server's track preferences for the series
@@ -260,6 +260,8 @@ const WRITE_STOPS_QUIET = 2
 const STALE_CAPTION_MS = 3000
 ' The hold indicator's chip stands this far under the preview's tile.
 const HOLD_GAP = 16
+' How far the Video node's position moves between its reports.
+const POSITION_STEP_SECONDS = 0.5
 ' The owner of the track preference writes the player sends as the Roku's
 ' own profile: Detail's (DetailPlayback.bs), never released, so a write
 ' outlives the player and waits in its key's line behind Detail's.
@@ -440,6 +442,8 @@ sub init()
     ' and when the player last changed the started content (noteWrite).
     m.activeStarted = false
     m.settleUntil = invalid
+    ' The last content's position (nodePosition), or invalid.
+    m.leftPosition = invalid
     m.subtitleConfirmed = false
     m.recheckAt = invalid
     m.wroteAt = invalid
@@ -513,6 +517,7 @@ sub init()
     ' and the caption mode a plan's arrival last sent a track_change for
     ' (followCaptions).
     m.burnWanted = invalid
+    m.autoSubtitle = invalid
     m.followedMode = invalid
     ' The playing file's markers (playback.markers), those of them the
     ' viewer is shown and can skip (none on a channel), and the file they are
@@ -1053,7 +1058,7 @@ sub begin(intent as Object)
     ' worker's audio (the version's effective track) and no subtitle.
     m.picks = nav.player.tracksFor(m.wanted, intent.fileId)
     initial = playback.options.initialTracks(m.watch, m.preferences, m.picks)
-    playIntent = { contentId: m.itemId, fileId: intent.fileId, pinsVersion: intent.pinned, audioTracks: intent.audioTracks, effectiveAudioIndex: intent.effectiveAudioIndex, versions: intent.versions, audioIndex: initial.audioIndex, subtitleIndex: initial.subtitleIndex, audioLanguage: util.text(m.preferences.audioLanguage) }
+    playIntent = { contentId: m.itemId, fileId: intent.fileId, pinsVersion: intent.pinned, audioTracks: intent.audioTracks, effectiveAudioIndex: intent.effectiveAudioIndex, versions: intent.versions, opusPlays: intent.opusPlays, audioIndex: initial.audioIndex, subtitleIndex: initial.subtitleIndex, audioLanguage: util.text(m.preferences.audioLanguage) }
     ' A channel's play is labelled and owns its progress
     ' (playback.capabilities.startBody). It names no title: its stop is no
     ' library session's.
@@ -1122,7 +1127,7 @@ sub execute(command as Object)
         m.flags.starting = true
         m.requests[api.playback.start(command, handleFor("onCommandAnswer"))] = command
     else if t = "replan"
-        m.requests[api.playback.replan(command, m.intent.audioTracks, handleFor("onCommandAnswer"))] = command
+        m.requests[api.playback.replan(command, m.intent, handleFor("onCommandAnswer"))] = command
     else if t = "progress"
         m.requests[api.playback.progress(command, handleFor("onCommandAnswer"))] = command
     else if t = "routeEvent"
@@ -1169,9 +1174,11 @@ sub execute(command as Object)
     else if t = "partyEnded"
         partyEnded()
     else if t = "exit"
-        ' The server ended a session left paused too long: the page the
-        ' player returns to says so (closeWhenStopped).
+        ' The server ended a session left paused too long, or for a reason
+        ' the app was not told: the page the player returns to says so
+        ' (closeWhenStopped).
         if command.reason = "paused_timeout" then m.exitNotice = i18n.text("player.notice.pausedTimeout")
+        if command.reason = "session_gone" then m.exitNotice = i18n.text("error.playback_session_ended")
         ' Up Next's next episode follows the session it ends.
         if m.advance = invalid then leavePlayer()
     else if t = "done"
@@ -1187,8 +1194,10 @@ sub execute(command as Object)
         end if
     else if t = "refused"
         if command.operation = "track_change"
-            dropRefusedPicks(command.tracks)
             noteRefusedSubtitle(command)
+            ' The audio picked with it is asked for again, and remembered then.
+            if replacesAutoSubtitle(command) then return
+            dropRefusedPicks(command.tracks)
         else if command.operation = "start"
             noteRefusedSubtitle(command)
         end if
@@ -1253,14 +1262,17 @@ sub onWakeTimer()
         if type(m.current.sidecars) = "roArray" then fetchSidecar(m.current)
         tryAssign(m.current)
     end if
-    dispatch({ type: "wake" })
+    ' dispatch schedules the next wake, but only with a session.
+    if m.state = invalid then scheduleWake() else dispatch({ type: "wake" })
 end sub
 
 ' The reducer's next wake, the slot's deadlines, or the end of the wait for
-' sidecars, whichever comes first.
+' sidecars, whichever comes first. Between items there is no session
+' (clearSession), but the slot may still wait for the node to stop.
 sub scheduleWake()
     now = m.env.now()
-    wake = playback.session.nextWake(m.state, now, m.env.epoch())
+    wake = invalid
+    if m.state <> invalid then wake = playback.session.nextWake(m.state, now, m.env.epoch())
     wake = sooner(wake, playback.slot.wakeAt(m.slot))
     item = m.current
     if item <> invalid and not item.assigned then wake = sooner(wake, sidecarWaitEnds(item))
@@ -1284,11 +1296,12 @@ end function
 ' A new plan's content: the menus describe the file it plays, the previews
 ' and markers follow that file, and the session's first plan takes the
 ' subtitle the start's rule asks for (playback.options.afterStart), the
-' preferences read as they are now; that is at most one track_change, and it
-' leaves Roku's caption mode alone (assumption AG-75). With captions off, a
-' subtitle only a burn-in would show is set aside for On instead. Any other
-' plan may need to follow the caption mode (followCaptions). The first plan
-' also starts Up Next's reads: the next episode's resolution and On Deck.
+' preferences read as they are now; that is at most one track_change until
+' the server refuses it (replacesAutoSubtitle), and it leaves Roku's
+' caption mode alone (assumption AG-75). With captions off, a subtitle only
+' a burn-in would show is set aside for On instead. Any other plan may need
+' to follow the caption mode (followCaptions). The first plan also starts
+' Up Next's reads: the next episode's resolution and On Deck.
 sub planLoaded(plan as Object)
     fileId = playback.intent.playingFile(plan, m.intent.fileId)
     m.version = playback.intent.versionOf(m.watch, fileId)
@@ -1308,11 +1321,7 @@ sub planLoaded(plan as Object)
         else
             m.pendingResolveNext = true
         end if
-        if not util.isObject(m.wanted) or not util.isObject(m.wanted.transfer) then change = playback.options.afterStart(plan, m.version, playback.options.initialTracks(m.watch, m.preferences, m.picks), refusedSubtitles(), util.text(m.identity.server))
-        if change <> invalid and m.captionMode = playback.options.CAPTION_OFF and playback.options.burnsIn(plan, change.tracks)
-            m.burnWanted = change.tracks.subtitle
-            change = invalid
-        end if
+        if not util.isObject(m.wanted) or not util.isObject(m.wanted.transfer) then change = autoTrackChange(plan)
     end if
     if change <> invalid
         dispatch(change)
@@ -1321,6 +1330,43 @@ sub planLoaded(plan as Object)
     end if
     subtitleSearchFollowPlan()
 end sub
+
+' The track_change plan needs for its subtitle to follow the start's rule
+' (playback.options.afterStart), or invalid. One only a burn-in shows waits
+' while captions are Off (m.burnWanted). m.autoSubtitle is the subtitle it
+' asks for, until the viewer chooses one.
+function autoTrackChange(plan as Object) as Dynamic
+    m.autoSubtitle = invalid
+    change = playback.options.afterStart(plan, m.version, playback.options.initialTracks(m.watch, m.preferences, m.picks), refusedSubtitles(), util.text(m.identity.server))
+    if change = invalid then return invalid
+    m.autoSubtitle = change.tracks.subtitle
+    if m.captionMode = playback.options.CAPTION_OFF and playback.options.burnsIn(plan, change.tracks)
+        m.burnWanted = change.tracks.subtitle
+        return invalid
+    end if
+    return change
+end function
+
+' Whether another subtitle takes the place of the one a refused track_change
+' asked for: Auto's, once noted as refused (noteRefusedSubtitle), where a
+' fallback language set leaves another to play. An audio track the viewer
+' chose meanwhile stays, whether the request named it or it still waits.
+function replacesAutoSubtitle(command as Object) as Boolean
+    wanted = m.autoSubtitle
+    if wanted = invalid or not util.isObject(command.tracks) or not util.isObject(command.tracks.subtitle) or command.tracks.subtitle.id <> wanted.id then return false
+    m.autoSubtitle = invalid
+    if m.state = invalid or m.state.plan = invalid then return false
+    plan = m.state.plan.data
+    ' It plays already: the server refused the audio asked for beside it.
+    if playback.media.selectedSubtitle(plan) = wanted.id then return false
+    if not playback.refusedSubtitles.noted(refusedSubtitles(), util.text(m.identity.server), util.text(plan.effective_media_file_id), wanted.index) then return false
+    change = autoTrackChange(plan)
+    if change = invalid or change.tracks.subtitle = invalid then return false
+    if util.isObject(command.tracks.audio) then change.tracks.audio = command.tracks.audio
+    change.chosen = playback.options.KIND_SUBTITLE
+    dispatch(change)
+    return true
+end function
 
 ' A plan to play, or the current plan to reopen at a position: its content
 ' needs media headers for its URL (none for a proxy node), from refreshed
@@ -1556,6 +1602,8 @@ sub playItem(item as Object, waitedMs as Dynamic)
     m.subtitleCheck = invalid
     m.activeStarted = false
     m.settleUntil = invalid
+    m.leftPosition = invalid
+    if not playback.slot.isIdle(m.video.state) then m.leftPosition = m.video.position
     m.subtitleConfirmed = false
     m.recheckAt = invalid
     m.wroteAt = invalid
@@ -1725,7 +1773,7 @@ end sub
 ' Skip Intro and Up Next follow the session's source position once the load
 ' plays.
 sub onVideoPosition()
-    if m.leaving or m.activeLoad = invalid then return
+    if m.leaving or m.activeLoad = invalid or nodePosition() = invalid then return
     if reportVideoPosition() then m.top.devicePlayback = true
     ' A Watch Party seek's landing (PlayerParty.bs).
     partySettlePosition()
@@ -1742,16 +1790,37 @@ sub onVideoPosition()
     ' the seek left.
     seeking = util.isNumber(m.state.seekTarget) or m.state.player.seeking or util.isNumber(partyPosition(invalid))
     if not seeking then runSkip({ type: "position", seconds: position })
-    runUpNext({ type: "position", seconds: position })
+    ' Up Next opens for the seek's target, but plays nothing on from it.
+    runUpNext({ type: "position", seconds: position, seeking: seeking })
 end sub
+
+' The Video node's position, or invalid while it is still the one the
+' content before left: a node that closed without reporting "stopped"
+' (playback.slot) keeps that until just after the new content's "playing".
+' Content that opened there and was paused at once reports no other.
+function nodePosition() as Dynamic
+    position = m.video.position
+    if not util.isNumber(position) then return invalid
+    if m.leftPosition <> invalid and position = m.leftPosition and not (m.activePlayed and openedAt(position)) then return invalid
+    m.leftPosition = invalid
+    return position
+end function
+
+' Whether the active load opened at position (player seconds), give or take
+' a position report.
+function openedAt(position as Dynamic) as Boolean
+    if m.state = invalid or m.state.plan = invalid or m.state.plan.load <> m.activeLoad or not util.isNumber(m.state.plan.loadStart) then return false
+    return Abs(position - m.state.plan.loadStart) <= POSITION_STEP_SECONDS
+end function
 
 ' A paused reanchor briefly plays the replacement load before pausing it.
 ' Only the matching load in the intended state can settle the command.
 function reportVideoPosition() as Boolean
-    if not util.isNumber(m.video.position) then return false
+    position = nodePosition()
+    if position = invalid then return false
     sequence = m.seekSequence
     pausedSeek = util.isTrue(m.pausedRemoteSeek) and m.video.state = "paused"
-    dispatch({ type: "position", load: m.activeLoad, position: m.video.position, pausedSeek: pausedSeek })
+    dispatch({ type: "position", load: m.activeLoad, position: position, pausedSeek: pausedSeek })
     if not util.isTrue(m.deviceSeek) or sequence <> m.seekSequence then return false
     if m.state = invalid or m.state.plan = invalid or m.activeLoad <> m.state.plan.load or not m.state.plan.loadPlayed then return false
     if util.isTrue(m.pausedRemoteSeek) and not pausedSeek then return false
@@ -3440,7 +3509,10 @@ end sub
 ' and dropping a notice about the track before. It selects an original's
 ' audio track on its own again too (selectPlanAudio).
 sub trackChosen(subtitle as Boolean)
-    if subtitle then m.burnWanted = invalid
+    if subtitle
+        m.burnWanted = invalid
+        m.autoSubtitle = invalid
+    end if
     m.followedMode = invalid
     m.writeStops = { trackId: "", count: 0 }
     m.audioStops = 0
@@ -4293,6 +4365,7 @@ sub clearSession()
     m.noticeClock = playback.player.newNoticeClock(0)
     m.overlayWatch = { played: false, audio: "", subtitle: "" }
     m.burnWanted = invalid
+    m.autoSubtitle = invalid
     m.followedMode = invalid
     m.fileMarkers = []
     m.markers = []
@@ -4310,6 +4383,8 @@ sub clearSession()
     dispatchControls({ type: "hide" })
     ' Replay's caption span was the episode's; replayCaptions ended it.
     m.controls.replay = invalid
+    ' No dispatch follows to schedule the stop's deadlines.
+    scheduleWake()
 end sub
 
 ' Drops the answers the episode before still waits for, but the profile's

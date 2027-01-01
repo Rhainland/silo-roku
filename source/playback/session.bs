@@ -670,6 +670,9 @@ namespace playback.session
             ' The server ended a session left paused past the administrator's
             ' limit: leave as for an administrator's stop, saying why.
             endSession(state, env, out, "paused_timeout")
+        else if kind = "gone"
+            ' The server ended the session and the app cannot tell why.
+            endSession(state, env, out, "session_gone")
         else if kind = "installationChanged"
             restart(state, env, out, { refreshCapabilities: true })
         else if kind = "notFound" or kind = "conflict" or kind = "idempotencyConflict" or mutation.reconnect
@@ -741,6 +744,8 @@ namespace playback.session
             endSession(state, env, out, "session_ended")
         else if kind = "pausedTimeout"
             endSession(state, env, out, "paused_timeout")
+        else if kind = "gone"
+            endSession(state, env, out, "session_gone")
         else if kind = "installationChanged"
             restart(state, env, out, { refreshCapabilities: true })
         else
@@ -789,7 +794,7 @@ namespace playback.session
     ' post sends the probe's.
     function settleEndProbe(state as Object, a as Object, kind as String, env as Object, out as Object) as Boolean
         probe = a.endProbe
-        if state.plan = invalid or state.plan.load <> probe.load or kind = "notFound" or kind = "ended" or kind = "pausedTimeout" or kind = "installationChanged"
+        if state.plan = invalid or state.plan.load <> probe.load or kind = "notFound" or kind = "ended" or kind = "pausedTimeout" or kind = "gone" or kind = "installationChanged"
             ' A newer load replaced the failed one, or the server answered.
             a.endProbe = invalid
             return false
@@ -918,6 +923,10 @@ namespace playback.session
         else if event.state = "finished" and plan.failedLoad <> plan.load
             ' A Video node reports finished right after an error (hardware
             ' evidence, harness defect 3); only a load that has not failed ends.
+            ' One that finishes before it plays from a seek's target stopped
+            ' there, though Roku may say 0 first (TCL 55R625, a seek to the
+            ' very end; assumption AG-672).
+            if p.seeking then p.position = p.seekedTo
             if util.isTrue(event.afterWrite) and not atEnd(state)
                 stoppedByClient(state, env, out)
             else if state.party
@@ -1529,6 +1538,7 @@ namespace playback.session
             end if
             state.player.seeking = true
             state.player.position = playback.values.toDouble(target)
+            state.player.seekedTo = state.player.position
             ' Before the load plays the seek moves where it starts (the player
             ' sets PlayStart).
             if not plan.loadPlayed then plan.loadStart = decision.position
@@ -2151,14 +2161,15 @@ namespace playback.session
     end function
 
     ' The viewer is gone or the session is over: stop it and finish. A session
-    ' the server ended (an administrator's stop, "session_ended", or paused
-    ' past the administrator's limit, "paused_timeout") is already stopped.
+    ' the server ended (an administrator's stop, "session_ended", paused
+    ' past the administrator's limit, "paused_timeout", or for a reason the
+    ' app was not told, "session_gone") is already stopped.
     ' "finished" says where the content stopped (source seconds) and whether
     ' that was short of its end (endedEarly).
     sub endSession(state as Object, env as Object, out as Object, reason as String)
         finished = invalid
         if reason = "finished" then finished = { type: "finished", position: state.player.position, early: endedEarly(state) }
-        retire(state, env, out, reason <> "session_ended" and reason <> "paused_timeout")
+        retire(state, env, out, reason <> "session_ended" and reason <> "paused_timeout" and reason <> "session_gone")
         state.mutation = invalid
         state.queued = invalid
         state.phase = "ended"

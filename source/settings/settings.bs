@@ -20,6 +20,9 @@ namespace settings
     const NEXT_EPISODE_KEY = "playback.next_episode"
     const AUTO_PLAY_NEXT_KEY = "playback.auto_play_next"
     const NEXT_UP_ENABLED_KEY = "playback.next_up_enabled"
+    const SUBTITLE_LANGUAGE_KEY = "playback.subtitle_language"
+    const SUBTITLE_FALLBACK_KEY = "playback.subtitle_fallback_language"
+    const SUBTITLE_MODE_KEY = "playback.subtitle_mode"
     ' The TV rows, read on their own (tvRequest). The live buffer, how much
     ' more a live channel buffers, shows only where the TV capability names
     ' the server's default, which the screen keeps in control.serverDefault.
@@ -60,8 +63,10 @@ namespace settings
             { key: ON_SCREEN_LOGOS_KEY, category: "playback", section: "liveTv", titleKey: "settings.onScreenLogos.title", device: false },
             ' Subtitles › Subtitle Tracks (profile scope; writes clear any legacy
             ' profile_device override via clearDeviceRequest).
-            { key: "playback.subtitle_language", category: "subtitles", section: "tracks", label: "language", device: false },
-            { key: "playback.subtitle_mode", category: "subtitles", section: "tracks", label: "behavior", device: false },
+            { key: SUBTITLE_MODE_KEY, category: "subtitles", section: "tracks", label: "behavior", device: false },
+            { key: SUBTITLE_LANGUAGE_KEY, category: "subtitles", section: "tracks", label: "language", device: false },
+            ' Newer than some servers, as buffering quality is above.
+            { key: SUBTITLE_FALLBACK_KEY, category: "subtitles", section: "tracks", label: "fallbackLanguage", device: false },
             { key: "playback.show_forced_subtitles", category: "subtitles", section: "tracks", label: "forced", device: false }
         ]
     end function
@@ -376,13 +381,55 @@ namespace settings
     ' profile_series and profile_library untouched), as Channel logos on
     ' screen does.
     function clearsDeviceOverride(key as String) as Boolean
-        return key = appLanguage.KEY or key = "playback.subtitle_language" or key = "playback.subtitle_mode" or key = "playback.show_forced_subtitles" or key = ON_SCREEN_LOGOS_KEY
+        return key = appLanguage.KEY or key = "playback.subtitle_language" or key = SUBTITLE_FALLBACK_KEY or key = "playback.subtitle_mode" or key = "playback.show_forced_subtitles" or key = ON_SCREEN_LOGOS_KEY
     end function
 
     function clearDeviceRequest(control as Object, item as Dynamic) as Dynamic
         if not clearsDeviceOverride(util.text(control.key)) or util.text(control.scope) <> "profile" or not util.isTrue(control.deviceScope) then return invalid
         if not util.isObject(item) or (util.text(item.source) <> "profile_device" and util.text(item.scope) <> "profile_device") then return invalid
         return { method: "DELETE", path: "/api/v2/settings/values/" + control.key, query: { scope: "profile_device" }, auth: "profile", orderKey: "settings." + control.key + ".device" }
+    end function
+
+    ' --- No subtitle language ----------------------------------------------------
+
+    ' Whether no subtitle language applies here, from any scope, which the
+    ' Language row's note says. A fallback language then has nothing to stand
+    ' in for.
+    function lacksSubtitleLanguage(effective as Dynamic) as Boolean
+        if not util.isObject(effective) or not util.isObject(effective[SUBTITLE_LANGUAGE_KEY]) then return false
+        return playback.tracks.languageKey(effective[SUBTITLE_LANGUAGE_KEY].value) = ""
+    end function
+
+    ' Whether subtitles are off here, from any scope; not while that is unread.
+    function subtitlesOff(effective as Dynamic) as Boolean
+        if not util.isObject(effective) or not util.isObject(effective[SUBTITLE_MODE_KEY]) then return false
+        return util.text(effective[SUBTITLE_MODE_KEY].value) = "off"
+    end function
+
+    ' The Language row's menu without None, for the list Always on opens.
+    ' Nothing is chosen in it yet.
+    function subtitleLanguagePicker(control as Object, item as Object, copy as Object) as Object
+        options = []
+        for each row in picker(control, item, copy).items
+            if not util.isTrue(row.reset) and playback.tracks.languageKey(row.wire) <> ""
+                row.value = options.Count()
+                options.Push(row)
+            end if
+        end for
+        return { items: options, chosen: -1 }
+    end function
+
+    ' Saves a subtitle language and Always on in one write, which stores
+    ' both or neither, and clears this Roku's older overrides of them, as
+    ' clearDeviceRequest does for one.
+    function alwaysOnRequest(controls as Object, effective as Object, language as String) as Object
+        entries = []
+        for each change in [{ key: SUBTITLE_LANGUAGE_KEY, value: language }, { key: SUBTITLE_MODE_KEY, value: "always" }]
+            control = findControl(controls, change.key)
+            entries.Push({ key: change.key, scope: control.scope, value: change.value })
+            if clearDeviceRequest(control, effective[change.key]) <> invalid then entries.Push({ key: change.key, scope: "profile_device", delete: true })
+        end for
+        return { method: "PUT", path: "/api/v2/settings/values/batch", body: { entries: entries }, auth: "profile", orderKey: "settings." + SUBTITLE_MODE_KEY }
     end function
 
     ' Title art resolves the profile first. Before removing that row, keep

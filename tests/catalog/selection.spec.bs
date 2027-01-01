@@ -175,8 +175,21 @@ namespace tests
             ' English audio under mode auto shows only English forced; Japanese audio, English.
             m.assertEqual(version.autoSubtitles, [2, 2, 1, 2])
             m.assertEqual(m.selection().versions[1].autoSubtitles, [playback.tracks.OFF])
+            ' Without a subtitle language, still English forced beside English audio, and none beside Japanese.
+            for each mode in ["auto", "always"]
+                m.assertEqual(m.selection({ effective_subtitle_language: "", effective_subtitle_mode: mode }).versions[0].autoSubtitles, [2, 2, playback.tracks.OFF, 2], mode)
+            end for
             off = m.selection({ effective_subtitle_mode: "off", effective_show_forced_subtitles: false })
             m.assertEqual(off.versions[0].autoSubtitles, [playback.tracks.OFF, playback.tracks.OFF, playback.tracks.OFF, playback.tracks.OFF])
+        end sub
+
+        @it("names the fallback language's track before Play, also once a remembered subtitle is cleared (silo-server#7211)")
+        sub _()
+            signature = { source: "embedded", language: "ja", codec: "ass", label: "Signs", forced: false, hearing_impaired: false }
+            version = m.selection({ effective_subtitle_language: "nl", effective_subtitle_fallback_language: "es", effective_subtitle_mode: "always", effective_subtitle_track_signature: signature }).versions[0]
+            ' Combined order: Spanish (external), English, English forced, Japanese.
+            m.assertEqual(version.autoSubtitles, [3, 3, 3, 3], "the remembered track wins")
+            m.assertEqual(version.clearedAutoSubtitles, [0, 0, 0, 0])
         end sub
 
         @it("starts on the track the profile chose on the item, or Off, as tvOS seeds it")
@@ -185,8 +198,100 @@ namespace tests
             chosen = m.selection({ effective_subtitle_track_signature: signature })
             m.assertEqual([chosen.versions[0].subtitleSeed, chosen.versions[1].subtitleSeed], [3, catalog.pickers.AUTO], "only a language or label match counts")
             m.assertEqual(m.selection().versions[0].subtitleSeed, catalog.pickers.AUTO)
+            ' A number the server made up ("2") is not another track's "en 2".
+            watch = tests.catalogData.selectionWatch({ effective_subtitle_track_signature: { source: "external", language: "", codec: "srt", label: "2", forced: false, hearing_impaired: false } })
+            watch.versions[0].subtitle_tracks.Push({ index: 11, language: "en", codec: "srt", title: "en 2", forced: false, default: false, hearing_impaired: false, external: true })
+            m.assertEqual(catalog.selection.fromWatch(watch, m.copy()).versions[0].subtitleSeed, catalog.pickers.AUTO, "en 2")
+            ' Such a pick is found by its flags too, and marked only by its label; else Auto plays it.
+            for each forced in [true, false]
+                watch.versions[0].subtitle_tracks.Push({ index: 12, language: "", codec: "srt", title: "2", forced: forced, default: false, hearing_impaired: false, external: true })
+            end for
+            for each label in ["2", ""]
+                watch.effective_subtitle_track_signature.label = label
+                version = catalog.selection.fromWatch(watch, m.copy()).versions[0]
+                ' The one that is not forced, after two externals and the forced one.
+                m.assertEqual(version.autoSubtitles, [3, 3, 3, 3], label)
+                if label = "" then seed = catalog.pickers.AUTO else seed = 3
+                m.assertEqual(version.subtitleSeed, seed, label)
+            end for
             m.assertEqual(m.selection({ effective_subtitle_mode: "off", effective_show_forced_subtitles: false }).versions[0].subtitleSeed, playback.tracks.OFF)
             m.assertEqual(m.selection({ effective_subtitle_mode: "off" }).versions[0].subtitleSeed, catalog.pickers.AUTO, "off with forced subtitles shown still starts the forced track")
+        end sub
+
+        @it("starts on Auto, which names the fallback's track, where only a forced one matches the full track chosen (silo-server#7211)")
+        sub _()
+            signature = { source: "embedded", language: "nl", codec: "subrip", label: "", forced: false, hearing_impaired: false }
+            chosen = { effective_subtitle_language: "nl", effective_subtitle_fallback_language: "", effective_subtitle_mode: "always", effective_subtitle_track_signature: signature }
+            watch = tests.catalogData.selectionWatch(chosen)
+            watch.versions[0].subtitle_tracks = [
+                { index: 2, language: "nl", codec: "subrip", title: "", forced: true, default: false, hearing_impaired: false, external: false },
+                { index: 3, language: "en", codec: "subrip", title: "", forced: false, default: false, hearing_impaired: false, external: false }
+            ]
+            version = catalog.selection.fromWatch(watch, m.copy()).versions[0]
+            m.assertEqual([version.subtitleSeed, version.autoSubtitles[0]], [0, 0], "no fallback set")
+            watch.effective_subtitle_fallback_language = "en"
+            version = catalog.selection.fromWatch(watch, m.copy()).versions[0]
+            m.assertEqual([version.subtitleSeed, version.autoSubtitles[0]], [catalog.pickers.AUTO, 1])
+            signature.forced = true
+            version = catalog.selection.fromWatch(watch, m.copy()).versions[0]
+            m.assertEqual([version.subtitleSeed, version.autoSubtitles[0]], [0, 0], "the forced track itself was chosen")
+            signature.language = ""
+            watch.versions[0].subtitle_tracks[0].language = ""
+            version = catalog.selection.fromWatch(watch, m.copy()).versions[0]
+            m.assertEqual([version.subtitleSeed, version.autoSubtitles[0]], [catalog.pickers.AUTO, 0], "nothing to name it by: Auto plays it")
+        end sub
+
+        @it("names the fallback's track where the preferred one is in a format the server cannot deliver (silo-server#7211)")
+        sub _()
+            signature = { source: "embedded", language: "nl", codec: "arib_caption", label: "", forced: false, hearing_impaired: false }
+            watch = tests.catalogData.selectionWatch({ effective_subtitle_language: "nl", effective_subtitle_fallback_language: "en", effective_subtitle_mode: "always", effective_subtitle_track_signature: signature })
+            watch.versions[0].subtitle_tracks = [
+                { index: 2, language: "nl", codec: "arib_caption", title: "", forced: false, default: false, hearing_impaired: false, external: false },
+                { index: 3, language: "en", codec: "subrip", title: "", forced: false, default: false, hearing_impaired: false, external: false }
+            ]
+            version = catalog.selection.fromWatch(watch, m.copy()).versions[0]
+            m.assertEqual([version.subtitleSeed, version.autoSubtitles[0]], [catalog.pickers.AUTO, 1])
+        end sub
+
+        @it("leaves a merely similar untagged track to Auto while a fallback language is set (silo-server#7211)")
+        sub _()
+            signature = { source: "embedded", language: "", codec: "subrip", label: "2", forced: false, hearing_impaired: false }
+            watch = tests.catalogData.selectionWatch({ effective_subtitle_language: "nl", effective_subtitle_fallback_language: "en", effective_subtitle_mode: "always", effective_subtitle_track_signature: signature })
+            watch.versions[0].subtitle_tracks = [
+                { index: 2, language: "", codec: "subrip", title: "2", forced: false, default: false, hearing_impaired: true, external: false },
+                { index: 3, language: "en", codec: "subrip", title: "", forced: false, default: false, hearing_impaired: false, external: false }
+            ]
+            version = catalog.selection.fromWatch(watch, m.copy()).versions[0]
+            m.assertEqual([version.subtitleSeed, version.autoSubtitles[0]], [catalog.pickers.AUTO, 1])
+            watch.effective_subtitle_fallback_language = ""
+            version = catalog.selection.fromWatch(watch, m.copy()).versions[0]
+            m.assertEqual([version.subtitleSeed, version.autoSubtitles[0]], [0, 0], "no fallback set")
+            watch.effective_subtitle_fallback_language = "en"
+            watch.versions[0].subtitle_tracks.Push({ index: 4, language: "nl", codec: "subrip", title: "", forced: false, default: false, hearing_impaired: false, external: false })
+            version = catalog.selection.fromWatch(watch, m.copy()).versions[0]
+            m.assertEqual([version.subtitleSeed, version.autoSubtitles[0]], [0, 0], "a full track in the preferred language: the fallback is not in use")
+            watch.versions[0].subtitle_tracks.Pop()
+            watch.versions[0].subtitle_tracks[0].hearing_impaired = false
+            version = catalog.selection.fromWatch(watch, m.copy()).versions[0]
+            m.assertEqual([version.subtitleSeed, version.autoSubtitles[0]], [0, 0], "the track itself")
+        end sub
+
+        @it("does not start on a remembered track the server refused while a fallback language is set (silo-server#7211)")
+        sub _()
+            signature = { source: "embedded", language: "nl", codec: "hdmv_pgs_subtitle", label: "", forced: false, hearing_impaired: false }
+            watch = tests.catalogData.selectionWatch({ effective_subtitle_language: "nl", effective_subtitle_fallback_language: "en", effective_subtitle_mode: "always", effective_subtitle_track_signature: signature })
+            watch.versions[0].subtitle_tracks = [
+                { index: 2, language: "nl", codec: "hdmv_pgs_subtitle", title: "", forced: false, default: false, hearing_impaired: false, external: false },
+                { index: 3, language: "en", codec: "subrip", title: "", forced: false, default: false, hearing_impaired: false, external: false }
+            ]
+            store = playback.refusedSubtitles.note(invalid, "https://a.example", util.text(watch.versions[0].file_id), 0)
+            version = catalog.selection.fromWatch(watch, m.copy()).versions[0]
+            m.assertEqual([version.subtitleSeed, version.autoSubtitles[0]], [0, 0], "not refused")
+            version = catalog.selection.fromWatch(watch, m.copy(), invalid, invalid, store, "https://a.example").versions[0]
+            m.assertEqual([version.subtitleSeed, version.autoSubtitles[0]], [catalog.pickers.AUTO, 1])
+            watch.effective_subtitle_fallback_language = ""
+            version = catalog.selection.fromWatch(watch, m.copy(), invalid, invalid, store, "https://a.example").versions[0]
+            m.assertEqual([version.subtitleSeed, version.autoSubtitles[0]], [0, 0], "no fallback set")
         end sub
 
         @it("lists a subtitle no route shows disabled, and never predicts or starts on it")
